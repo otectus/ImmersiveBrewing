@@ -111,8 +111,12 @@ final class HostEdgeChecks {
     private static int epoch;
     private static double cameraSeconds;
 
-    /** Another mod's station: the vanilla brewing stand worked through its own menu, as mods for such stations register it. */
+    /**
+     * Another mod's station: the vanilla brewing stand worked through its own menu, as mods for such stations register it. With
+     * Hands-On Vanilla installed the stand is that mod's own, and the checks run at the real thing.
+     */
     static void registerStand() {
+        if (ModList.get().isLoaded("handson_vanilla")) return;
         Diegesis.station(STAND).block(() -> Blocks.BREWING_STAND).menu(MenuBinding.of(MenuType.BREWING_STAND).build())
                 .openWhen((player, pos, state) -> standOpens).register();
     }
@@ -141,6 +145,7 @@ final class HostEdgeChecks {
         shared(mc, pos, "shared_turned", new double[] {0, 0, 0}, new double[] {6, 0, 0}, false);
         takenUse(mc, pos);
         cut(mc, pos);
+        neverConfirmed(mc, pos);
     }
 
     /** For every full run; {@code library} says whether the Diegesis host is expected to present a station's views in it. */
@@ -415,6 +420,45 @@ final class HostEdgeChecks {
         leave(mc, "edge_taken_next");
     }
 
+    // ---- the server never confirms the session ----
+
+    /** The wait for the server's answer runs out (its counter is set by reflection): the view goes on in the native host, the next one does not. */
+    private static void neverConfirmed(Minecraft mc, BlockPos pos) {
+        stand(mc, pos);
+        add("edge_late_open", ticks(5), () -> use(mc, pos));
+        add("edge_late_settled", settled(pos), () -> {
+            checks.put("edge_late_session", WorkshopHosts.libraryOwns(pos));
+            epoch = ClientWorkshop.epoch();
+            try {
+                var pending = DiegesisClientHost.class.getDeclaredField("pending");
+                var waited = DiegesisClientHost.class.getDeclaredField("pendingTicks");
+                pending.setAccessible(true);
+                waited.setAccessible(true);
+                pending.set(null, pos.immutable());
+                waited.setInt(null, 1000);
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException("Cannot run out the wait", e);
+            }
+        });
+        add("edge_late_native", () -> WorkshopCamera.phase() == WorkshopCamera.Phase.WORKING || waited(100), () -> {});
+        add("edge_late_check", ticks(10), () -> {
+            checks.put("edge_late_native_camera", WorkshopCamera.active() && !WorkshopHosts.libraryBusy() && !WorkshopHosts.libraryOwns(pos));
+            checks.put("edge_late_reason", "the server did not confirm the session in time".equals(WorkshopHosts.fallbackReason(pos)));
+            checks.put("edge_late_same_view", ClientWorkshop.epoch() == epoch);
+            presented(mc, "edge_late", pos);
+            framed(mc, "edge_late", pos);
+            server(mc, (level, player) -> {
+                checks.put("edge_late_view_stays", WorkshopPresence.at(player, pos));
+                checks.put("edge_late_session_ended", Diegesis.activeStation(level, pos).isEmpty());
+            });
+        });
+        add("edge_late_still_there", ticks(30), () -> server(mc, (level, player) -> checks.put("edge_late_view_still_there", WorkshopPresence.at(player, pos))));
+        leave(mc, "edge_late");
+        add("edge_late_next_open", ticks(25), () -> use(mc, pos));
+        add("edge_late_next_settled", settled(pos), () -> ClientSmokeTest.recordHost(checks, "after_late", pos, true));
+        leave(mc, "edge_late_next");
+    }
+
     // ---- Brewing's notices at another mod's station ----
 
     private static void otherModsStation(Minecraft mc, BlockPos at) {
@@ -444,7 +488,8 @@ final class HostEdgeChecks {
         });
         add("edge_caption_at_the_station", () -> caption(pos) != null || waited(200), () -> {
             StationView view = DiegesisClient.focusedStation().orElse(null);
-            checks.put("edge_caption_other_station", view != null && view.type().id().equals(STAND) && view.isFocused());
+            checks.put("edge_caption_station", view == null ? "none" : view.type().id().toString());
+            checks.put("edge_caption_other_station", view != null && BrewingStations.kindOf(view.type().id()) == null && view.isFocused());
             checks.put("edge_caption_hud_hidden", mc.options.hideGui);
             checks.put("edge_caption_unseen_notice", StationNotices.unseen() != null);
             Component shown = caption(pos);

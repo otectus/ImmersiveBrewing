@@ -36,12 +36,23 @@ public final class WorkshopHosts {
         return ClientConfig.cameraStyle() == ClientConfig.CameraStyle.CLOSE_UP ? HostPreference.Host.DIEGESIS : HostPreference.Host.NATIVE;
     }
 
-    /** Tells the server the wanted host when it changed (login, options changed, the library failed). */
+    /** Tells the server the wanted host when it changed (login, options changed). */
     public static void sync(boolean force) {
+        HostPreference.Host host = desired();
+        if (force || host != sent) tell(host);
+    }
+
+    /**
+     * The current view goes over to the native host while a library session may still be open at its station: told at once, so that
+     * the server keeps the view when that session ends. The wanted host is told again with the next check, for the next view.
+     */
+    static void handOver() {
+        tell(HostPreference.Host.NATIVE);
+    }
+
+    private static void tell(HostPreference.Host host) {
         var mc = Minecraft.getInstance();
         if (mc.getConnection() == null || mc.player == null) return;
-        HostPreference.Host host = desired();
-        if (!force && host == sent) return;
         sent = host;
         try {
             ModNetwork.sendToServer(new WorkshopHostC2S(host));

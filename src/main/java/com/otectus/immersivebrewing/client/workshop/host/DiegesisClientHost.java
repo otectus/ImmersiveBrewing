@@ -71,11 +71,11 @@ import java.util.WeakHashMap;
 public final class DiegesisClientHost {
     private static final long GATE_MS = 1000;
     private static final int START_TICKS = 60;
-    /** How long a library that failed under a view may take to let go of it (its flight back takes well under a second). */
+    /** How long the library may take to let go of a view this host gave up (its flight back takes well under a second). */
     private static final long LET_GO_MS = 2000;
 
     private static boolean failed;
-    /** The view the library failed under, and until when the native camera waits for the library to leave it. */
+    /** A view this host gave up with the library still at it, and until when the native camera waits for the library to leave. */
     @Nullable
     private static BlockPos abandoned;
     private static long abandonedUntil;
@@ -208,6 +208,7 @@ public final class DiegesisClientHost {
             return false;
         }
         boolean hudShown = !mc.options.hideGui;
+        abandoned = null;
         expected = pos.immutable();
         expectedUntil = Util.getMillis() + GATE_MS;
         try {
@@ -274,8 +275,8 @@ public final class DiegesisClientHost {
         if (view == v) view = null;
         inspecting = false;
         reading = false;
-        if (failed) {
-            // The host failed under this view: the library lets go of it, the view itself stays (the server was told first).
+        if (v.pos().equals(abandoned)) {
+            // This host gave the view up: the library lets go of it, the view itself stays (the server was told first).
             ClientWorkshop.presentNatively(v.pos());
             return;
         }
@@ -309,10 +310,10 @@ public final class DiegesisClientHost {
                     fellBack(at, "the session ended before the server confirmed it");
                     ClientWorkshop.presentNatively(at);
                 } else if (pendingTicks > START_TICKS + 40) {
-                    // Never confirmed: give the view back to the native camera once the library has let go.
+                    // Never confirmed: the native camera takes the view once the library has let go.
                     pending = null;
                     fellBack(at, "the server did not confirm the session in time");
-                    leaveSession();
+                    giveUp(at);
                 }
             }
         }
@@ -362,7 +363,7 @@ public final class DiegesisClientHost {
     static boolean child(Screen screen) {
         if (failed || screen == null) return false;
         StationView current = DiegesisClient.focusedStation().orElse(null);
-        if (current == null || BrewingStations.kindOf(current.type().id()) == null) return false;
+        if (current == null || BrewingStations.kindOf(current.type().id()) == null || current.pos().equals(abandoned)) return false;
         if (screen instanceof WorkshopScreen ws) return ws.pos().equals(current.pos());
         if (!ClientWorkshop.returning()) return false;
         String name = screen.getClass().getName();
@@ -423,8 +424,21 @@ public final class DiegesisClientHost {
     }
 
     /**
-     * Whether any library session is active or still leaving. One a failed host left behind counts while its camera can still be
-     * flying back; a library too broken to let go of it does not keep the native camera waiting.
+     * Gives the view at {@code pos} up to the native host while the library is still at it. The server is told before the library's
+     * session ends (its next frame, now that no Brewing screen counts as its child), so it keeps the view when that happens.
+     */
+    private static void giveUp(BlockPos pos) {
+        view = null;
+        abandoned = pos;
+        abandonedUntil = Util.getMillis() + LET_GO_MS;
+        WorkshopHosts.handOver();
+        // A session the library never confirmed has no close to hear of.
+        ClientWorkshop.presentNatively(pos);
+    }
+
+    /**
+     * Whether any library session is active or still leaving. One this host gave up counts while its camera can still be flying
+     * back; a library too broken to let go of it does not keep the native camera waiting.
      */
     static boolean busy() {
         try {
@@ -453,6 +467,7 @@ public final class DiegesisClientHost {
     }
 
     static void reset() {
+        abandoned = null;
         expected = null;
         pending = null;
         queued = null;
@@ -496,18 +511,13 @@ public final class DiegesisClientHost {
         failed = true;
         BlockPos at = view != null ? view.pos() : pending != null ? pending : queued;
         reset();
-        abandoned = at;
-        abandonedUntil = Util.getMillis() + LET_GO_MS;
         if (at != null) fellBack(at, "library failure: " + e);
         ImmersiveBrewing.LOGGER.error("Immersive Brewing: the Diegesis host failed and is off for this session; the native host presents "
                 + "working views (nothing about any work changes)", e);
         var player = Minecraft.getInstance().player;
         if (player != null) player.displayClientMessage(Component.translatable("workshop.immersive_brewing.host.failed"), false);
-        // Before the library's session ends (its next frame, now that no Brewing screen counts as its child): a server that knows
-        // this client presents natively keeps the view when that session closes.
-        WorkshopHosts.sync(true);
-        // A view the library has not confirmed has no close to hear of.
-        if (at != null) ClientWorkshop.presentNatively(at);
+        if (at != null) giveUp(at);
+        else WorkshopHosts.handOver();
     }
 
     private DiegesisClientHost() {}
