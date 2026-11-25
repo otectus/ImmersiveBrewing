@@ -19,6 +19,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -32,6 +33,8 @@ import java.util.Map;
  */
 public class KettlePlanScreen extends Screen {
     private static final int ROW = 20;
+    /** The planner on screen, or the one another screen (a recipe page) stands over. */
+    private static WeakReference<KettlePlanScreen> open = new WeakReference<>(null);
     @Nullable
     private final Screen parent;
     private PlanListS2C plans;
@@ -77,6 +80,7 @@ public class KettlePlanScreen extends Screen {
 
     @Override
     protected void init() {
+        open = new WeakReference<>(this);
         pw = Math.min(width - 12, 420);
         ph = Math.min(height - 12, 260);
         compact = width < 480 || height < 300;
@@ -278,7 +282,9 @@ public class KettlePlanScreen extends Screen {
     public void accept(PlanListS2C message) {
         if(!message.pos().equals(plans.pos())||message.request()>0&&message.request()<request) return;
         String selectedKey=current()==null?"":current().key().serialize();
-        plans=message;page=message.page();quantity=message.servings();preview=null;refilter();
+        plans=message;page=message.page();preview=null;refilter();
+        // A rack with a problem answers with no servings; the next search still asks for a number of them.
+        if(message.servings()>0) quantity=message.servings();
         if (message.request() == PlanListS2C.SELECTED_ROUTE) {
             debounce = -1; flags = 0; search = null; rebuildWidgets(); return;
         }
@@ -299,8 +305,15 @@ public class KettlePlanScreen extends Screen {
         return plans;
     }
 
+    /** Later results of a search, for the planner that is open at that Kettle though another screen stands over it. */
+    public static void update(PlanListS2C message) {
+        KettlePlanScreen planner = open.get();
+        if (planner != null && planner.plans.pos().equals(message.pos())) planner.accept(message);
+    }
+
     @Override
     public void onClose() {
+        if (open.get() == this) open.clear();
         if (minecraft != null) minecraft.setScreen(parent);
     }
 

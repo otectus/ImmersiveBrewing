@@ -1,6 +1,7 @@
 package com.otectus.immersivebrewing.client.workshop.host;
 
 import com.otectus.immersivebrewing.ImmersiveBrewing;
+import com.otectus.immersivebrewing.client.workshop.ClientWorkshop;
 import com.otectus.immersivebrewing.client.workshop.WorkshopCamera;
 import com.otectus.immersivebrewing.config.ClientConfig;
 import com.otectus.immersivebrewing.integration.diegesis.HostPreference;
@@ -36,15 +37,19 @@ public final class WorkshopHosts {
         return ClientConfig.cameraStyle() == ClientConfig.CameraStyle.CLOSE_UP ? HostPreference.Host.DIEGESIS : HostPreference.Host.NATIVE;
     }
 
-    /** Tells the server the wanted host when it changed (login, options changed). */
+    /**
+     * Tells the server the host when it changed (login, options changed, a view closed). A view that went over to the native host
+     * stays native for the server as long as it is open, whenever the library's session there ends; the wanted host counts again
+     * from the next one.
+     */
     public static void sync(boolean force) {
-        HostPreference.Host host = desired();
+        HostPreference.Host host = DiegesisClientHost.gaveUp(ClientWorkshop.focus()) ? HostPreference.Host.NATIVE : desired();
         if (force || host != sent) tell(host);
     }
 
     /**
      * The current view goes over to the native host while a library session may still be open at its station: told at once, so that
-     * the server keeps the view when that session ends. The wanted host is told again with the next check, for the next view.
+     * the server keeps the view when that session ends.
      */
     static void handOver() {
         tell(HostPreference.Host.NATIVE);
@@ -80,7 +85,9 @@ public final class WorkshopHosts {
      * already runs at this station); false when the native camera must frame it.
      */
     public static boolean present(BlockPos pos, com.otectus.immersivebrewing.workshop.WorkshopKind kind) {
-        if (desired() != HostPreference.Host.DIEGESIS) return false;
+        // A server that was last told "native" issued no ticket for this view (a view that went over to the native host is left
+        // for a neighbour, or the option changed a moment ago).
+        if (desired() != HostPreference.Host.DIEGESIS || sent == HostPreference.Host.NATIVE) return false;
         return DiegesisClientHost.start(pos, kind);
     }
 

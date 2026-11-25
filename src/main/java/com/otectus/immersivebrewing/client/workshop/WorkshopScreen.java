@@ -364,7 +364,8 @@ public class WorkshopScreen extends Screen {
                 } else {
                     ClientWorkshop.send(t.part().id(), t.action(), t.argument(), false);
                 }
-                if (t.action() == WorkshopAction.BOOK || t.action() == WorkshopAction.LEGACY_RESUME) ClientWorkshop.returnAfter(pos, kind);
+                if (t.action() == WorkshopAction.BOOK) ClientWorkshop.askPlanner(pos, kind);
+                else if (t.action() == WorkshopAction.LEGACY_RESUME) ClientWorkshop.returnAfter(pos, kind);
             }
             case TAKE_TOOL -> ClientWorkshop.takeTool(t.part().id());
             case PUT_DOWN -> ClientWorkshop.putDown();
@@ -379,7 +380,7 @@ public class WorkshopScreen extends Screen {
     private void secondary(@Nullable WorkshopTargets.Target t) {
         if (t == null || t.secondaryAction() == null) return;
         ClientWorkshop.send(t.part().id(), t.secondaryAction(), 0, false);
-        if (t.secondaryAction() == WorkshopAction.BOOK) ClientWorkshop.returnAfter(pos, kind);
+        if (t.secondaryAction() == WorkshopAction.BOOK) ClientWorkshop.askPlanner(pos, kind);
     }
 
     // ---- keyboard ----
@@ -472,7 +473,7 @@ public class WorkshopScreen extends Screen {
             ClientWorkshop.returnAfter(pos, kind);
             ClientWorkshop.send(0, WorkshopAction.DRAWER, 0, false);
         } else if (WorkshopKeys.is(WorkshopKeys.BOOK, keyCode, scanCode) && kind == WorkshopKind.KETTLE) {
-            ClientWorkshop.returnAfter(pos, kind);
+            ClientWorkshop.askPlanner(pos, kind);
             ClientWorkshop.send(WorkshopParts.K_BOOK, WorkshopAction.BOOK, 0, false);
         } else if (WorkshopKeys.is(WorkshopKeys.NEXT_STATION, keyCode, scanCode)) nextStation();
         else if (WorkshopKeys.is(WorkshopKeys.PRACTICE, keyCode, scanCode)) practice(be);

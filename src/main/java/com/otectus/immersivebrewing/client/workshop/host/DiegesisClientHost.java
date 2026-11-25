@@ -436,6 +436,11 @@ public final class DiegesisClientHost {
         ClientWorkshop.presentNatively(pos);
     }
 
+    /** Whether this host gave up the view at {@code pos} (the native host presents it until it closes). */
+    static boolean gaveUp(@Nullable BlockPos pos) {
+        return pos != null && pos.equals(abandoned);
+    }
+
     /**
      * Whether any library session is active or still leaving. One this host gave up counts while its camera can still be flying
      * back; a library too broken to let go of it does not keep the native camera waiting.

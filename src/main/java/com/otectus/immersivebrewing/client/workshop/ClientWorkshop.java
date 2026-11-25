@@ -132,6 +132,7 @@ public final class ClientWorkshop {
         resetHand();
         focus = null;
         kind = null;
+        com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.sync(false);
         WorkshopCamera.end();
         if (mc.screen instanceof WorkshopScreen) mc.setScreen(null);
         if (reason != null && mc.player != null) StationNotices.show(reason, false);
@@ -286,6 +287,17 @@ public final class ClientWorkshop {
         returnKind = k;
     }
 
+    /** The planner was asked for at this view: its answer opens it over the view, which comes back when it closes. */
+    static void askPlanner(BlockPos pos, WorkshopKind k) {
+        returnAfter(pos, k);
+        com.otectus.immersivebrewing.client.ClientPacketHandler.plannerAsked();
+    }
+
+    /** A planner opens over the view on screen (asked for here, or a route chosen elsewhere): the view comes back when it closes. */
+    public static void returnToCurrent() {
+        if (returnTo == null && focus != null && kind != null) returnAfter(focus, kind);
+    }
+
     /** The Notebook opens over this view (its entry for the station); the view comes back when it closes, as after the drawer. */
     public static void readOver(BlockPos pos, WorkshopKind k) {
         returnAfter(pos, k);
@@ -303,6 +315,7 @@ public final class ClientWorkshop {
             send(0, WorkshopAction.LEAVE, 0, false);
             focus = null;
             kind = null;
+            com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.sync(false);
         }
         WorkshopCamera.end();
     }

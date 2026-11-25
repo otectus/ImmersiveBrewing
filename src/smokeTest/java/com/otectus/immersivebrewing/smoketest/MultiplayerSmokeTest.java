@@ -227,8 +227,7 @@ public final class MultiplayerSmokeTest {
             mc.screen.keyPressed(key.getValue(), 0, 0);
             mc.screen.keyReleased(key.getValue(), 0, 0);
         });
-        add("batch_menu", () -> mc.screen instanceof KettleScreen, () ->
-                ModNetwork.sendToServer(new StationActionC2S(KETTLE, StationActionC2S.Action.REQUEST_PLANS, 0)));
+        add("batch_menu", () -> mc.screen instanceof KettleScreen, () -> ClientSmokeTest.askPlanner(KETTLE));
         // The first page need not hold it: ask for Swiftness by name, as the single-player walkthrough does.
         add("batch_plans", () -> mc.screen instanceof KettlePlanScreen, () -> ModNetwork.sendToServer(
                 new com.otectus.immersivebrewing.network.packet.CatalogQueryC2S(KETTLE, 2, "minecraft:swiftness", List.of(), 1, 0, false, 3)));

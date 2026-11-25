@@ -22,6 +22,7 @@ import com.otectus.immersivebrewing.config.BrewingMode;
 import com.otectus.immersivebrewing.config.ClientConfig;
 import com.otectus.immersivebrewing.config.ServerConfig;
 import com.otectus.immersivebrewing.integration.diegesis.BrewingStations;
+import com.otectus.immersivebrewing.integration.diegesis.HostPreference;
 import com.otectus.immersivebrewing.interaction.WorkshopPresence;
 import com.otectus.immersivebrewing.registry.ModBlocks;
 import com.otectus.immersivebrewing.registry.ModItems;
@@ -145,7 +146,9 @@ final class HostEdgeChecks {
         shared(mc, pos, "shared_turned", new double[] {0, 0, 0}, new double[] {6, 0, 0}, false);
         takenUse(mc, pos);
         cut(mc, pos);
-        neverConfirmed(mc, pos);
+        // The regular check of the host preference falls into the tick of the hand-over, whichever of the two listeners is first.
+        neverConfirmed(mc, pos, "late", 18);
+        neverConfirmed(mc, pos, "late_again", 19);
     }
 
     /** For every full run; {@code library} says whether the Diegesis host is expected to present a station's views in it. */
@@ -200,21 +203,33 @@ final class HostEdgeChecks {
             shot(mc, name + "_view");
         });
         over(mc, name + "_drawer", pos, library, () -> press(mc, WorkshopKeys.DRAWER), () -> mc.screen instanceof AbstractContainerScreen<?>);
+        if (kind == WorkshopKind.KETTLE) lateResults(mc, name + "_drawer", pos, () -> mc.screen instanceof AbstractContainerScreen<?>);
         back(mc, name + "_drawer", pos, library);
         if (kind == WorkshopKind.KETTLE) {
             String planner = name + "_planner";
             over(mc, planner, pos, library, () -> press(mc, WorkshopKeys.BOOK), () -> mc.screen instanceof KettlePlanScreen);
             if (ModList.get().isLoaded("jei")) {
                 over(mc, planner + "_jei", pos, library, () -> VisualJeiPlugin.show("brewing"), () -> recipePages(mc));
+                lateResults(mc, planner + "_jei", pos, () -> recipePages(mc));
                 add(planner + "_jei_close", ticks(5), () -> close(mc));
                 add(planner + "_jei_closed", () -> mc.screen instanceof KettlePlanScreen || waited(60),
                         () -> checks.put(planner + "_jei_back_to_planner", mc.screen instanceof KettlePlanScreen));
             }
             back(mc, planner, pos, library);
+            lateResults(mc, planner, pos, () -> mc.screen instanceof WorkshopScreen && WorkshopHosts.libraryOwns(pos) == library);
         }
         over(mc, name + "_notebook", pos, library, () -> press(mc, WorkshopKeys.READ), NotebookBook::isOpen);
         back(mc, name + "_notebook", pos, library);
         leave(mc, name);
+    }
+
+    /** The server sends a search's results in parts; one that comes when nobody waits for the planner must not open it. */
+    private static void lateResults(Minecraft mc, String name, BlockPos pos, BooleanSupplier undisturbed) {
+        add(name + "_late_part", ticks(5), () -> server(mc, (level, player) -> ((BrewersKettleBlockEntity) level.getBlockEntity(pos)).sendPlans(player)));
+        add(name + "_late_check", ticks(12), () -> {
+            checks.put(name + "_late_results_open_nothing", undisturbed.getAsBoolean());
+            server(mc, (level, player) -> checks.put(name + "_late_results_view_stays", WorkshopPresence.at(player, pos)));
+        });
     }
 
     private static boolean recipePages(Minecraft mc) {
@@ -422,41 +437,52 @@ final class HostEdgeChecks {
 
     // ---- the server never confirms the session ----
 
-    /** The wait for the server's answer runs out (its counter is set by reflection): the view goes on in the native host, the next one does not. */
-    private static void neverConfirmed(Minecraft mc, BlockPos pos) {
+    /**
+     * The wait for the server's answer runs out (its counter is set by reflection): the view goes on in the native host, and the next
+     * one, opened at once, is the library's again. {@code check} brings the regular host check into the same tick.
+     */
+    private static void neverConfirmed(Minecraft mc, BlockPos pos, String run, int check) {
+        String name = "edge_" + run;
         stand(mc, pos);
-        add("edge_late_open", ticks(5), () -> use(mc, pos));
-        add("edge_late_settled", settled(pos), () -> {
-            checks.put("edge_late_session", WorkshopHosts.libraryOwns(pos));
+        add(name + "_open", ticks(5), () -> use(mc, pos));
+        add(name + "_settled", settled(pos), () -> {
+            checks.put(name + "_session", WorkshopHosts.libraryOwns(pos));
             epoch = ClientWorkshop.epoch();
             try {
-                var pending = DiegesisClientHost.class.getDeclaredField("pending");
-                var waited = DiegesisClientHost.class.getDeclaredField("pendingTicks");
-                pending.setAccessible(true);
-                waited.setAccessible(true);
-                pending.set(null, pos.immutable());
-                waited.setInt(null, 1000);
+                set(DiegesisClientHost.class, "pending", pos.immutable());
+                set(DiegesisClientHost.class, "pendingTicks", 1000);
+                set(WorkshopHosts.class, "recheck", check);
             } catch (ReflectiveOperationException e) {
                 throw new IllegalStateException("Cannot run out the wait", e);
             }
         });
-        add("edge_late_native", () -> WorkshopCamera.phase() == WorkshopCamera.Phase.WORKING || waited(100), () -> {});
-        add("edge_late_check", ticks(10), () -> {
-            checks.put("edge_late_native_camera", WorkshopCamera.active() && !WorkshopHosts.libraryBusy() && !WorkshopHosts.libraryOwns(pos));
-            checks.put("edge_late_reason", "the server did not confirm the session in time".equals(WorkshopHosts.fallbackReason(pos)));
-            checks.put("edge_late_same_view", ClientWorkshop.epoch() == epoch);
-            presented(mc, "edge_late", pos);
-            framed(mc, "edge_late", pos);
+        add(name + "_native", () -> WorkshopCamera.phase() == WorkshopCamera.Phase.WORKING || waited(100), () -> {});
+        add(name + "_check", ticks(10), () -> {
+            checks.put(name + "_native_camera", WorkshopCamera.active() && !WorkshopHosts.libraryBusy() && !WorkshopHosts.libraryOwns(pos));
+            checks.put(name + "_reason", "the server did not confirm the session in time".equals(WorkshopHosts.fallbackReason(pos)));
+            checks.put(name + "_same_view", ClientWorkshop.epoch() == epoch);
+            presented(mc, name, pos);
+            framed(mc, name, pos);
             server(mc, (level, player) -> {
-                checks.put("edge_late_view_stays", WorkshopPresence.at(player, pos));
-                checks.put("edge_late_session_ended", Diegesis.activeStation(level, pos).isEmpty());
+                checks.put(name + "_view_stays", WorkshopPresence.at(player, pos));
+                checks.put(name + "_session_ended", Diegesis.activeStation(level, pos).isEmpty());
+                checks.put(name + "_native_for_the_server", HostPreference.of(player.getUUID()) == HostPreference.Host.NATIVE);
             });
         });
-        add("edge_late_still_there", ticks(30), () -> server(mc, (level, player) -> checks.put("edge_late_view_still_there", WorkshopPresence.at(player, pos))));
-        leave(mc, "edge_late");
-        add("edge_late_next_open", ticks(25), () -> use(mc, pos));
-        add("edge_late_next_settled", settled(pos), () -> ClientSmokeTest.recordHost(checks, "after_late", pos, true));
-        leave(mc, "edge_late_next");
+        add(name + "_still_there", ticks(30), () -> server(mc, (level, player) -> {
+            checks.put(name + "_view_still_there", WorkshopPresence.at(player, pos));
+            checks.put(name + "_still_native_for_the_server", HostPreference.of(player.getUUID()) == HostPreference.Host.NATIVE);
+        }));
+        leave(mc, name);
+        add(name + "_next_open", ticks(2), () -> use(mc, pos));
+        add(name + "_next_settled", settled(pos), () -> ClientSmokeTest.recordHost(checks, "after_" + run, pos, true));
+        leave(mc, name + "_next");
+    }
+
+    private static void set(Class<?> owner, String field, Object value) throws ReflectiveOperationException {
+        var f = owner.getDeclaredField(field);
+        f.setAccessible(true);
+        f.set(null, value);
     }
 
     // ---- Brewing's notices at another mod's station ----

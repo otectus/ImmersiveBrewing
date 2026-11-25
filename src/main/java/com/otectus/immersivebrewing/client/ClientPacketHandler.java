@@ -26,6 +26,7 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 
 import java.io.ByteArrayOutputStream;
+import java.lang.ref.WeakReference;
 
 /** Client-side packet handling (reached only through {@code DistExecutor}). */
 public final class ClientPacketHandler {
@@ -110,11 +111,34 @@ public final class ClientPacketHandler {
         syncBuffer = new ByteArrayOutputStream();
     }
 
+    /** The screen the planner was asked for from, until it opens (a screen that is gone can not be where the player still is). */
+    private static WeakReference<Screen> plannerAskedFrom = new WeakReference<>(null);
+
+    /** The player asked for the planner on this screen (the drawer's button, the book of a working view). */
+    public static void plannerAsked() {
+        plannerAskedFrom = new WeakReference<>(Minecraft.getInstance().screen);
+    }
+
+    /**
+     * A search's results: the server sends them in parts while it searches. They open the planner only for a player who asked for it
+     * and is still where they asked; parts that come later go to the planner that is open, or that another screen stands over, and
+     * never open one that was closed meanwhile. A route chosen elsewhere (a favourite, a recipe page) always opens it.
+     */
     public static void planList(PlanListS2C msg) {
         Screen current = Minecraft.getInstance().screen;
-        if(current instanceof KettlePlanScreen plans) { plans.accept(msg); return; }
-        // Over a working view there is no screen to go back to: the view itself returns, validated again (ClientWorkshop).
+        if (current instanceof KettlePlanScreen plans) {
+            plans.accept(msg);
+            return;
+        }
+        boolean asked = current != null && current == plannerAskedFrom.get();
         boolean overView = current instanceof com.otectus.immersivebrewing.client.workshop.WorkshopScreen;
+        if (!asked && msg.request() != PlanListS2C.SELECTED_ROUTE) {
+            if (current != null && !overView) KettlePlanScreen.update(msg);
+            return;
+        }
+        plannerAskedFrom.clear();
+        // Over a working view there is no screen to go back to: the view itself returns, validated again (ClientWorkshop).
+        if (overView) com.otectus.immersivebrewing.client.workshop.ClientWorkshop.returnToCurrent();
         Minecraft.getInstance().setScreen(new KettlePlanScreen(overView ? null : current, msg));
     }
 

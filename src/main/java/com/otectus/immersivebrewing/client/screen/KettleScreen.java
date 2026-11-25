@@ -26,7 +26,10 @@ public class KettleScreen extends StationScreen<KettleMenu> {
     protected void init() {
         super.init();
         plan = addRenderableWidget(Button.builder(Component.translatable("screen.immersive_brewing.plans_short"),
-                b -> action(StationActionC2S.Action.REQUEST_PLANS, 0))
+                b -> {
+                    com.otectus.immersivebrewing.client.ClientPacketHandler.plannerAsked();
+                    action(StationActionC2S.Action.REQUEST_PLANS, 0);
+                })
                 .tooltip(Tooltip.create(Component.translatable("screen.immersive_brewing.choose_plan")))
                 .bounds(leftPos + 8, topPos + 94, 76, 18).build());
         resume = addRenderableWidget(Button.builder(Component.translatable("screen.immersive_brewing.resume"),

@@ -11,6 +11,7 @@ Cases, generated from tools/compat-fixtures.json:
   client-<v>                  production client: the packaged jar and the smoke agent's walkthrough with Diegesis <v>;
                               Diegesis must own every station's view (the native fallback can not pass)
   client-nativehost-<v>       the same walkthrough with the native host selected explicitly
+  client-keyboard-closeup-<v> the same walkthrough played by keyboard only in the Diegesis host
   multiplayer-<v>             production server and two production clients (a brewer, a late-joining observer)
   mismatch-...                client and server with different Diegesis files: the connection outcome is recorded
   pack-intersection           every Diegesis interval declared in a pack contains the selected version
@@ -89,6 +90,8 @@ def build_cases(manifest) -> dict[str, Case]:
     # Eye level with keyboard-only play, and reduced motion (an instant cut): both presented by the built-in host.
     cases.append(Case(f'client-keyboard-{recommended["version"]}', 'client', True, recommended, variant='keyboard'))
     cases.append(Case(f'client-accessible-{recommended["version"]}', 'client', True, recommended, variant='accessible'))
+    # Keyboard-only play in the default close-up, so in the Diegesis host.
+    cases.append(Case(f'client-keyboard-closeup-{recommended["version"]}', 'client', True, recommended, variant='keyboard_closeup'))
     cases.append(Case(f'multiplayer-{recommended["version"]}', 'multiplayer', True, recommended))
     older = [f for f in supported if f is not recommended]
     if older:
@@ -480,7 +483,8 @@ def run_client(m: Matrix, case: Case) -> Result:
         return Result('FAIL', f'station ownership not proven for every station: {owns}', evidence)
     host = {'nativehost': 'the native host selected explicitly presented all four stations',
             'keyboard': 'eye level, keyboard only: the native host presented all four stations',
-            'accessible': 'reduced motion: the native host presented all four stations'}.get(case.variant, 'Diegesis owned all four stations')
+            'accessible': 'reduced motion: the native host presented all four stations',
+            'keyboard_closeup': 'Diegesis owned all four stations, played by keyboard only'}.get(case.variant, 'Diegesis owned all four stations')
     return Result('PASS', f'{len(checks)} checks passed on a production client with Diegesis {v}; {host}', evidence)
 
 

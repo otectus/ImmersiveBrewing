@@ -405,7 +405,7 @@ public final class ClientSmokeTest {
         // ---- Kettle: plan, brew, seal halfway, resume ----
         add("open_kettle", ticks(10), () -> openMenu(mc, kettlePos()));
         add("kettle_menu", () -> mc.screen instanceof KettleScreen, () -> shot(mc, "kettle_menu"));
-        add("request_plans", ticks(10), () -> ModNetwork.sendToServer(new StationActionC2S(kettlePos(), StationActionC2S.Action.REQUEST_PLANS, 0)));
+        add("request_plans", ticks(10), () -> askPlanner(kettlePos()));
         add("plan_screen", () -> mc.screen instanceof KettlePlanScreen, () -> shot(mc, "kettle_plans"));
         add("plan_long_query", ticks(3), () -> ModNetwork.sendToServer(new com.otectus.immersivebrewing.network.packet.CatalogQueryC2S(
                 kettlePos(), 1, "long_swiftness", List.of(), 0, 0, false, 3)));
@@ -835,8 +835,7 @@ public final class ClientSmokeTest {
         add("refused_return", ticks(2), () -> server(mc, (level, player) ->
                 player.connection.teleport(base.getX() + 0.5, base.getY(), base.getZ() + 3.5, 180F, 30F)));
         add("refused_open", ticks(10), () -> openMenu(mc, kettlePos()));
-        add("refused_request", () -> mc.screen instanceof KettleScreen, () ->
-                ModNetwork.sendToServer(new StationActionC2S(kettlePos(), StationActionC2S.Action.REQUEST_PLANS, 0)));
+        add("refused_request", () -> mc.screen instanceof KettleScreen, () -> askPlanner(kettlePos()));
         add("refused_plans", () -> mc.screen instanceof KettlePlanScreen, () -> shot(mc, "plans_collect_first"));
         add("refused_close", ticks(5), () -> mc.setScreen(null));
         // ... and plans whose reagents are not loaded say exactly what is missing (the gallery's empty Kettle).
@@ -847,8 +846,7 @@ public final class ClientSmokeTest {
             player.connection.teleport(empty.getX() + 0.5, empty.getY(), empty.getZ() + 2.5, 180F, 30F);
         }));
         add("missing_open", ticks(10), () -> openMenu(mc, StationGallery.at(-4)));
-        add("missing_request", () -> mc.screen instanceof KettleScreen, () ->
-                ModNetwork.sendToServer(new StationActionC2S(StationGallery.at(-4), StationActionC2S.Action.REQUEST_PLANS, 0)));
+        add("missing_request", () -> mc.screen instanceof KettleScreen, () -> askPlanner(StationGallery.at(-4)));
         add("missing_plans", () -> mc.screen instanceof KettlePlanScreen, () -> shot(mc, "plans_missing"));
         add("missing_close", ticks(5), () -> mc.setScreen(null));
         workflow110(mc);
@@ -975,7 +973,7 @@ public final class ClientSmokeTest {
         }));
         add("documentation_drawer_open",ticks(6),()->openMenu(mc,kettle));
         add("documentation_drawer_shot",()->mc.screen instanceof KettleScreen,()->shot(mc,"documentation_kettle_menu"));
-        add("documentation_plans_open",ticks(2),()->ModNetwork.sendToServer(new StationActionC2S(kettle,StationActionC2S.Action.REQUEST_PLANS,0)));
+        add("documentation_plans_open",ticks(2),()->askPlanner(kettle));
         add("documentation_plans_shot",()->mc.screen instanceof KettlePlanScreen,()->shot(mc,"documentation_plans"));
         add("documentation_plans_close",ticks(2),()->mc.setScreen(null));
     }
@@ -1186,8 +1184,11 @@ public final class ClientSmokeTest {
             player.getInventory().setItem(11, new ItemStack(Items.BLAZE_POWDER));
         }));
         add("finishing_menu", ticks(10), () -> openMenu(mc, kettlePos()));
-        add("finishing_query", () -> mc.screen instanceof KettleScreen, () -> ModNetwork.sendToServer(
-                new com.otectus.immersivebrewing.network.packet.CatalogQueryC2S(kettlePos(), 20, "minecraft:splash_potion", List.of(), 0, 0, false, 3)));
+        add("finishing_query", () -> mc.screen instanceof KettleScreen, () -> {
+            com.otectus.immersivebrewing.client.ClientPacketHandler.plannerAsked();
+            ModNetwork.sendToServer(new com.otectus.immersivebrewing.network.packet.CatalogQueryC2S(kettlePos(), 20, "minecraft:splash_potion",
+                    List.of(), 0, 0, false, 3));
+        });
         // The compact layout (GUI 427x320 and smaller) shows Prepare and Finish only on the route page.
         add("finishing_route", () -> mc.screen instanceof KettlePlanScreen p && p.plans().request() == 20 && !p.plans().entries().isEmpty(), () -> {
             if (mc.screen.width < 480 || mc.screen.height < 300) VisualChecks.click(mc.screen, "screen.immersive_brewing.plan.show_route");
@@ -1794,6 +1795,12 @@ public final class ClientSmokeTest {
         checks.put("help_closed_" + screen.game().name().toLowerCase(java.util.Locale.ROOT), !screen.helpShowing());
     }
 
+    /** The planner of the Kettle whose drawer is open, asked for as its button does. */
+    static void askPlanner(BlockPos pos) {
+        com.otectus.immersivebrewing.client.ClientPacketHandler.plannerAsked();
+        ModNetwork.sendToServer(new StationActionC2S(pos, StationActionC2S.Action.REQUEST_PLANS, 0));
+    }
+
     private static void openMenu(Minecraft mc, BlockPos pos) {
         server(mc, (level, player) -> {
             if (level.getBlockEntity(pos) instanceof net.minecraft.world.MenuProvider menu) NetworkHooks.openScreen(player, menu, buf -> buf.writeBlockPos(pos));
@@ -1855,10 +1862,19 @@ public final class ClientSmokeTest {
     }
 
     /** Every screen opened during a real-input journey other than the working view (handoff 15.4: there must be none). */
+    /** Screens a journey opened beside the working view; the library's own opens with its session and must never be seen (below). */
     @SubscribeEvent
     public static void journeyScreen(net.minecraftforge.client.event.ScreenEvent.Opening event) {
-        if (OUTPUT == null || !JOURNEY.active() || event.getNewScreen() == null || event.getNewScreen() instanceof WorkshopScreen) return;
+        if (OUTPUT == null || !JOURNEY.active() || event.getNewScreen() == null || event.getNewScreen() instanceof WorkshopScreen
+                || com.pockyl.diegesis.api.client.DiegesisClient.isStationScreen(event.getNewScreen())) return;
         journeyScreens.add(event.getNewScreen().getClass().getSimpleName());
+    }
+
+    /** Screens a journey drew beside the working view: the library's own has given way before its first frame. */
+    @SubscribeEvent
+    public static void journeyDrawn(net.minecraftforge.client.event.ScreenEvent.Render.Pre event) {
+        if (OUTPUT == null || !JOURNEY.active() || event.getScreen() instanceof WorkshopScreen) return;
+        journeyScreens.add(event.getScreen().getClass().getSimpleName() + " (drawn)");
     }
 
     @SubscribeEvent
