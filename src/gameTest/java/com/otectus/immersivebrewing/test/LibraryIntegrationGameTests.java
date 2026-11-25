@@ -43,8 +43,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
-import static com.otectus.immersivebrewing.test.TestSupport.STATION;
-
 /**
  * The 1.3.0 presentation-library boundary on the server (ADR-6, ADR-7): the four stations are Diegesis stations that the
  * library can never open on its own, that admit a session only through a single-use ticket issued for a validated working
