@@ -33,8 +33,8 @@ import java.util.function.Supplier;
  * item moves through Brewing's {@code WorkshopIntentC2S} path and its acknowledgements, validated against Brewing's part
  * leases. {@link BrewingStationLogic} refuses every library mutation.</li>
  * <li><b>Shared, never {@code exclusive()}.</b> Brewing cooperates per part (60-tick renewable leases), not per station.</li>
- * <li><b>Scoped admission.</b> Diegesis begins a session from the client (its block-use hook), and the server confirms it
- * through the {@link #admits open condition}. That condition is false everywhere except for one single-use
+ * <li><b>Scoped admission.</b> Diegesis begins a session from the client (the block-use event it listens to last), and the server
+ * confirms it through the {@link #admits open condition}. That condition is false everywhere except for one single-use
  * {@linkplain #issue ticket}, which {@link DiegesisHost} issues only after Brewing's own ordinary, validated block use (or a
  * validated neighbour switch) opened the player's working view ({@code WorkshopPresence.enter}): one player, one station, the
  * view's epoch, a few seconds. The library's open consumes it, so it can not be replayed, can not admit another player or
@@ -100,9 +100,8 @@ public final class BrewingStations {
      * <p>The library session stands in for a right-click the client never sent, so use permission is asked again here, exactly
      * as for a neighbour switch ({@link WorkshopIntents#mayUse}): spawn protection, the world border and Forge's block-use hook,
      * cancelled or {@code DENY}. A refusal ends the working view at once, so a protection that changed after the view opened
-     * leaves nothing to work through, neither in this host nor in the native one it would otherwise fall back to. Diegesis
-     * 1.0.0-beta.13 asks a similar question itself after this condition (cancellation only); beta.10 to beta.12 do not, so Brewing
-     * asks it for every supported version and the outcome does not depend on the library's version.</p>
+     * leaves nothing to work through, neither in this host nor in the native one it would otherwise fall back to. The library asks
+     * a similar question of its own after this condition (cancellation only), and refuses just its session.</p>
      */
     static boolean admits(Player player, BlockPos pos, BlockState state) {
         if (player.isSpectator()) return false;

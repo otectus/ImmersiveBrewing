@@ -113,8 +113,9 @@ public final class ClientPacketHandler {
     public static void planList(PlanListS2C msg) {
         Screen current = Minecraft.getInstance().screen;
         if(current instanceof KettlePlanScreen plans) { plans.accept(msg); return; }
-        Screen parent = current instanceof KettlePlanScreen plans ? plans.parent() : current;
-        Minecraft.getInstance().setScreen(new KettlePlanScreen(parent, msg));
+        // Over a working view there is no screen to go back to: the view itself returns, validated again (ClientWorkshop).
+        boolean overView = current instanceof com.otectus.immersivebrewing.client.workshop.WorkshopScreen;
+        Minecraft.getInstance().setScreen(new KettlePlanScreen(overView ? null : current, msg));
     }
 
     public static void guide(GuideSyncS2C msg) {

@@ -29,7 +29,12 @@ SHIPPED_130 = {
     '1.0.0-beta.9': False, '1.0.0-beta.10': True, '1.0.0-beta.11': True, '1.0.0-beta.12': True, '1.0.0-beta.13': False,
     '1.0.0-beta.14': False, '1.0.0-beta.100': False, '1.0.0-rc.1': False, '1.0.0': False, '1.1.0': False, '2.0.0': False,
 }
-MAINTENANCE = dict(SHIPPED_130, **{'1.0.0-beta.13': True})
+CERTIFIED = {
+    '1.0.0-beta.9': False, '1.0.0-beta.10': False, '1.0.0-beta.13': False, '1.0.0-beta.14': False, '1.0.0-beta.15': True,
+    '1.0.0-beta.16': True, '1.0.0-beta.17': True, '1.0.0-beta.17.1': True, '1.0.0-beta.18': True, '1.0.0-beta.19': True,
+    '1.0.0-beta.19.1': True, '1.0.0-beta.19.2': True, '1.0.0-beta.19.3': True, '1.0.0-beta.19.4': False, '1.0.0-beta.20': False,
+    '1.0.0-beta.100': False, '1.0.0-rc.1': False, '1.0.0': False, '1.1.0': False, '2.0.0': False,
+}
 
 
 def diegesis_range(toml_text):
@@ -110,7 +115,7 @@ class SupportTableTest(ContractTestBase):
         self.assertEqual('[1.0.0-beta.10,1.0.0-beta.13)', spec)
         self.assertEqual(SHIPPED_130, self.oracle.contains_all(spec, list(SHIPPED_130)))
 
-    def test_packaged_metadata_accepts_beta_13_and_nothing_uncertified(self):
+    def test_packaged_metadata_accepts_the_certified_window_and_nothing_else(self):
         jar = ROOT / 'build/libs' / f'{self.props["mod_archive"]}-{self.props["mod_version"]}.jar'
         processed = ROOT / 'build/resources/main/META-INF/mods.toml'
         if jar.is_file():
@@ -120,11 +125,11 @@ class SupportTableTest(ContractTestBase):
             text = processed.read_text(encoding='utf-8')
         else:
             self.fail(f'build the jar first: neither {jar} nor {processed} exists')
-        self.assertEqual(MAINTENANCE, self.oracle.contains_all(diegesis_range(text), list(MAINTENANCE)))
+        self.assertEqual(CERTIFIED, self.oracle.contains_all(diegesis_range(text), list(CERTIFIED)))
 
     def test_the_policy_table_agrees_with_the_independent_one(self):
         policy = next(d for d in self.manifest['dependencies'] if d['modId'] == 'diegesis')
-        self.assertEqual(MAINTENANCE, policy['expectedMembership'])
+        self.assertEqual(CERTIFIED, policy['expectedMembership'])
 
 
 class MutationTest(ContractTestBase):
@@ -141,16 +146,25 @@ class MutationTest(ContractTestBase):
             self.assertCaught(report, code)
 
     def test_the_original_exclusive_boundary(self):
-        report = self.audit(self.mutate_row('diegesis', 'versionRange', '"[1.0.0-beta.10,1.0.0-beta.13)"'))
-        self.assertCaught(report, 'expected-membership')
-        self.assertCaught(report, 'fixture-outside-range')
+        """1.3.0's mistake (a ceiling that shut out the recommended file), as shipped and at the window packaged now."""
+        for mistake in ('[1.0.0-beta.10,1.0.0-beta.13)', '[1.0.0-beta.15,1.0.0-beta.19.3)'):
+            with self.subTest(mistake):
+                report = self.audit(self.mutate_row('diegesis', 'versionRange', f'"{mistake}"'))
+                self.assertCaught(report, 'expected-membership')
+                self.assertCaught(report, 'fixture-outside-range')
+
+    def test_an_open_ceiling_and_a_lower_floor(self):
+        """Betas nobody has certified, and betas without the API the floor exists for, must not slip in."""
+        for mistake in ('[1.0.0-beta.15,)', '[1.0.0-beta.14,1.0.0-beta.19.3]'):
+            with self.subTest(mistake):
+                self.assertCaught(self.audit(self.mutate_row('diegesis', 'versionRange', f'"{mistake}"')), 'expected-membership')
 
     def test_a_recommended_fixture_beyond_the_range(self):
         manifest = copy.deepcopy(self.manifest)
         for f in manifest['fixtures']:
-            if f['id'] == 'diegesis-1.0.0-beta.13':
+            if f['id'] == 'diegesis-1.0.0-beta.19.3':
                 f['roles'] = ['supported']
-        manifest['fixtures'].append({'id': 'diegesis-1.0.0-beta.14', 'modId': 'diegesis', 'version': '1.0.0-beta.14',
+        manifest['fixtures'].append({'id': 'diegesis-1.0.0-beta.20', 'modId': 'diegesis', 'version': '1.0.0-beta.20',
                                      'roles': ['supported', 'recommended', 'runtime'], 'file': 'x.jar', 'sha256': '0' * 64,
                                      'source': {'curseforge': {'file': 9999999}}})
         report = self.audit(fixtures_manifest=manifest)
@@ -159,7 +173,7 @@ class MutationTest(ContractTestBase):
 
     def test_a_negative_fixture_inside_the_range(self):
         manifest = copy.deepcopy(self.manifest)
-        next(f for f in manifest['fixtures'] if f['id'] == 'diegesis-1.0.0-beta.10')['roles'] = ['negative']
+        next(f for f in manifest['fixtures'] if f['id'] == 'diegesis-1.0.0-beta.15')['roles'] = ['negative']
         self.assertCaught(self.audit(fixtures_manifest=manifest), 'negative-inside-range')
 
     def test_an_unexpanded_placeholder(self):
@@ -186,7 +200,7 @@ class MutationTest(ContractTestBase):
 
     def test_a_duplicate_row(self):
         row = '\n[[dependencies.immersive_brewing]]\n    modId="diegesis"\n    mandatory=true\n' \
-              '    versionRange="[1.0.0-beta.10,1.0.0-beta.13]"\n    ordering="AFTER"\n    side="BOTH"\n'
+              '    versionRange="[1.0.0-beta.15,1.0.0-beta.19.3]"\n    ordering="AFTER"\n    side="BOTH"\n'
         self.assertCaught(self.audit(self.toml + row), 'duplicate-dependency')
 
     def test_a_missing_row(self):
@@ -198,7 +212,7 @@ class MutationTest(ContractTestBase):
         self.assertCaught(self.audit(self.toml + '\n[[dependencies.immersive_brewing\n'), 'toml')
 
     def test_a_soft_requirement(self):
-        self.assertCaught(self.audit(self.mutate_row('diegesis', 'versionRange', '"1.0.0-beta.10"')), 'range-invalid')
+        self.assertCaught(self.audit(self.mutate_row('diegesis', 'versionRange', '"1.0.0-beta.15"')), 'range-invalid')
 
     def test_mismatched_mod_and_manifest_versions(self):
         self.assertCaught(self.audit(self.toml.replace(f'version="{self.props["mod_version"]}"', 'version="9.9.9"', 1)), 'mod-version')
@@ -212,11 +226,11 @@ class MutationTest(ContractTestBase):
                         'a development build from a modified tree is identifiable, not an error')
 
     def test_a_candidate_build_is_never_a_release(self):
-        report = self.audit(manifest_text=jar_manifest(self.props['mod_version'], **{'Candidate-Build': 'Diegesis 1.0.0-beta.14 (x)'}))
+        report = self.audit(manifest_text=jar_manifest(self.props['mod_version'], **{'Candidate-Build': 'Diegesis 1.0.0-beta.20 (x)'}))
         self.assertCaught(report, 'candidate-build')
 
     def test_properties_that_disagree_with_the_fixture_roles(self):
-        props = dict(self.props, diegesis_runtime_curse_file='9658942', diegesis_compile_curse_file='9676013')
+        props = dict(self.props, diegesis_runtime_curse_file='9805616', diegesis_compile_curse_file='9806962')
         report = contract.Report('policy')
         contract.audit_policy(props, self.manifest, report)
         self.assertEqual({'compile-fixture', 'runtime-fixture'}, report.codes())
@@ -235,33 +249,33 @@ class FixtureTest(ContractTestBase):
                 f'[[dependencies.{mod_id}]]\nmodId="minecraft"\nmandatory=true\nversionRange="{minecraft}"\nordering="NONE"\nside="BOTH"\n')
 
     def validate(self, jar, sha, **fixture):
-        entry = dict({'id': 'test', 'modId': 'diegesis', 'version': '1.0.0-beta.13', 'sha256': sha, 'file': jar.name}, **fixture)
+        entry = dict({'id': 'test', 'modId': 'diegesis', 'version': '1.0.0-beta.19.3', 'sha256': sha, 'file': jar.name}, **fixture)
         return contract.validate_fixture(entry, jar, self.manifest, self.oracle)
 
     def test_a_matching_fixture_passes(self):
-        jar, sha = self.fixture_jar('ok.jar', self.mod('diegesis', '1.0.0-beta.13'))
+        jar, sha = self.fixture_jar('ok.jar', self.mod('diegesis', '1.0.0-beta.19.3'))
         self.assertTrue(self.validate(jar, sha).ok)
 
     def test_a_mismatched_embedded_dependency_version(self):
-        jar, sha = self.fixture_jar('beta12.jar', self.mod('diegesis', '1.0.0-beta.12'))
+        jar, sha = self.fixture_jar('beta192.jar', self.mod('diegesis', '1.0.0-beta.19.2'))
         self.assertCaught(self.validate(jar, sha), 'fixture-version')
 
     def test_a_wrong_checksum(self):
-        jar, _ = self.fixture_jar('sum.jar', self.mod('diegesis', '1.0.0-beta.13'))
+        jar, _ = self.fixture_jar('sum.jar', self.mod('diegesis', '1.0.0-beta.19.3'))
         self.assertCaught(self.validate(jar, '0' * 64), 'fixture-checksum')
 
     def test_a_wrong_loader(self):
-        jar, sha = self.fixture_jar('neo.jar', None, extra={'META-INF/neoforge.mods.toml': self.mod('diegesis', '1.0.0-beta.13')})
+        jar, sha = self.fixture_jar('neo.jar', None, extra={'META-INF/neoforge.mods.toml': self.mod('diegesis', '1.0.0-beta.19.3')})
         self.assertCaught(self.validate(jar, sha), 'fixture-loader')
         jar, sha = self.fixture_jar('fabric.jar', None, extra={'fabric.mod.json': '{}'})
         self.assertCaught(self.validate(jar, sha), 'fixture-loader')
 
     def test_a_wrong_game_version(self):
-        jar, sha = self.fixture_jar('mc121.jar', self.mod('diegesis', '1.0.0-beta.13', minecraft='[1.21.1,1.21.2)'))
+        jar, sha = self.fixture_jar('mc121.jar', self.mod('diegesis', '1.0.0-beta.19.3', minecraft='[1.21.1,1.21.2)'))
         self.assertCaught(self.validate(jar, sha), 'fixture-game-version')
 
     def test_a_wrong_mod_id(self):
-        jar, sha = self.fixture_jar('other.jar', self.mod('something_else', '1.0.0-beta.13'))
+        jar, sha = self.fixture_jar('other.jar', self.mod('something_else', '1.0.0-beta.19.3'))
         self.assertCaught(self.validate(jar, sha), 'fixture-modid')
 
     def test_jar_version_substitution_keeps_the_qualifier(self):
@@ -273,28 +287,28 @@ class FixtureTest(ContractTestBase):
 
 class InventoryAndReleaseTest(ContractTestBase):
     def test_a_minimum_case_that_launched_a_newer_file(self):
-        report = contract.check_inventory([{'modId': 'diegesis', 'version': '1.0.0-beta.13'}], {'diegesis': '1.0.0-beta.10'})
+        report = contract.check_inventory([{'modId': 'diegesis', 'version': '1.0.0-beta.19.3'}], {'diegesis': '1.0.0-beta.15'})
         self.assertCaught(report, 'inventory-version')
 
     def test_two_providers_of_one_mod(self):
-        inventory = [{'modId': 'diegesis', 'version': '1.0.0-beta.13', 'file': 'a.jar'},
-                     {'modId': 'diegesis', 'version': '1.0.0-beta.10', 'file': 'b.jar'}]
-        self.assertCaught(contract.check_inventory(inventory, {'diegesis': '1.0.0-beta.13'}), 'inventory-duplicate')
+        inventory = [{'modId': 'diegesis', 'version': '1.0.0-beta.19.3', 'file': 'a.jar'},
+                     {'modId': 'diegesis', 'version': '1.0.0-beta.15', 'file': 'b.jar'}]
+        self.assertCaught(contract.check_inventory(inventory, {'diegesis': '1.0.0-beta.19.3'}), 'inventory-duplicate')
 
     def test_a_missing_and_an_unexpected_library(self):
-        self.assertCaught(contract.check_inventory([], {'diegesis': '1.0.0-beta.13'}), 'inventory-missing')
+        self.assertCaught(contract.check_inventory([], {'diegesis': '1.0.0-beta.19.3'}), 'inventory-missing')
         report = contract.check_inventory([{'modId': 'ponder', 'version': '1.0.91'}], {}, absent=['ponder'])
         self.assertCaught(report, 'inventory-unexpected')
 
     def test_a_pack_whose_sibling_needs_a_newer_diegesis(self):
         sibling = make_jar(self.dir / 'sibling.jar', FixtureTest.mod('sibling_mod', '2.0.0') +
-                           '[[dependencies.sibling_mod]]\nmodId="diegesis"\nmandatory=false\nversionRange="[1.0.0-beta.14,)"\n'
+                           '[[dependencies.sibling_mod]]\nmodId="diegesis"\nmandatory=false\nversionRange="[1.0.0-beta.20,)"\n'
                            'ordering="AFTER"\nside="BOTH"\n', 'Manifest-Version: 1.0\n\n')
         ours = make_jar(self.dir / 'ours.jar', self.toml, jar_manifest(self.props['mod_version']))
-        report = contract.pack_intersection([ours, sibling], {'diegesis': '1.0.0-beta.13'}, self.oracle)
+        report = contract.pack_intersection([ours, sibling], {'diegesis': '1.0.0-beta.19.3'}, self.oracle)
         self.assertCaught(report, 'pack-conflict')
-        self.assertIn('versionRange="[1.0.0-beta.14,)"', report.render(), 'the conflicting row is reported as declared')
-        self.assertTrue(contract.pack_intersection([ours], {'diegesis': '1.0.0-beta.13'}, self.oracle).ok)
+        self.assertIn('versionRange="[1.0.0-beta.20,)"', report.render(), 'the conflicting row is reported as declared')
+        self.assertTrue(contract.pack_intersection([ours], {'diegesis': '1.0.0-beta.19.3'}, self.oracle).ok)
 
     def test_the_install_manifest_lists_required_and_optional_libraries_correctly(self):
         data = contract.install_manifest(self.props, self.manifest, self.oracle)
@@ -311,18 +325,18 @@ class InventoryAndReleaseTest(ContractTestBase):
 
     def test_publishing_other_bytes_or_an_unapproved_candidate(self):
         jar = make_jar(self.dir / 'release.jar', self.toml, jar_manifest(self.props['mod_version']))
-        results = {'cases': {'server-beta.13': {'status': 'PASS', 'required': True, 'candidate_sha256': contract.sha256_file(jar)},
-                             'client-beta.13': {'status': 'NOT RUN', 'required': True, 'reason': 'no display'}}}
+        results = {'cases': {'server-beta.19.3': {'status': 'PASS', 'required': True, 'candidate_sha256': contract.sha256_file(jar)},
+                             'client-beta.19.3': {'status': 'NOT RUN', 'required': True, 'reason': 'no display'}}}
         record = contract.release_record(jar, results, self.props, self.manifest, self.oracle)
         self.assertFalse(record['approved'], 'NOT RUN must never count as PASS')
-        self.assertEqual(['client-beta.13'], record['requiredNotPassed'])
+        self.assertEqual(['client-beta.19.3'], record['requiredNotPassed'])
         self.assertCaught(contract.verify_release(jar, record), 'release-approval')
         record['approved'] = True
         rebuilt = make_jar(self.dir / 'rebuilt.jar', self.toml + '\n# rebuilt\n', jar_manifest(self.props['mod_version']))
         self.assertCaught(contract.verify_release(rebuilt, record), 'release-bytes')
-        results['cases']['client-beta.13'] = {'status': 'PASS', 'required': True, 'candidate_sha256': '0' * 64}
+        results['cases']['client-beta.19.3'] = {'status': 'PASS', 'required': True, 'candidate_sha256': '0' * 64}
         record = contract.release_record(jar, results, self.props, self.manifest, self.oracle)
-        self.assertEqual(['client-beta.13'], record['resultsForOtherBytes'])
+        self.assertEqual(['client-beta.19.3'], record['resultsForOtherBytes'])
         self.assertFalse(record['approved'], 'a result for other bytes certifies nothing')
 
 
@@ -333,17 +347,17 @@ class CanaryTest(ContractTestBase):
         import dependency_canary as canary
         watched = [ROOT / 'gradle.properties', ROOT / 'tools/compat-fixtures.json', ROOT / 'src/main/resources/META-INF/mods.toml']
         before = {p: p.read_bytes() for p in watched}
-        known = next(f for f in self.manifest['fixtures'] if f['id'] == 'diegesis-1.0.0-beta.13')
-        found = [{'source': 'modrinth', 'id': 'known13', 'file': 'a.jar', 'sha1': known['sha1']},
-                 {'source': 'modrinth', 'id': 'new14', 'file': 'b.jar', 'sha1': 'f' * 40},
+        known = next(f for f in self.manifest['fixtures'] if f['id'] == 'diegesis-1.0.0-beta.19.3')
+        found = [{'source': 'modrinth', 'id': 'known193', 'file': 'a.jar', 'sha1': known['sha1']},
+                 {'source': 'modrinth', 'id': 'new20', 'file': 'b.jar', 'sha1': 'f' * 40},
                  {'source': 'modrinth', 'id': 'old8', 'file': 'c.jar', 'sha1': 'e' * 40}]
-        versions = {'new14': '1.0.0-beta.14', 'old8': '1.0.0-beta.8'}
+        versions = {'new20': '1.0.0-beta.20', 'old8': '1.0.0-beta.8'}
         out = canary.classify(found, self.manifest, self.oracle,
                               lambda f: {'version': versions[f['id']], 'insidePackagedRange':
                                          self.oracle.contains(self.props['diegesis_version_range'], versions[f['id']])})
-        self.assertEqual(['diegesis-1.0.0-beta.13'], [f['known'] for f in out['files'] if f['known']])
-        self.assertEqual(['new14'], [c['id'] for c in out['candidates']])
-        self.assertFalse(out['candidates'][0]['insidePackagedRange'], 'beta.14 is outside the packaged range')
+        self.assertEqual(['diegesis-1.0.0-beta.19.3'], [f['known'] for f in out['files'] if f['known']])
+        self.assertEqual(['new20'], [c['id'] for c in out['candidates']])
+        self.assertFalse(out['candidates'][0]['insidePackagedRange'], 'beta.20 is outside the packaged range')
         self.assertIn('needs validation', out['candidates'][0]['classification'])
         self.assertEqual(['old8'], [c['id'] for c in out['belowFloor']])
         self.assertEqual(before, {p: p.read_bytes() for p in watched}, 'discovery changed the contract')

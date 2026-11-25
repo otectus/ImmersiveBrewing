@@ -39,14 +39,13 @@ import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 
 import java.util.List;
-import java.util.Set;
 import java.util.function.Supplier;
 
 import static com.otectus.immersivebrewing.test.TestSupport.STATION;
 
 /**
  * Admission of Diegesis sessions through the library's real server open path (handoff 5.3), on whichever Diegesis this run
- * loaded: Brewing's ticket, the library's own checks (beta.13 adds a protection check after Brewing's open condition) and
+ * loaded: Brewing's ticket, the library's own checks (a protection check of its own after Brewing's open condition) and
  * Brewing's revalidation of use permission, with a claim stand-in that refuses by cancelling or by {@code useBlock = DENY};
  * also the Rack's pack and unpack, and a logout and reconnect, while the library presents the view (handoff 5.2).
  *
@@ -115,7 +114,7 @@ public final class DiegesisAdmissionGameTests {
 
     @GameTest(template = "empty")
     public static void aClaimThatDeniesBlockUseEndsTheViewToo(GameTestHelper h) {
-        // Diegesis beta.13's own check reads only cancellation; Brewing's revalidation also honours useBlock = DENY.
+        // The library's own check reads only cancellation; Brewing's revalidation also honours useBlock = DENY.
         deniedBeforeTheLibraryOpens(h, ClaimFixture.Mode.DENY_BLOCK, "Denied");
     }
 
@@ -175,17 +174,12 @@ public final class DiegesisAdmissionGameTests {
         }
         int asked = ClaimFixture.calls(player) - callsBefore;
         String version = libraryVersion();
-        boolean libraryAsks = !Set.of("1.0.0-beta.10", "1.0.0-beta.11", "1.0.0-beta.12").contains(version);
         ImmersiveBrewing.LOGGER.info("[admission order] Diegesis {}: {} block-use hook call(s) for one open, opened={}", version, asked, opened);
-        h.assertTrue(asked == (libraryAsks ? 2 : 1), "Diegesis " + version + ": expected " + (libraryAsks ? 2 : 1) + " hook calls, saw " + asked);
+        h.assertTrue(asked == 2, "Diegesis " + version + ": expected Brewing's and the library's own hook call, saw " + asked);
         h.assertFalse(BrewingStations.hasTicket(player.getUUID()), "the ticket is spent by the first request, whatever its outcome");
-        if (libraryAsks) {
-            h.assertFalse(opened, "the library's own check refused, yet the session opened");
-            // Brewing's own validation allowed this use, so its view stays: the native host presents a view Brewing authorised.
-            h.assertTrue(WorkshopPresence.at(player, pos), "a refusal by the library's second check must not cost a view Brewing allowed");
-        } else {
-            h.assertTrue(opened && inLibrarySession(player, pos), "the earlier betas have no check of their own");
-        }
+        h.assertFalse(opened || inLibrarySession(player, pos), "the library's own check refused, yet the session opened");
+        // Brewing's own validation allowed this use, so its view stays: the native host presents a view Brewing authorised.
+        h.assertTrue(WorkshopPresence.at(player, pos), "a refusal by the library's second check must not cost a view Brewing allowed");
         WorkshopPresence.leave(player, "");
         h.succeed();
     }

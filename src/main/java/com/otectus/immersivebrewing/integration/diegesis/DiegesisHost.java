@@ -21,7 +21,8 @@ import java.util.UUID;
  * station and view epoch; the client host then starts the library session, and the library's open request consumes the
  * ticket ({@link BrewingStations#admits}).
  * Closing goes both ways without loops: Brewing ending a view closes the session ({@link #viewClosed}), the library ending a
- * session ends the view ({@link #closedByLibrary}); a guard set stops each from echoing the other.</p>
+ * session ends the view ({@link #closedByLibrary}, unless the client presents natively by then); a guard set stops each from
+ * echoing the other.</p>
  */
 public final class DiegesisHost {
     private static final Set<UUID> CLOSING = new HashSet<>();
@@ -61,21 +62,20 @@ public final class DiegesisHost {
         }
     }
 
-    /** The library ended a session: the working view at that station ends too (only this player's leases are released). */
+    /**
+     * The library ended a session: the working view at that station ends too (only this player's leases are released). Not when the
+     * client has handed its views to the native host meanwhile (the library failed there): then only the presentation ended, and
+     * the view goes on under Brewing's own checks, exactly as a native view does.
+     */
     static void closedByLibrary(ServerPlayer player, BlockPos pos) {
         UUID id = player.getUUID();
-        if (CLOSING.contains(id) || !WorkshopPresence.at(player, pos)) return;
+        if (CLOSING.contains(id) || !WorkshopPresence.at(player, pos) || HostPreference.of(id) != HostPreference.Host.DIEGESIS) return;
         CLOSING.add(id);
         try {
             WorkshopPresence.leave(player, "");
         } finally {
             CLOSING.remove(id);
         }
-    }
-
-    /** Whether the server side of the host has been switched off by a library failure this session. */
-    public static boolean failed() {
-        return failed;
     }
 
     private DiegesisHost() {}

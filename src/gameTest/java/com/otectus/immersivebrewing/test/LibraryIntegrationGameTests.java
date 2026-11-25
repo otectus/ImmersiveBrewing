@@ -159,15 +159,18 @@ public final class LibraryIntegrationGameTests {
             } catch (Exception e) {
                 throw new AssertionError("could not read the scene of " + station, e);
             }
-            for (StationSceneOptions.Options options : List.of(new StationSceneOptions.Options(0.35, null, null, 16.0 / 9.0),
-                    new StationSceneOptions.Options(0.2, shot, shot, 1.3), new StationSceneOptions.Options(99, shot, null, 0))) {
+            for (StationSceneOptions.Options options : List.of(new StationSceneOptions.Options(0.35, 0.35, null, null, 16.0 / 9.0),
+                    new StationSceneOptions.Options(0, 0.2, shot, shot, 1.3), new StationSceneOptions.Options(99, 99, shot, null, 0))) {
                 var result = SceneDefinition.CODEC.parse(JsonOps.INSTANCE, StationSceneOptions.apply(json.deepCopy(), options));
                 h.assertTrue(result.error().isEmpty(), station + ": " + result.error().map(e -> e.message()).orElse(""));
                 SceneDefinition scene = result.result().orElseThrow();
                 h.assertFalse(scene.ui().hideHud(), station + " hides the HUD");
+                h.assertTrue(scene.ui().hidePlayer(), station + " draws the player's own body in the close-up");
                 h.assertFalse(scene.clearView().blocks(), station + " makes walls see-through");
                 h.assertFalse(scene.camera().neighbors().enabled(), station + " lets the library go over to neighbours");
                 h.assertFalse(scene.putAway(), station + " puts things away");
+                h.assertTrue(scene.hud().keepVignette(), station + " hides the screen overlays that warn the player");
+                h.assertTrue(scene.feedback().reactions().isEmpty() && scene.feedback().sounds().isEmpty(), station + " declares feedback of its own");
                 h.assertTrue(scene.nodes().isEmpty(), station + " declares nodes (Brewing renders its own apparatus)");
                 h.assertTrue(scene.camera().glances().stream().anyMatch(g -> g.id().equals(StationSceneOptions.INSPECT)), station + " has no inspect glance");
             }

@@ -21,13 +21,9 @@ final class BrewingStationBehavior implements StationBehavior {
         this.kind = kind;
     }
 
-    WorkshopKind kind() {
-        return kind;
-    }
-
     @Override
     public void onSceneReady(StationView view) {
-        DiegesisClientHost.sceneReady(view);
+        DiegesisClientHost.sceneReady(view, kind);
     }
 
     @Override
@@ -37,7 +33,7 @@ final class BrewingStationBehavior implements StationBehavior {
 
     @Override
     public void onClose(StationView view) {
-        DiegesisClientHost.closed(view);
+        DiegesisClientHost.closed(view, kind);
     }
 
     @Override

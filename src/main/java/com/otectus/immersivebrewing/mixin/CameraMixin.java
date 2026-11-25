@@ -20,7 +20,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * while the controller frames a station; otherwise nothing changes.
  *
  * <p>Adapted from Diegesis's {@code CameraMixin}, Copyright (c) 2026 Pocky, MIT License; the full notice ships as
- * {@code META-INF/licenses/Diegesis-MIT.txt}. Brewing does not otherwise include or depend on Diegesis (ADR-6).
+ * {@code META-INF/licenses/Diegesis-MIT.txt}. This hook serves the native host only; the Diegesis host uses the library's own
+ * camera through its public API (ADR-6), and the two never run in the same frame.
  */
 @Mixin(value = Camera.class, priority = 1500)
 public abstract class CameraMixin {

@@ -16,6 +16,7 @@ import net.minecraftforge.client.gui.overlay.ForgeGui;
 import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -25,7 +26,8 @@ import java.util.List;
 /**
  * Station messages that stay readable (family audit: never action-bar only). Up to three recent notices sit above the
  * hotbar, newest lowest, each for the configured time; a repeated message refreshes instead of stacking, and failures
- * are marked. Every notice is also narrated. With {@code stationNotices} off, messages go to the action bar.
+ * are marked. Every notice is also narrated. With {@code stationNotices} off, messages go to the action bar. Where the HUD
+ * is hidden (another mod's Diegesis station), {@link #unseen} hands the newest one on to that station's caption line.
  */
 @Mod.EventBusSubscriber(modid = ImmersiveBrewing.MOD_ID, value = Dist.CLIENT)
 public final class StationNotices {
@@ -35,19 +37,29 @@ public final class StationNotices {
 
     private record Notice(Component text, boolean failure, long shownMs) {}
 
+    /** The newest message, when it was shown and until when it stays. */
+    public record Latest(Component text, boolean failure, long shownMs, long untilMs) {}
+
     private static final Deque<Notice> NOTICES = new ArrayDeque<>();
     /** Bounded accessible history survives visual expiry for the current connection. */
     private static final Deque<Component> HISTORY = new ArrayDeque<>();
+    /** The list counts as hidden when it has not been drawn for this long. */
+    private static final long HIDDEN_AFTER_MS = 250;
+    @Nullable
+    private static Latest latest;
+    private static long drawnMs;
 
     public static void show(Component text, boolean failure) {
         Minecraft mc = Minecraft.getInstance();
+        long now = Util.getMillis();
+        latest = new Latest(text, failure, now, now + ClientConfig.get(ClientConfig.NOTICE_SECONDS) * 1000L);
         HISTORY.addLast(text);
         while (HISTORY.size() > 20) HISTORY.removeFirst();
         if (!ClientConfig.get(ClientConfig.STATION_NOTICES)) {
             mc.gui.setOverlayMessage(text, false);
         } else {
             NOTICES.removeIf(n -> n.text().getString().equals(text.getString()));
-            NOTICES.addLast(new Notice(text, failure, Util.getMillis()));
+            NOTICES.addLast(new Notice(text, failure, now));
             while (NOTICES.size() > MAX_NOTICES) NOTICES.removeFirst();
         }
         mc.getNarrator().sayNow(text);
@@ -56,6 +68,17 @@ public final class StationNotices {
     public static void clear() {
         NOTICES.clear();
         HISTORY.clear();
+        latest = null;
+    }
+
+    /** The newest message while it lasts, when the HUD that would show it is not being drawn; null otherwise. */
+    @Nullable
+    public static Latest unseen() {
+        long now = Util.getMillis();
+        if (latest == null || now >= latest.untilMs()) return null;
+        boolean listDrawn = now - drawnMs < HIDDEN_AFTER_MS;
+        boolean seen = ClientConfig.get(ClientConfig.STATION_NOTICES) ? listDrawn : listDrawn && !Minecraft.getInstance().options.hideGui;
+        return seen ? null : latest;
     }
 
     public static int count() {
@@ -92,8 +115,9 @@ public final class StationNotices {
     }
 
     private static void render(ForgeGui gui, GuiGraphics g, float partialTick, int width, int height) {
-        if (NOTICES.isEmpty()) return;
         long now = Util.getMillis();
+        drawnMs = now;
+        if (NOTICES.isEmpty()) return;
         long life = ClientConfig.get(ClientConfig.NOTICE_SECONDS) * 1000L;
         NOTICES.removeIf(n -> now - n.shownMs() > life);
         Font font = Minecraft.getInstance().font;

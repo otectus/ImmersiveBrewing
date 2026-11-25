@@ -1,13 +1,12 @@
 package com.otectus.immersivebrewing.client.render;
 
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
+import com.otectus.immersivebrewing.client.workshop.host.SeeThroughItems;
 import com.otectus.immersivebrewing.config.ClientConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.network.chat.Component;
@@ -117,26 +116,14 @@ public final class ApparatusBits {
         if (stack.isEmpty()) return;
         double motion = com.otectus.immersivebrewing.client.presentation.PresentationPolicy.current().decorativeMotion();
         float pulse = 0.35F + 0.1F * (float) (Math.sin(time * 0.12) * motion);
-        MultiBufferSource faint = type -> new AlphaConsumer(buffers.getBuffer(RenderType.entityTranslucentCull(InventoryMenu.BLOCK_ATLAS)), pulse);
+        MultiBufferSource faint = SeeThroughItems.faded(buffers, pulse);
+        if (faint == null) return;
         pose.pushPose();
         pose.translate(x * PX, y * PX, z * PX);
         if (pitch != 0) pose.mulPose(Axis.XP.rotationDegrees(pitch));
         pose.scale(scale, scale, scale);
         Minecraft.getInstance().getItemRenderer().renderStatic(stack, ItemDisplayContext.FIXED, 0xF000F0, OverlayTexture.NO_OVERLAY, pose, faint, level, 3);
         pose.popPose();
-    }
-
-    /** Scales the alpha of everything written through it. */
-    private record AlphaConsumer(VertexConsumer inner, float alpha) implements VertexConsumer {
-        @Override public VertexConsumer vertex(double x, double y, double z) { inner.vertex(x, y, z); return this; }
-        @Override public VertexConsumer color(int r, int g, int b, int a) { inner.color(r, g, b, Math.round(a * alpha)); return this; }
-        @Override public VertexConsumer uv(float u, float v) { inner.uv(u, v); return this; }
-        @Override public VertexConsumer overlayCoords(int u, int v) { inner.overlayCoords(u, v); return this; }
-        @Override public VertexConsumer uv2(int u, int v) { inner.uv2(u, v); return this; }
-        @Override public VertexConsumer normal(float x, float y, float z) { inner.normal(x, y, z); return this; }
-        @Override public void endVertex() { inner.endVertex(); }
-        @Override public void defaultColor(int r, int g, int b, int a) { inner.defaultColor(r, g, b, Math.round(a * alpha)); }
-        @Override public void unsetDefaultColor() { inner.unsetDefaultColor(); }
     }
 
     // ---- the player's arm at a grip (handoff 7.4) ----

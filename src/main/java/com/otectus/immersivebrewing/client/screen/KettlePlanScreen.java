@@ -295,11 +295,6 @@ public class KettlePlanScreen extends Screen {
         ModNetwork.sendToServer(new BatchActionC2S(plans.pos(),action,entry.key().serialize(),quantity,kits,carrier,preview==null?0:preview.revision()));
     }
 
-    @Nullable
-    public Screen parent() {
-        return parent;
-    }
-
     public PlanListS2C plans() {
         return plans;
     }

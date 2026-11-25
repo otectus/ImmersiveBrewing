@@ -12,6 +12,7 @@ import com.otectus.immersivebrewing.workshop.StationSceneOptions;
 import com.otectus.immersivebrewing.workshop.WorkshopGeometry;
 import com.otectus.immersivebrewing.workshop.WorkshopKind;
 import com.pockyl.diegesis.api.client.DiegesisClient;
+import com.pockyl.diegesis.api.scene.CameraRig;
 import com.pockyl.diegesis.api.scene.SceneDefinition;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -22,23 +23,32 @@ import net.minecraft.util.Mth;
 import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3fc;
 
 import java.io.Reader;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * The four stations' Diegesis scenes (ADR-6). Authored in the library's scene format under
  * {@code assets/immersive_brewing/diegesis/stations/<station>.json}, and registered as code scenes with
- * {@link StationSceneOptions} laid over them: at every resource reload with the authored shot, and again just before a
- * session starts with the shot Brewing's obstruction-aware fit chose for that station, facing and window (the library binds a
- * station's scene when its session begins). A missing or malformed file logs one error and the station gets a minimal
- * scene: framing never depends on a resource being right, and nothing in a scene changes what the server accepts.
+ * {@link StationSceneOptions} laid over them: at every resource reload and whenever a session ends with the authored shot, and
+ * just before a session starts with the shot Brewing's obstruction-aware fit chose for that station, facing and window. The
+ * library binds a station's scene when the station appears on this client, so the shot last registered is remembered for the
+ * sessions at stations that were already shown ({@link DiegesisClientHost}). A missing or malformed file logs one error and the
+ * station gets a minimal scene: framing never depends on a resource being right, and nothing in a scene changes what the server
+ * accepts.
  */
 public final class StationScenes extends SimplePreparableReloadListener<Map<WorkshopKind, JsonObject>> {
     public static final StationScenes INSTANCE = new StationScenes();
-    private static final String DIR = "diegesis/stations/";
+    private static final String DIR = "diegesis/stations/", COMPLETE_DIR = "diegesis/scenes/";
     private Map<WorkshopKind, JsonObject> authored = Map.of();
+    /** The shot of each station's scene as last registered: what the library binds to a station that appears from now on. */
+    private final Map<WorkshopKind, StationSceneOptions.Bound> registered = new EnumMap<>(WorkshopKind.class);
+    /** Stations for which a resource pack places a complete scene, which the library prefers. */
+    private Set<WorkshopKind> complete = Set.of();
 
     @Override
     protected Map<WorkshopKind, JsonObject> prepare(ResourceManager manager, ProfilerFiller profiler) {
@@ -60,12 +70,29 @@ public final class StationScenes extends SimplePreparableReloadListener<Map<Work
     @Override
     protected void apply(Map<WorkshopKind, JsonObject> loaded, ResourceManager manager, ProfilerFiller profiler) {
         authored = loaded;
+        Set<WorkshopKind> own = EnumSet.noneOf(WorkshopKind.class);
+        BrewingStations.types().forEach((kind, type) -> {
+            if (manager.getResource(new ResourceLocation(type.id().getNamespace(), COMPLETE_DIR + type.id().getPath() + ".json")).isPresent()) own.add(kind);
+        });
+        complete = own;
         for (WorkshopKind kind : WorkshopKind.values()) register(kind, defaults());
     }
 
     /** The player's options with the authored shots. */
     static StationSceneOptions.Options defaults() {
-        return new StationSceneOptions.Options(ClientConfig.get(ClientConfig.CAMERA_SECONDS), null, null, 16.0 / 9.0);
+        double seconds = ClientConfig.get(ClientConfig.CAMERA_SECONDS);
+        return new StationSceneOptions.Options(seconds, seconds, null, null, 16.0 / 9.0);
+    }
+
+    /** The shot a station of this kind that appears now is bound to, or null when its scene could not be built. */
+    @Nullable
+    StationSceneOptions.Bound registered(WorkshopKind kind) {
+        return registered.get(kind);
+    }
+
+    /** Whether a resource pack's complete scene frames stations of this kind instead of Brewing's fit. */
+    boolean framesItself(WorkshopKind kind) {
+        return complete.contains(kind);
     }
 
     /** Registers {@code kind}'s scene with {@code options}; false when it could not be built (the native host is used). */
@@ -80,20 +107,22 @@ public final class StationScenes extends SimplePreparableReloadListener<Map<Work
                     type.id(), result.error().map(e -> e.message()).orElse("no result"));
             return false;
         }
-        DiegesisClient.registerScene(type.id(), result.result().get());
+        SceneDefinition definition = result.result().get();
+        DiegesisClient.registerScene(type.id(), definition);
+        CameraRig camera = definition.camera();
+        registered.put(kind, new StationSceneOptions.Bound(new StationSceneOptions.Shot(point(camera.position()), point(camera.target()), camera.fov()),
+                camera.keepWidth()));
         return true;
     }
 
-    /** The JSON a station's scene is registered from with these options (tests, diagnostics). */
-    @Nullable
-    public JsonObject withOptions(WorkshopKind kind, StationSceneOptions.Options options) {
-        JsonObject json = authored.get(kind);
-        return json == null ? null : StationSceneOptions.apply(json.deepCopy(), options);
+    private static double[] point(Vector3fc v) {
+        return new double[] {v.x(), v.y(), v.z()};
     }
 
-    /** The options for one session: Brewing's fitted shots in this station's pixels. */
+    /** The options for one session: Brewing's fitted shots in this station's pixels, reached by a cut where the way is not clear. */
     static StationSceneOptions.Options options(BlockPos pos, Direction facing, WorkshopCamera.Framing framing, double aspect) {
-        return new StationSceneOptions.Options(ClientConfig.get(ClientConfig.CAMERA_SECONDS), shot(pos, facing, framing.working()),
+        double seconds = ClientConfig.get(ClientConfig.CAMERA_SECONDS);
+        return new StationSceneOptions.Options(framing.cut() ? 0 : seconds, seconds, shot(pos, facing, framing.working()),
                 framing.close() == null ? shot(pos, facing, framing.working()) : shot(pos, facing, framing.close()), aspect);
     }
 

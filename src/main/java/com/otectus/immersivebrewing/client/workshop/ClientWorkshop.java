@@ -168,8 +168,8 @@ public final class ClientWorkshop {
     }
 
     /**
-     * A drawer, planner, recipe page or the Notebook opened over a cinematic view closed: the working screen returns at once
-     * (the session and camera stay) and a validated FOCUS refreshes the view's epoch, exactly as the native return does.
+     * A drawer, planner, recipe page or the Notebook opened over a view closed: the working screen returns at once (the camera, and
+     * a library session, stay) and a validated FOCUS refreshes the view's epoch. A refusal ends the view again.
      */
     public static void resumeFromChild() {
         var mc = Minecraft.getInstance();
@@ -179,6 +179,7 @@ public final class ClientWorkshop {
         returnTo = null;
         if (mc.player.getEyePosition().distanceTo(Vec3.atCenterOf(back)) >= 7.5) {
             com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.endCinematic();
+            WorkshopCamera.end();
             return;
         }
         focus = back;
@@ -513,19 +514,8 @@ public final class ClientWorkshop {
             focus = null;
             return;
         }
-        // Return to the working view when the drawer or the book closes and the station is still at hand.
-        if (returnTo != null && mc.screen == null) {
-            BlockPos back = returnTo;
-            WorkshopKind k = returnKind;
-            returnTo = null;
-            if (k != null && mc.player.getEyePosition().distanceTo(Vec3.atCenterOf(back)) < 7.5) {
-                focus = back;
-                kind = k;
-                sendRaw(0, WorkshopAction.FOCUS, 0, 0, 0, false, false, false, false, WorkshopIntent.NO_REVISION);
-            } else {
-                WorkshopCamera.end();
-            }
-        }
+        // Return to the working view when the drawer, the planner or the book closes and the station is still at hand.
+        if (returnTo != null && mc.screen == null && !com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.resumeCinematic()) resumeFromChild();
         WorkshopTransfers.tick();
         com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.tick();
         if (nativeWaiting != null && !com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.libraryBusy()) presentNatively(nativeWaiting);

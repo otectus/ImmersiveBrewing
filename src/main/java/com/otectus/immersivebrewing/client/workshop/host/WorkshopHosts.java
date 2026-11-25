@@ -124,6 +124,11 @@ public final class WorkshopHosts {
         return DiegesisClientHost.busy();
     }
 
+    /** A screen over a cinematic view closed: the working screen takes its place at once. False when there is no such view to return to. */
+    public static boolean resumeCinematic() {
+        return DiegesisClientHost.resume();
+    }
+
     /** Ends a cinematic view from the client (the player walked off while a child screen was open). */
     public static void endCinematic() {
         DiegesisClientHost.end();
