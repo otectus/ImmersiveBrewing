@@ -1,0 +1,6 @@
+{
+  "name": "book.immersive_brewing.category.stations",
+  "description": "book.immersive_brewing.category.stations.description",
+  "icon": "immersive_brewing:brewers_kettle",
+  "sortnum": 1
+}

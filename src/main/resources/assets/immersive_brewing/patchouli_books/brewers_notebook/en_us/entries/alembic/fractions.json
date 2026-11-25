@@ -1,0 +1,12 @@
+{
+  "name": "book.immersive_brewing.entry.alembic.fractions",
+  "icon": "minecraft:water_bucket",
+  "category": "immersive_brewing:alembic",
+  "sortnum": 1,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.alembic.fractions.0"
+    }
+  ]
+}

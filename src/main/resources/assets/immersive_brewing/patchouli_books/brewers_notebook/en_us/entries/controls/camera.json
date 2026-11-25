@@ -1,0 +1,16 @@
+{
+  "name": "book.immersive_brewing.entry.controls.camera",
+  "icon": "minecraft:spyglass",
+  "category": "immersive_brewing:controls",
+  "sortnum": 2,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.controls.camera.0"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.controls.camera.1"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "name": "book.immersive_brewing.entry.start.notebook",
+  "icon": "minecraft:writable_book",
+  "category": "immersive_brewing:start",
+  "sortnum": 3,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.start.notebook.0"
+    },
+    {
+      "type": "immersive_brewing:workspace",
+      "page": "start",
+      "text": "book.immersive_brewing.start.notebook.1"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.start.notebook.2"
+    }
+  ]
+}

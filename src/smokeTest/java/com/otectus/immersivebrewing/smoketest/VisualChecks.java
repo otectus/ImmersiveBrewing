@@ -116,11 +116,19 @@ final class VisualChecks {
         return x<ox+ow&&ox<x+w&&y<oy+oh&&oy<y+h;
     }
 
+    /** AbstractContainerScreen's protected layout fields, by SRG name so the agent also runs in a production client. */
+    private static final java.util.Map<String, String> SRG = java.util.Map.of("imageWidth", "f_97726_", "imageHeight", "f_97727_",
+            "titleLabelX", "f_97728_", "titleLabelY", "f_97729_", "inventoryLabelX", "f_97730_", "inventoryLabelY", "f_97731_",
+            "leftPos", "f_97735_", "topPos", "f_97736_");
+
     private static Object inherited(Object owner,String name) {
-        for(Class<?> type=owner.getClass();type!=null;type=type.getSuperclass()) try {
-            Field field=type.getDeclaredField(name);field.setAccessible(true);return field.get(owner);
-        } catch(NoSuchFieldException ignored) {} catch(ReflectiveOperationException error) { throw new IllegalStateException(error); }
-        throw new IllegalStateException("Missing field "+name);
+        String srg = SRG.get(name);
+        if (srg == null) throw new IllegalStateException("No SRG name recorded for "+name);
+        try {
+            Field field = net.minecraftforge.fml.util.ObfuscationReflectionHelper.findField(
+                    net.minecraft.client.gui.screens.inventory.AbstractContainerScreen.class, srg);
+            return field.get(owner);
+        } catch(ReflectiveOperationException | RuntimeException error) { throw new IllegalStateException("Missing field "+name, error); }
     }
 
     static boolean click(Screen screen, String key) {

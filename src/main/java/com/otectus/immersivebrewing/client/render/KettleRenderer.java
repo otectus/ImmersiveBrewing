@@ -84,6 +84,15 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
 
     @Override
     public void render(BrewersKettleBlockEntity be, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
+        net.minecraft.world.level.Level scope = com.otectus.immersivebrewing.client.presentation.PresentationScope.enter(be.getLevel());
+        try {
+            renderScoped(be, partialTick, pose, buffers, light, overlay);
+        } finally {
+            com.otectus.immersivebrewing.client.presentation.PresentationScope.exit(scope);
+        }
+    }
+
+    private void renderScoped(BrewersKettleBlockEntity be, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
         pose.pushPose();
         RenderBits.face(pose, be.getBlockState().getValue(StationBlock.FACING));
         WorkshopTargets.View view = WorkshopTargets.view(be, WorkshopKind.KETTLE);
@@ -105,7 +114,7 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
         if (profile == null) profile = PresentationProfiles.GENERIC;
         // Level of detail: a kettle more than FAR blocks from the camera that nobody here is working at keeps its state
         // and material but simulates its liquid at 20 Hz, draws it flat and leaves the page's small print undrawn.
-        boolean far = !pos.equals(com.otectus.immersivebrewing.client.workshop.ClientWorkshop.focus())
+        boolean far = !pos.equals(com.otectus.immersivebrewing.client.presentation.PresentationScope.localFocus())
                 && Minecraft.getInstance().gameRenderer.getMainCamera().getPosition().distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.6, pos.getZ() + 0.5) > FAR * FAR;
 
         // Rail: public bottles, or each reserved serving's state at its own position (staged full, emptied, filled).
@@ -181,7 +190,7 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
                 ty = paddlePose[2] > 0 ? (deep ? WorkshopParts.KETTLE_FLOOR + 0.35F : (float) surfaceY - 0.9F) : (float) surfaceY + 1.6F;
                 ty = Math.max(WorkshopParts.KETTLE_FLOOR + 0.3F, ty);
             }
-            boolean local = pos.equals(ClientWorkshop.focus()) && ClientWorkshop.tool() == WorkshopParts.K_PADDLE;
+            boolean local = pos.equals(com.otectus.immersivebrewing.client.presentation.PresentationScope.localFocus()) && ClientWorkshop.tool() == WorkshopParts.K_PADDLE;
             // Closing the mouth seats the paddle in its external rest immediately, clear of the fitted cover.
             paddleMotion.update(holding, tx, ty, tz, local, covered ? 0 : motion);
             Vec3 shaft = slerp(REST_SHAFT, lean(HELD_SHAFT, paddleMotion), paddleMotion.held);
@@ -227,7 +236,7 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
         // The burner: a dial on the deck turning on a vertical spindle (readable from above), and the flame at the grate.
         int burner = brewing ? k.getByte("burner") : 0;
         float flame = brewing ? k.getByte("flame") / 100F : 0;
-        drawBurner(pose, buffers, k, burner, light);
+        drawBurnerSteps(pose, buffers, k, light);
         float flameYaw = be.getBlockState().getValue(StationBlock.FACING).toYRot()
                 - Minecraft.getInstance().gameRenderer.getMainCamera().getYRot();
         drawFlame(pose, buffers, flame, time, partialTick, motion, flameYaw);
@@ -238,17 +247,26 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
             if (!ghost.isEmpty()) ApparatusBits.ghost(pose, buffers, level, ghost, 3.0, 5.0, 1.9, 0.12F, 90, time);
         }
 
-        // The spout carriage slides along its pipe to the bottle being filled.
+        // The spout carriage slides along its pipe to the bottle being filled; its valve opens while an accepted fill flows.
         float carriage = WorkshopTransfers.carriageX(pos);
-        drawCarriage(pose, buffers, carriage, light);
+        boolean spouting = false;
+        for (int i = 0; i < BrewersKettleBlockEntity.RACK_SIZE && !spouting; i++) spouting = WorkshopTransfers.filling(pos, WorkshopParts.K_RACK + i) > 0;
 
         // Lid: leaning behind, tied over the mouth when sealed (linen) or held for recovery (dull red), fitted when finishing.
         JobState state = view.state();
+        boolean covered = state == JobState.SEALED || state == JobState.RECOVERY || view.finishing().getBoolean("closed");
+        // The knob, carriage, nozzle valve, lid and recipe leaf are a GeckoLib rig (ADR-7); the plain parts are the fallback.
+        boolean rigged = com.otectus.immersivebrewing.client.presentation.geo.BrewingRigs.kettle(be, pose, buffers, light, burner,
+                KettleProcess.BURNER_STEPS, carriage, spouting, !covered, covered ? 1 : 0, view.setup().getByte("page"));
+        if (!rigged) {
+            drawBurnerKnob(pose, buffers, burner, light);
+            drawCarriage(pose, buffers, carriage, light);
+        }
         if (state == JobState.SEALED || state == JobState.RECOVERY) {
             cover(pose, buffers, RenderBits.cloth(), state == JobState.RECOVERY ? 0xFF9C4A40 : 0xFFD8C8A4, light);
         } else if (view.finishing().getBoolean("closed")) {
             cover(pose, buffers, RenderBits.MaterialKind.WOOD.sprite(), 0xFFFFFFFF, light);
-        } else {
+        } else if (!rigged) {
             pose.pushPose();
             pose.translate(5.5 / 16, 9.6 / 16, 15.2 / 16);
             pose.mulPose(Axis.XP.rotationDegrees(-78));
@@ -567,8 +585,8 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
         if (!dose.isEmpty()) WorkshopRenderBits.item(pose, buffers, level, dose, cx, y + 1.08, cz, 0.1F, 0, 90, light, 80);
     }
 
-    /** The burner dial: a knurled knob on a vertical spindle, its pointer, and the dial's steps (the ideal ones longer). */
-    private static void drawBurner(PoseStack pose, MultiBufferSource buffers, CompoundTag k, int burner, int light) {
+    /** The burner dial's steps around the knob (the ideal ones longer); the knob itself is the rig's. */
+    private static void drawBurnerSteps(PoseStack pose, MultiBufferSource buffers, CompoundTag k, int light) {
         double cx = 13.9, cz = 1.9, y = 4.3;
         int low = k.contains("idealLow") ? (int) Math.round(k.getByte("idealLow") / 100.0 * KettleProcess.BURNER_STEPS) : -1;
         int high = k.contains("idealHigh") ? (int) Math.round(k.getByte("idealHigh") / 100.0 * KettleProcess.BURNER_STEPS) : -1;
@@ -579,6 +597,11 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
             double mx = cx + Math.sin(a) * (r0 + r1) / 2, mz = cz - Math.cos(a) * (r0 + r1) / 2;
             WorkshopRenderBits.box(pose, buffers, mx - 0.07, y, mz - 0.07, mx + 0.07, y + 0.05, mz + 0.07, ideal ? 0xFFE8D7A0 : 0xFF3A322C, light);
         }
+    }
+
+    /** The plain burner knob: a knurled knob on a vertical spindle and its pointer (the rig's fallback). */
+    private static void drawBurnerKnob(PoseStack pose, MultiBufferSource buffers, int burner, int light) {
+        double cx = 13.9, cz = 1.9, y = 4.3;
         pose.pushPose();
         pose.translate(cx / 16, y / 16, cz / 16);
         pose.mulPose(Axis.YP.rotationDegrees(-(-135F + burner * (270F / KettleProcess.BURNER_STEPS))));

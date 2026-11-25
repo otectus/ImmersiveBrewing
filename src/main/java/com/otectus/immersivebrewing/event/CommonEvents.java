@@ -75,6 +75,8 @@ public final class CommonEvents {
     public static void onServerStopped(ServerStoppedEvent event) {
         SessionManager.clear();
         com.otectus.immersivebrewing.interaction.WorkshopPresence.clear();
+        com.otectus.immersivebrewing.integration.diegesis.HostPreference.clear();
+        com.otectus.immersivebrewing.integration.diegesis.BrewingStations.clearTickets();
         com.otectus.immersivebrewing.interaction.WorkshopIntents.clear();
         com.otectus.immersivebrewing.recipe.CatalogSearch.clear();
         PlanIndex.invalidate();
@@ -107,6 +109,7 @@ public final class CommonEvents {
             // Leases release at once; any batch follows the attended-workshop rule (it seals if nobody else is near).
             com.otectus.immersivebrewing.interaction.WorkshopPresence.drop(player);
             com.otectus.immersivebrewing.interaction.WorkshopIntents.forget(player.getUUID());
+            com.otectus.immersivebrewing.integration.diegesis.HostPreference.forget(player.getUUID());
         }
     }
 

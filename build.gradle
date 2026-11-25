@@ -15,6 +15,66 @@ group = mod_group
 base { archivesName = mod_archive }
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
+// ---- Dependency contract (docs/RELEASING.md) ----
+// Accepted ranges live only in gradle.properties; tools/compat-fixtures.json names the exact files tests run against (hash,
+// embedded version, role). Diegesis compiles against its API floor and runs against one certified fixture: the recommended one,
+// or the one -PdiegesisRuntime=<fixture id, embedded version or CurseForge file id> selects for a matrix case. The selection
+// replaces the runtime jar; verifyDependencyGraph proves no class path carries a second Diegesis.
+def compatFixtures = new groovy.json.JsonSlurper().parse(file('tools/compat-fixtures.json'))
+def diegesisFixtures = compatFixtures.fixtures.findAll { it.modId == 'diegesis' }
+def findDiegesisFixture = { String selector ->
+    diegesisFixtures.find { f -> f.id == selector || f.version == selector || String.valueOf(f.source?.curseforge?.file) == selector }
+}
+def compileDiegesis = findDiegesisFixture(diegesis_compile_curse_file.toString())
+if (compileDiegesis == null || !('compile' in compileDiegesis.roles)) {
+    throw new GradleException("diegesis_compile_curse_file=${diegesis_compile_curse_file} is not the Diegesis fixture with the 'compile' role in tools/compat-fixtures.json")
+}
+def recommendedDiegesis = findDiegesisFixture(diegesis_runtime_curse_file.toString())
+if (recommendedDiegesis == null || !('recommended' in recommendedDiegesis.roles)) {
+    throw new GradleException("diegesis_runtime_curse_file=${diegesis_runtime_curse_file} is not the Diegesis fixture with the 'recommended' role in tools/compat-fixtures.json")
+}
+// An exploratory build for an uncertified upstream file (the dependency canary): it runs that file and its metadata admits exactly
+// that one version beside the certified window. Its jar is classified and marked "Candidate-Build"; the release checks refuse it.
+def candidateFile = project.findProperty('diegesisCandidate')?.toString()
+def candidateVersion = project.findProperty('diegesisCandidateVersion')?.toString()
+def runtimeDiegesis
+if (candidateFile != null) {
+    // A CurseForge file id, or modrinth:<version id> for a file the canary found on Modrinth.
+    if (!(candidateFile ==~ /\d+|modrinth:[A-Za-z0-9]+/) || !candidateVersion) {
+        throw new GradleException('-PdiegesisCandidate=<CurseForge file id | modrinth:<version id>> needs -PdiegesisCandidateVersion=<the version embedded in that jar>')
+    }
+    if (findDiegesisFixture(candidateFile) != null) {
+        throw new GradleException("CurseForge file ${candidateFile} is already a fixture; use -PdiegesisRuntime=${candidateFile}")
+    }
+    runtimeDiegesis = [id: "candidate-${candidateFile}", version: candidateVersion, source: [curseforge: [file: candidateFile]], roles: ['candidate']]
+} else {
+    def selector = (project.findProperty('diegesisRuntime') ?: diegesis_runtime_curse_file).toString()
+    runtimeDiegesis = findDiegesisFixture(selector)
+    if (runtimeDiegesis == null) {
+        throw new GradleException("-PdiegesisRuntime=${selector} is not a Diegesis fixture in tools/compat-fixtures.json (fixtures: " +
+                "${diegesisFixtures.collect { "${it.id} ${it.roles}" }.join(', ')}). New files are certified through docs/RELEASING.md; an exploratory run uses -PdiegesisCandidate.")
+    }
+}
+ext.diegesisRuntimeFile = String.valueOf(runtimeDiegesis.source.curseforge.file).replaceFirst('^modrinth:', '')
+ext.diegesisRuntimeCoordinate = candidateFile?.startsWith('modrinth:') ? "maven.modrinth:diegesis-api:${diegesisRuntimeFile}"
+        : "curse.maven:diegesis-1790227:${diegesisRuntimeFile}"
+ext.diegesisRuntimeVersion = runtimeDiegesis.version
+ext.diegesisDeclaredRange = candidateFile != null ? "${diegesis_version_range},[${candidateVersion}]" : diegesis_version_range
+
+// Provenance for the jar manifest: the commit, and whether any build input differs from it (tracked or untracked files under
+// the paths below). A development build is still identifiable; the release checks require "clean".
+def git = { List<String> args ->
+    try {
+        def run = providers.exec { commandLine(['git', '-C', projectDir.absolutePath] + args); ignoreExitValue = true }
+        return run.result.get().exitValue == 0 ? run.standardOutput.asText.get().trim() : null
+    } catch (Exception ignored) {
+        return null
+    }
+}
+def buildCommit = git(['rev-parse', 'HEAD']) ?: 'unknown'
+def changedInputs = git(['status', '--porcelain', '--untracked-files=all', '--', 'src', 'build.gradle', 'gradle.properties', 'settings.gradle', 'gradle'])
+def buildTree = changedInputs == null ? 'unknown' : (changedInputs.isEmpty() ? 'clean' : 'modified')
+
 mixin {
     add sourceSets.main, "${mod_id}.refmap.json"
     config "${mod_id}.mixins.json"
@@ -53,6 +113,7 @@ minecraft {
         client {
             if (project.hasProperty('smokeTest')) {
                 property 'immersive_brewing.smoketest.output', file('run/smoketest').absolutePath
+                property 'immersive_brewing.smoketest.expectDiegesis', diegesisRuntimeVersion
                 if (project.hasProperty('guiScale')) property 'immersive_brewing.smoketest.guiScale', project.property('guiScale')
                 if (project.hasProperty('window')) property 'immersive_brewing.smoketest.window', project.property('window')
                 if (project.hasProperty('variant')) property 'immersive_brewing.smoketest.variant', project.property('variant')
@@ -61,10 +122,15 @@ minecraft {
         }
         server { args '--nogui' }
         gameTestServer {
-            workingDirectory project.file(project.findProperty('gameTestDirectory') ?: 'run-gametest')
+            def gameTestDir = project.file(project.findProperty('gameTestDirectory') ?: 'run-gametest')
+            workingDirectory gameTestDir
             if (project.hasProperty('apothecaryConfigFixture')) property 'immersive_brewing.apothecaryConfigFixture', 'true'
             // The coverage report GameTest writes its output here (docs/reports).
             property 'immersive_brewing.reportDir', file('docs/reports').absolutePath
+            // DependencyInventoryGameTests records the mods this server really loaded and fails unless the Diegesis it loaded is
+            // the one this run selected (the Gradle property alone proves nothing).
+            property 'immersive_brewing.inventoryOut', new File(gameTestDir, 'mod-inventory.json').absolutePath
+            property 'immersive_brewing.expectDiegesis', diegesisRuntimeVersion
             mods { immersive_brewing { source sourceSets.gameTest } }
         }
     }
@@ -81,10 +147,30 @@ repositories {
         metadataSources { artifact() }
         content { includeModule 'local', 'rpg_potions' }
     }
-    maven { url = 'https://maven.blamejared.com/' }
+    maven {
+        url = 'https://maven.blamejared.com/'
+        content { includeGroup 'mezz.jei'; includeGroup 'vazkii.patchouli' }
+    }
+    maven {
+        url = 'https://maven.createmod.net/'
+        content { includeGroup 'net.createmod.ponder'; includeGroup 'dev.engine-room.flywheel' }
+    }
+    maven {
+        url = 'https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/'
+        content { includeGroup 'software.bernie.geckolib'; includeGroup 'com.eliotlash.mclib' }
+    }
+    maven {
+        url = 'https://maven.kosmx.dev/'
+        content { includeGroup 'dev.kosmx.player-anim' }
+    }
     maven {
         url = 'https://www.cursemaven.com'
         content { includeGroup 'curse.maven' }
+    }
+    // Only for an exploratory candidate build of a file the dependency canary found on Modrinth (-PdiegesisCandidate=modrinth:<id>).
+    maven {
+        url = 'https://api.modrinth.com/maven'
+        content { includeGroup 'maven.modrinth' }
     }
 }
 
@@ -95,6 +181,31 @@ dependencies {
     compileOnly fg.deobf("mezz.jei:jei-${minecraft_version}-common-api:${jei_version}")
     compileOnly fg.deobf("mezz.jei:jei-${minecraft_version}-forge-api:${jei_version}")
     runtimeOnly fg.deobf("mezz.jei:jei-${minecraft_version}-forge:${jei_version}")
+
+    // Presentation libraries (1.3.0, gradle.properties). Diegesis hosts the close-up working view (integration/diegesis and
+    // client/workshop/host); required on both sides. Compiled against the API floor, run against one certified fixture (above).
+    // ForgeGradle resolves every fg.deobf original in one configuration, where two files of one module would conflict down to
+    // one; Curse Maven ignores the descriptor before the project id, so the compile file is named as a module of its own. Both
+    // coordinates fetch the same CurseForge files (verifyDependencyGraph checks the result).
+    compileOnly fg.deobf("curse.maven:diegesis-api-1790227:${diegesis_compile_curse_file}")
+    runtimeOnly fg.deobf(diegesisRuntimeCoordinate)
+    // The Brewer's Notebook reference (client/guide): the documented compile-against-API arrangement.
+    compileOnly fg.deobf("vazkii.patchouli:Patchouli:${patchouli_version}:api")
+    runtimeOnly fg.deobf("vazkii.patchouli:Patchouli:${patchouli_version}")
+    // Apparatus rigs (client/presentation/geo). GeckoLib ships mclib inside its jar, so mclib is compile-only here.
+    implementation fg.deobf("software.bernie.geckolib:geckolib-forge-${minecraft_version}:${geckolib_version}")
+    compileOnly "com.eliotlash.mclib:mclib:${geckolib_mclib_version}"
+    // Optional client libraries, reached only behind client/presentation/OptionalLibraries. Ponder's POM names an older
+    // Flywheel build as a runtime dependency; the tested Flywheel is pinned instead.
+    compileOnly(fg.deobf("net.createmod.ponder:Ponder-Forge-${minecraft_version}:${ponder_version}")) { transitive = false }
+    if (!project.hasProperty('noPonder')) {
+        runtimeOnly(fg.deobf("net.createmod.ponder:Ponder-Forge-${minecraft_version}:${ponder_version}")) { transitive = false }
+        runtimeOnly fg.deobf("dev.engine-room.flywheel:flywheel-forge-${minecraft_version}:${flywheel_version}")
+    }
+    compileOnly fg.deobf("dev.kosmx.player-anim:player-animation-lib-forge:${playeranimator_version}")
+    if (!project.hasProperty('noPlayerAnimator')) {
+        runtimeOnly fg.deobf("dev.kosmx.player-anim:player-animation-lib-forge:${playeranimator_version}")
+    }
 
     // Station overlays (compat/jade). Jade discovers the plugin by annotation; nothing references it otherwise.
     compileOnly fg.deobf("curse.maven:jade-324717:${jade_curse_file}")
@@ -146,7 +257,11 @@ tasks.named('processResources', ProcessResources).configure {
                       immersive_smithing_version_range: immersive_smithing_version_range,
                       immersive_tanning_version_range: immersive_tanning_version_range,
                       immersive_jewelry_version_range: immersive_jewelry_version_range,
-                      immersive_enchanting_version_range: immersive_enchanting_version_range]
+                      immersive_enchanting_version_range: immersive_enchanting_version_range,
+                      immersive_enchantment_version_range: immersive_enchantment_version_range,
+                      diegesis_version_range: diegesisDeclaredRange, patchouli_version_range: patchouli_version_range,
+                      geckolib_version_range: geckolib_version_range, ponder_version_range: ponder_version_range,
+                      flywheel_version_range: flywheel_version_range, playeranimator_version_range: playeranimator_version_range]
     inputs.properties properties
     filesMatching('META-INF/mods.toml') { expand properties }
 }
@@ -164,10 +279,135 @@ test {
     useJUnitPlatform()
 }
 
+// Reproducible archives: the same inputs give the same bytes, so a recorded validation hash identifies exactly one artifact.
+tasks.withType(AbstractArchiveTask).configureEach {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+
 tasks.named('jar', Jar).configure {
-    manifest.attributes('Specification-Title': mod_id, 'Specification-Vendor': mod_authors,
-                        'Specification-Version': '1', 'Implementation-Title': project.name,
-                        'Implementation-Version': mod_version, 'Implementation-Vendor': mod_authors,
-                        'MixinConfigs': "${mod_id}.mixins.json")
+    if (candidateFile != null) archiveClassifier = "candidate-diegesis-${candidateVersion}"
+    def attributes = ['Specification-Title': mod_id, 'Specification-Vendor': mod_authors,
+                      'Specification-Version': '1', 'Implementation-Title': project.name,
+                      'Implementation-Version': mod_version, 'Implementation-Vendor': mod_authors,
+                      'MixinConfigs': "${mod_id}.mixins.json", 'Build-Commit': buildCommit, 'Build-Tree': buildTree]
+    if (candidateFile != null) {
+        attributes['Candidate-Build'] = "Diegesis ${candidateVersion} (${candidateFile ==~ /\d+/ ? 'CurseForge file ' : ''}${candidateFile}); exploratory, never a release"
+    }
+    manifest.attributes(attributes)
     finalizedBy 'reobfJar'
 }
+
+// The smoke-test agent as a reobfuscated jar, so a production client can run the walkthrough against the packaged candidate
+// (tools/run_dependency_matrix.py). Test-only: it is built outside build/libs and never published.
+tasks.register('smokeTestJar', Jar) {
+    archiveClassifier = 'smoketest-agent'
+    destinationDirectory = layout.buildDirectory.dir('test-agents')
+    from sourceSets.smokeTest.output
+    finalizedBy 'reobfSmokeTestJar'
+}
+reobf.create('smokeTestJar') {
+    libraries.from(sourceSets.smokeTest.compileClasspath)
+}
+
+// ---- Dependency-contract verification (docs/RELEASING.md) ----
+
+/** The [[mods]] entries (modId -> embedded version) of a jar's META-INF/mods.toml; empty for anything else. */
+def modsOf = { File f ->
+    def found = [:]
+    if (!f.isFile() || !f.name.endsWith('.jar')) return found
+    new java.util.zip.ZipFile(f).withCloseable { zip ->
+        def entry = zip.getEntry('META-INF/mods.toml')
+        if (entry == null) return
+        zip.getInputStream(entry).getText('UTF-8').split(/(?m)^\s*\[/).each { section ->
+            if (!section.startsWith('[mods]]')) return
+            def id = section =~ /(?m)^\s*modId\s*=\s*"([^"]+)"/
+            def version = section =~ /(?m)^\s*version\s*=\s*"([^"]+)"/
+            if (id.find()) found[id.group(1)] = version.find() ? version.group(1) : '?'
+        }
+    }
+    return found
+}
+
+tasks.register('verifyDependencyGraph') {
+    group = 'verification'
+    description = 'Exactly one Diegesis on each class path: the API floor to compile, the selected fixture at run time; no duplicated library.'
+    def report = layout.buildDirectory.file('dependency-contract/graph.json')
+    outputs.file(report)
+    outputs.upToDateWhen { false }
+    doLast {
+        def policyMods = compatFixtures.dependencies*.modId as Set
+        // The source sets' own class paths: the GameTest and smoke-test sets add main's to theirs, and their runs use these.
+        def compile = [file: diegesis_compile_curse_file.toString(), version: compileDiegesis.version]
+        def runtime = [file: diegesisRuntimeFile, version: diegesisRuntimeVersion]
+        def expected = [:]
+        ['main', 'gameTest', 'smokeTest'].each { set ->
+            expected["${set}.compileClasspath".toString()] = [files: sourceSets.getByName(set).compileClasspath, want: compile]
+            expected["${set}.runtimeClasspath".toString()] = [files: sourceSets.getByName(set).runtimeClasspath, want: runtime]
+        }
+        def problems = []
+        def graph = [:]
+        expected.each { name, entry ->
+            def want = entry.want
+            def providers = [:].withDefault { [] }
+            entry.files.files.each { f ->
+                modsOf(f).each { modId, version -> if (modId in policyMods) providers[modId] << [file: f.name, version: version] }
+            }
+            graph[name] = providers
+            def diegesis = providers['diegesis']
+            if (diegesis.size() != 1) {
+                problems << "${name}: ${diegesis.size()} Diegesis jars (${diegesis*.file.join(', ')}); exactly one is allowed"
+            } else if (!diegesis[0].file.contains("-${want.file}") || diegesis[0].version != want.version) {
+                problems << "${name}: Diegesis ${diegesis[0].file} (${diegesis[0].version}) is not the selected file ${want.file} (${want.version})"
+            }
+            providers.each { modId, jars -> if (jars.size() > 1) problems << "${name}: ${modId} is supplied by ${jars*.file.join(' and ')}" }
+        }
+        def out = report.get().asFile
+        out.parentFile.mkdirs()
+        out.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(
+                [diegesisCompile: compile, diegesisRuntime: runtime, classpaths: graph, problems: problems]))
+        if (!problems.isEmpty()) throw new GradleException('Dependency graph:\n  ' + problems.join('\n  '))
+        logger.lifecycle("Dependency graph: Diegesis ${compileDiegesis.version} to compile, ${diegesisRuntimeVersion} (file ${diegesisRuntimeFile}) at run time; one copy each")
+    }
+}
+
+/** The range implementation the loader resolves (maven-artifact and the commons-lang3 it needs), for tools/contract/MavenRangeOracle. */
+def rangeOracleEnvironment = { Exec task ->
+    def jars = configurations.runtimeClasspath.resolvedConfiguration.resolvedArtifacts.findAll {
+        def id = it.moduleVersion.id
+        id.group == 'org.apache.maven' && id.name == 'maven-artifact' || id.group == 'org.apache.commons' && id.name == 'commons-lang3'
+    }*.file
+    task.environment 'IB_RANGE_ORACLE_CLASSPATH', jars.collect { it.absolutePath }.join(File.pathSeparator)
+    task.environment 'IB_JAVA', javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(17) }.get().executablePath.asFile.absolutePath
+}
+
+tasks.register('verifyDependencyContract', Exec) {
+    group = 'verification'
+    description = 'Audits the final jar: packaged dependency rows against gradle.properties and the policy, Maven range semantics, contents.'
+    dependsOn 'reobfJar', 'verifyDependencyGraph'
+    def jarFile = tasks.named('jar', Jar).flatMap { it.archiveFile }
+    def stamp = layout.buildDirectory.file('dependency-contract/verified.txt')
+    inputs.file(jarFile)
+    inputs.files('tools/check_release.py', 'tools/dependency_contract.py', 'tools/contract/MavenRangeOracle.java',
+            'tools/compat-fixtures.json', 'gradle.properties', 'README.md', 'src/main/resources/META-INF/mods.toml')
+    outputs.file(stamp)
+    executable 'python3'
+    doFirst {
+        rangeOracleEnvironment(it)
+        args 'tools/check_release.py', '--jar', jarFile.get().asFile.absolutePath, '--stamp', stamp.get().asFile.absolutePath
+    }
+}
+
+tasks.register('testDependencyContract', Exec) {
+    group = 'verification'
+    description = 'The contract checker\'s regression and mutation tests (tools/tests): the shipped 1.3.0 boundary must fail.'
+    inputs.files(fileTree('tools') { include '**/*.py', '**/*.java', '**/*.json', '**/*.toml' })
+    def stamp = layout.buildDirectory.file('dependency-contract/tests.txt')
+    outputs.file(stamp)
+    executable 'python3'
+    args '-m', 'unittest', 'discover', '-s', 'tools/tests', '-v'
+    doFirst { rangeOracleEnvironment(it) }
+    doLast { stamp.get().asFile.text = 'passed\n' }
+}
+
+tasks.named('check') { dependsOn 'verifyDependencyContract', 'testDependencyContract' }

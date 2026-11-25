@@ -64,6 +64,8 @@ public class WorkshopScreen extends Screen {
     private boolean leaving;
     private boolean help;
     private boolean pressingDeep;
+    /** The Notebook choice for a running batch: seal it and read, or read while it keeps going (handoff 9.5). */
+    private boolean readPrompt;
 
     public WorkshopScreen(BlockPos pos, WorkshopKind kind) {
         super(Component.translatable("workshop.immersive_brewing.title"));
@@ -214,6 +216,12 @@ public class WorkshopScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
+        if (readPrompt) {
+            // The prompt's rows answer clicks as their keys do; anywhere else keeps the prompt.
+            int row = readRowAt(mx, my);
+            if (row >= 0) return readChoice(row == 0 ? GLFW.GLFW_KEY_1 : row == 1 ? GLFW.GLFW_KEY_2 : GLFW.GLFW_KEY_ESCAPE);
+            return true;
+        }
         keyboard = false;
         mouseX = mx;
         mouseY = my;
@@ -221,7 +229,7 @@ public class WorkshopScreen extends Screen {
         BlockEntity be = station();
         if (be != null) refreshTarget(be);
         if (button == GLFW.GLFW_MOUSE_BUTTON_MIDDLE) {
-            WorkshopCamera.toggleInspect();
+            com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.toggleInspect(pos);
             return true;
         }
         if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
@@ -389,9 +397,37 @@ public class WorkshopScreen extends Screen {
         refreshTarget(be);
     }
 
+    /** Reads the Notebook entry for this station; a running batch asks first whether to seal it. */
+    private void read() {
+        BlockEntity be = station();
+        if (be == null) return;
+        WorkshopTargets.View v = view(be);
+        if (v.running() && !PracticeBench.active(pos)) {
+            readPrompt = true;
+            return;
+        }
+        com.otectus.immersivebrewing.client.guide.NotebookNavigator.readAt(pos, kind, false, v.sealed(), false, sealPart());
+    }
+
+    private boolean readChoice(int keyCode) {
+        BlockEntity be = station();
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            readPrompt = false;
+            return true;
+        }
+        boolean seal = keyCode == GLFW.GLFW_KEY_1 || keyCode == GLFW.GLFW_KEY_KP_1;
+        boolean keep = keyCode == GLFW.GLFW_KEY_2 || keyCode == GLFW.GLFW_KEY_KP_2;
+        if (!seal && !keep || be == null) return true;
+        readPrompt = false;
+        WorkshopTargets.View v = view(be);
+        com.otectus.immersivebrewing.client.guide.NotebookNavigator.readAt(pos, kind, v.running(), v.sealed(), seal, sealPart());
+        return true;
+    }
+
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         var mc = Minecraft.getInstance();
+        if (readPrompt) return readChoice(keyCode);
         if (keyCode == GLFW.GLFW_KEY_ESCAPE || mc.options.keyInventory.matches(keyCode, scanCode)) {
             onClose();
             return true;
@@ -426,8 +462,9 @@ public class WorkshopScreen extends Screen {
             else secondary(target);
         } else if (WorkshopKeys.is(WorkshopKeys.EFFORT, keyCode, scanCode)) ClientWorkshop.cycleEffort();
         else if (WorkshopKeys.is(WorkshopKeys.POSTURE, keyCode, scanCode)) ClientWorkshop.toggleDeep();
-        else if (WorkshopKeys.is(WorkshopKeys.INSPECT, keyCode, scanCode)) WorkshopCamera.toggleInspect();
+        else if (WorkshopKeys.is(WorkshopKeys.INSPECT, keyCode, scanCode)) com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.toggleInspect(pos);
         else if (WorkshopKeys.is(WorkshopKeys.HELP, keyCode, scanCode)) help = !help;
+        else if (WorkshopKeys.is(WorkshopKeys.READ, keyCode, scanCode)) read();
         else if (WorkshopKeys.is(WorkshopKeys.BATCH, keyCode, scanCode)) ClientWorkshop.toggleBatch();
         else if (WorkshopKeys.is(WorkshopKeys.SEAL, keyCode, scanCode)) ClientWorkshop.send(sealPart(), WorkshopAction.SEAL, 0, false);
         else if (WorkshopKeys.is(WorkshopKeys.WITHDRAW, keyCode, scanCode)) ClientWorkshop.send(sealPart(), WorkshopAction.CANCEL, 0, false);
@@ -606,6 +643,7 @@ public class WorkshopScreen extends Screen {
         else if(hint!=null&&!StationNotices.visible()) bubble(g,hint,width/2,prompt!=null);
 
         // A brief exit hint on entry; Detailed keeps its controls reminder beside the readings.
+        if (readPrompt) readPromptBox(g);
         long since = Util.getMillis() - ClientWorkshop.enteredAt();
         if (since < ENTRY_HINT_MS && !help && hint == null && !StationNotices.visible()) {
             int alpha = since > ENTRY_HINT_MS - 600 ? (int) ((ENTRY_HINT_MS - since) / 600.0 * 255) : 255;
@@ -613,6 +651,38 @@ public class WorkshopScreen extends Screen {
                     height - 62, (Math.max(8, alpha) << 24) | 0xE8E4D8);
         }
         super.render(g, mx, my, partialTick);
+    }
+
+    private static final String[] READ_ROWS = {"notebook.immersive_brewing.read.seal", "notebook.immersive_brewing.read.continue",
+            "notebook.immersive_brewing.read.cancel"};
+
+    private int readBoxWidth() {
+        int w = font.width(Component.translatable("notebook.immersive_brewing.read.prompt"));
+        for (String row : READ_ROWS) w = Math.max(w, font.width(Component.translatable(row)));
+        return Math.min(width - 16, w + 16);
+    }
+
+    /** The read prompt: a question and three choices, each a key and a click target; text, not colour, carries the meaning. */
+    private void readPromptBox(GuiGraphics g) {
+        int w = readBoxWidth(), h = 14 + READ_ROWS.length * 14, x = width / 2 - w / 2, y = height / 2 - h / 2;
+        g.fill(x - 2, y - 2, x + w + 2, y + h + 2, 0xE0101418);
+        g.drawString(font, Component.translatable("notebook.immersive_brewing.read.prompt"), x + 8, y + 4, 0xFFFFF0B0, false);
+        for (int i = 0; i < READ_ROWS.length; i++) {
+            int ry = y + 16 + i * 14;
+            boolean over = readRowAt(mouseX, mouseY) == i;
+            if (over) g.fill(x + 4, ry - 2, x + w - 4, ry + 10, 0x60FFFFFF);
+            g.drawString(font, Component.translatable(READ_ROWS[i]), x + 8, ry, 0xFFE0E4EC, false);
+        }
+    }
+
+    private int readRowAt(double mx, double my) {
+        int w = readBoxWidth(), h = 14 + READ_ROWS.length * 14, x = width / 2 - w / 2, y = height / 2 - h / 2;
+        if (mx < x || mx > x + w) return -1;
+        for (int i = 0; i < READ_ROWS.length; i++) {
+            int ry = y + 16 + i * 14;
+            if (my >= ry - 2 && my < ry + 12) return i;
+        }
+        return -1;
     }
 
     /**

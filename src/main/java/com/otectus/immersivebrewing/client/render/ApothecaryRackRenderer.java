@@ -19,7 +19,7 @@ import net.minecraft.world.item.ItemStack;
 public class ApothecaryRackRenderer implements BlockEntityRenderer<ApothecaryRackBlockEntity> {
     private record Key(String dimension, long position) {}
     private record Shelf(ItemStack stack, boolean reserved, String marker, long acceptedAt) {}
-    private record Display(long revision, Shelf[] shelves) {}
+    private record Display(long revision, Shelf[] shelves, int exchanges) {}
     private static final java.util.Map<Key, Display> DISPLAYS = new java.util.HashMap<>();
     private static final java.util.Map<Key, Look> LOOKS = new java.util.HashMap<>();
     private static final class Look { final float[] amount = new float[6]; long time = System.nanoTime(); }
@@ -49,7 +49,11 @@ public class ApothecaryRackRenderer implements BlockEntityRenderer<ApothecaryRac
             long acceptedAt = changed && !stack.isEmpty() ? now : old == null ? -1 : old.shelves()[i].acceptedAt();
             shelves[i] = new Shelf(stack, !reservation.isEmpty(), marker, acceptedAt);
         }
-        Display value = new Display(rack.displayRevision(), shelves);
+        // Several positions changing in one update is a carrier packing or unpacking: the cradle's catch closes over it.
+        int changedSlots = 0;
+        if (old != null) for (int i = 0; i < shelves.length; i++) if (!ItemStack.matches(shelves[i].stack(), old.shelves()[i].stack())) changedSlots++;
+        int exchanges = (old == null ? 0 : old.exchanges()) + (changedSlots >= 2 ? 1 : 0);
+        Display value = new Display(rack.displayRevision(), shelves, exchanges);
         DISPLAYS.put(key, value);
         return value;
     }
@@ -57,6 +61,15 @@ public class ApothecaryRackRenderer implements BlockEntityRenderer<ApothecaryRac
 
     @Override
     public void render(ApothecaryRackBlockEntity be, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
+        net.minecraft.world.level.Level scope = com.otectus.immersivebrewing.client.presentation.PresentationScope.enter(be.getLevel());
+        try {
+            renderScoped(be, partialTick, pose, buffers, light, overlay);
+        } finally {
+            com.otectus.immersivebrewing.client.presentation.PresentationScope.exit(scope);
+        }
+    }
+
+    private void renderScoped(ApothecaryRackBlockEntity be, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
         pose.pushPose();
         RenderBits.face(pose, be.getBlockState().getValue(ApothecaryRackBlock.FACING));
         Minecraft mc = Minecraft.getInstance();
@@ -65,7 +78,8 @@ public class ApothecaryRackRenderer implements BlockEntityRenderer<ApothecaryRac
         // The position under the cursor (or selected) in this rack's working view turns its bottle and label toward the
         // player, so the label reads without opening anything (handoff 9.3); no bottle turns on its own.
         int looked = -1;
-        if (mc.screen instanceof com.otectus.immersivebrewing.client.workshop.WorkshopScreen view && view.pos().equals(be.getBlockPos())
+        if (!com.otectus.immersivebrewing.client.presentation.PresentationScope.preview()
+                && mc.screen instanceof com.otectus.immersivebrewing.client.workshop.WorkshopScreen view && view.pos().equals(be.getBlockPos())
                 && view.target() != null) {
             int id = view.target().part().id() - com.otectus.immersivebrewing.workshop.WorkshopParts.R_POSITION;
             if (id >= 0 && id < ApothecaryRackBlockEntity.SLOTS) looked = id;
@@ -124,6 +138,14 @@ public class ApothecaryRackRenderer implements BlockEntityRenderer<ApothecaryRac
                 pose.popPose();
             }
         }
+        // The brass label hooks swing when a bottle is placed or taken at their position; the cradle's catch closes when a
+        // carrier packs or unpacks (GeckoLib rig, ADR-7). Static bottles never move on their own.
+        long[] tagKeys = new long[ApothecaryRackBlockEntity.SLOTS];
+        for (int i = 0; i < tagKeys.length; i++) {
+            ItemStack shown = display.shelves()[i].stack();
+            tagKeys[i] = shown.isEmpty() ? 0 : 31L * net.minecraft.core.registries.BuiltInRegistries.ITEM.getId(shown.getItem()) + shown.getCount();
+        }
+        com.otectus.immersivebrewing.client.presentation.geo.BrewingRigs.rack(be, pose, buffers, light, tagKeys, display.exchanges());
         pose.popPose();
     }
 

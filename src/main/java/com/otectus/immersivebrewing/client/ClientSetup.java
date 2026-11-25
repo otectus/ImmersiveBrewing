@@ -37,6 +37,12 @@ public final class ClientSetup {
         });
         MinecraftForge.EVENT_BUS.addListener(com.otectus.immersivebrewing.client.render.WorkshopArmRenderer::renderStage);
         modBus.addListener(Keys::register);
+        // The presentation host of the CLOSE_UP view (ADR-6) and the client's host preference.
+        com.otectus.immersivebrewing.client.workshop.host.DiegesisClientHost.init(modBus);
+        // GeckoLib rigs and the brewer's body poses (ADR-7).
+        com.otectus.immersivebrewing.client.presentation.Presentation.init(modBus);
+        MinecraftForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingIn event) ->
+                com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.sync(true));
         modBus.addListener(com.otectus.immersivebrewing.client.workshop.WorkshopKeys::register);
         MinecraftForge.EVENT_BUS.addListener(com.otectus.immersivebrewing.client.workshop.ClientWorkshop::tick);
         MinecraftForge.EVENT_BUS.addListener(com.otectus.immersivebrewing.client.workshop.ClientWorkshop::onFov);
@@ -85,12 +91,17 @@ public final class ClientSetup {
         });
         GuideHooks.install((otherHand, hand) -> {
             Minecraft mc = Minecraft.getInstance();
+            // A finished potion in the other hand keeps priority: its label editor (unchanged gesture and validation).
             if (BrewingMetadata.read(otherHand).isPresent()) mc.setScreen(new LabelScreen(otherHand, hand));
-            else mc.setScreen(new NotebookScreen());
+            else com.otectus.immersivebrewing.client.guide.NotebookBook.openFromItem();
         });
     }
 
     private static void onClientSetup(FMLClientSetupEvent event) {
+        // The demonstrations exist only with Ponder (an optional client library): its classes load only behind this check.
+        if (com.otectus.immersivebrewing.client.presentation.OptionalLibraries.ponder()) {
+            event.enqueueWork(com.otectus.immersivebrewing.client.compat.ponder.BrewingPonder::init);
+        }
         event.enqueueWork(() -> {
             MenuScreens.register(ModMenus.KETTLE.get(), KettleScreen::new);
             MenuScreens.register(ModMenus.MORTAR.get(), MortarScreen::new);
@@ -100,6 +111,8 @@ public final class ClientSetup {
             com.otectus.immersivebrewing.blockentity.ApothecaryRackBlockEntity.clientRemoved =
                     com.otectus.immersivebrewing.client.render.ApothecaryRackRenderer::remove;
             com.otectus.immersivebrewing.blockentity.StationBlockEntity.clientEffects = station -> {
+                // A demonstration's stations (Ponder's own level) make no world sounds or particles.
+                if (com.otectus.immersivebrewing.client.presentation.PresentationClock.isPreview(station.getLevel())) return;
                 com.otectus.immersivebrewing.client.sound.StationSoundManager.observe(station);
                 com.otectus.immersivebrewing.client.particle.StationParticles.tick(station);
             };
@@ -120,6 +133,7 @@ public final class ClientSetup {
             com.otectus.immersivebrewing.network.packet.StationEffectEvent.clientHandler = effectEvent -> {
                 com.otectus.immersivebrewing.client.sound.StationSoundManager.accepted(effectEvent);
                 com.otectus.immersivebrewing.client.workshop.ClientWorkshop.onEffect(effectEvent);
+                com.otectus.immersivebrewing.client.presentation.Presentation.effect(effectEvent);
             };
             com.otectus.immersivebrewing.network.packet.WorkshopFocusS2C.clientHandler = com.otectus.immersivebrewing.client.workshop.ClientWorkshop::onFocus;
             com.otectus.immersivebrewing.network.packet.WorkshopSnapshotS2C.clientHandler = com.otectus.immersivebrewing.client.workshop.ClientWorkshop::onSnapshot;
@@ -142,6 +156,7 @@ public final class ClientSetup {
         ClientPacketHandler.resetDefinitions();
         ClientSession.clear();
         com.otectus.immersivebrewing.client.workshop.ClientWorkshop.clear();
+        com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.reset();
         ClientGuide.clear();
         BrewingSounds.stop();
         clearPresentation();

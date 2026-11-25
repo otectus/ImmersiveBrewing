@@ -29,11 +29,16 @@ public final class ToolMotion {
     /** 0 at rest .. 1 in the hand. */
     public float held;
     private float vx, vz;
-    private long lastNanos = Util.getNanos();
+    private long lastNanos = com.otectus.immersivebrewing.client.presentation.PresentationScope.nanos();
     private boolean placed;
 
+    /** Demonstration levels' tools, apart from the world's. */
+    private static final Map<net.minecraft.world.level.Level, Map<Long, ToolMotion>> PREVIEWS = new java.util.WeakHashMap<>();
+
     public static ToolMotion of(BlockPos pos, int part) {
-        return ALL.computeIfAbsent(pos.asLong() * 64 + part, k -> new ToolMotion());
+        var preview = com.otectus.immersivebrewing.client.presentation.PresentationScope.previewLevel();
+        Map<Long, ToolMotion> all = preview == null ? ALL : PREVIEWS.computeIfAbsent(preview, l -> new java.util.HashMap<>());
+        return all.computeIfAbsent(pos.asLong() * 64 + part, k -> new ToolMotion());
     }
 
     public static void remove(BlockPos pos) {
@@ -41,6 +46,7 @@ public final class ToolMotion {
     }
 
     public static void clear() {
+        PREVIEWS.clear();
         ALL.clear();
     }
 
@@ -49,10 +55,11 @@ public final class ToolMotion {
      * follows the player's own hand more tightly than an observed one.
      */
     public void update(boolean holding, float tx, float ty, float tz, boolean local, double motion) {
-        long now = Util.getNanos();
-        float dt = Math.min((now - lastNanos) / 1.0e9F, 0.1F);
+        long now = com.otectus.immersivebrewing.client.presentation.PresentationScope.nanos();
+        boolean back = now < lastNanos;
+        float dt = Math.min(Math.max(0, now - lastNanos) / 1.0e9F, 0.1F);
         lastNanos = now;
-        if (!placed || motion <= 0) {
+        if (!placed || motion <= 0 || back) {
             x = tx;
             y = ty;
             z = tz;

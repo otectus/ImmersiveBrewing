@@ -19,7 +19,35 @@ import java.util.List;
  * player inventory refuses the take.
  */
 public final class RackWorkshop {
+    /** Increasing number of the racks' accepted effects (watchers ignore repeats). */
+    private static long effects;
+
     public static WorkshopResult act(ApothecaryRackBlockEntity rack, ServerPlayer player, WorkshopIntent intent) {
+        WorkshopResult result = actOnRack(rack, player, intent);
+        if (result.kind() == WorkshopResult.Kind.ACCEPTED) {
+            // Accepted custody changes are announced like the stations' (protocol 7), so watchers pose the brewer who did it:
+            // LOAD for a bottle put in (outcome 0) or unpacked (1), COLLECT for one taken (0), a group (1) or a packed carrier (2).
+            int slot = intent.part() - WorkshopParts.R_POSITION;
+            com.otectus.immersivebrewing.network.packet.StationEffectEvent.Kind kind = switch (intent.action()) {
+                case INSERT, UNPACK -> com.otectus.immersivebrewing.network.packet.StationEffectEvent.Kind.LOAD;
+                case TAKE, TAKE_GROUP, PACK -> com.otectus.immersivebrewing.network.packet.StationEffectEvent.Kind.COLLECT;
+                default -> null;
+            };
+            int outcome = switch (intent.action()) {
+                case UNPACK, TAKE_GROUP -> 1;
+                case PACK -> 2;
+                default -> 0;
+            };
+            if (kind != null && rack.getLevel() instanceof net.minecraft.server.level.ServerLevel level) {
+                com.otectus.immersivebrewing.network.ModNetwork.trackingAt(level, rack.getBlockPos(),
+                        new com.otectus.immersivebrewing.network.packet.StationEffectEvent(rack.getBlockPos(), EffectActor.NONE, EffectActor.NONE,
+                                ++effects, level.getGameTime(), 0, kind, Math.max(-1, slot), outcome, EffectActor.current()));
+            }
+        }
+        return result;
+    }
+
+    private static WorkshopResult actOnRack(ApothecaryRackBlockEntity rack, ServerPlayer player, WorkshopIntent intent) {
         if (!rack.readable()) return WorkshopResult.refuse("workshop.immersive_brewing.rack.unreadable");
         int slot = intent.part() - WorkshopParts.R_POSITION;
         boolean position = slot >= 0 && slot < ApothecaryRackBlockEntity.SLOTS;

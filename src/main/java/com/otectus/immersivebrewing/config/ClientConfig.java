@@ -72,6 +72,28 @@ public final class ClientConfig {
     /** What is drawn gripping a tool or vessel at a station. */
     public enum HandStyle { ARMS, TOOLS_ONLY }
 
+    /** Which host presents the CLOSE_UP working view (ADR-6). */
+    public enum CinematicHost {
+        /** The Diegesis station host: the library's session, scene and camera flight (the default). */
+        DIEGESIS,
+        /** Brewing's own camera and screen, as in 1.2 (for camera-mod combinations that need it). */
+        NATIVE
+    }
+
+    /** How players' bodies are posed while they work (playerAnimator, when installed). */
+    public enum BodyAnimation {
+        /** The authored upper-body poses. */
+        FULL,
+        /** Calmer twins of the same poses, smaller motion. */
+        REDUCED,
+        /** No body poses; the stations and their tools still show what each player does. */
+        OFF
+    }
+
+    public static final ForgeConfigSpec.EnumValue<CinematicHost> CINEMATIC_HOST;
+    public static final ForgeConfigSpec.EnumValue<BodyAnimation> BODY_ANIMATION;
+    public static final ForgeConfigSpec.BooleanValue NOTEBOOK_CLASSIC;
+
     public static final ForgeConfigSpec.EnumValue<CameraMode> CAMERA_MODE;
     public static final ForgeConfigSpec.EnumValue<CameraStyle> CAMERA_STYLE;
     public static final ForgeConfigSpec.DoubleValue CAMERA_SECONDS;
@@ -119,6 +141,14 @@ public final class ClientConfig {
         CAMERA_SECONDS = b.comment("How long the close-up camera takes to glide in and out, in seconds.").defineInRange("cameraSeconds", 0.35, 0.2, 0.6);
         CLOSE_UP_FOV = b.comment("The close-up camera's preferred vertical field of view, in degrees. Narrow windows widen it as needed.")
                 .defineInRange("closeUpFov", 44, 35, 55);
+        CINEMATIC_HOST = b.comment("Which host presents the CLOSE_UP view. DIEGESIS (the default): the Diegesis station host flies the camera",
+                "and keeps the view while the drawer, planner, recipe viewer or Notebook is open over it.",
+                "NATIVE: Brewing's own camera, as in 1.2. INSTANT and EYE always use the native host (they need a cut or no movement).",
+                "Presentation only: what the server accepts, the work and the results are the same with either host.")
+                .defineEnum("cinematicHost", CinematicHost.DIEGESIS);
+        BODY_ANIMATION = b.comment("Body poses of players working at stations, as you see them (needs playerAnimator; client only).",
+                "FULL: the authored poses. REDUCED: calmer, smaller poses (also used with reducedMotion). OFF: no body poses.")
+                .defineEnum("bodyAnimation", BodyAnimation.FULL);
         GUIDANCE = b.comment("How much the working view says in words.",
                 "MINIMAL: the apparatus, the hovered part's short label, refusals and urgent warnings.",
                 "GUIDED: also the one useful next action and the first-use demonstrations.",
@@ -154,6 +184,8 @@ public final class ClientConfig {
         PINNED_HUD_COMPACT = b.comment("Show only item icons and counts in the pinned Notebook reminder.").define("pinnedHudCompact", false);
         PINNED_HUD_HIDE_SCREEN = b.comment("Hide the pinned Notebook reminder while a screen is open.").define("pinnedHudHideWhileScreenOpen", true);
         INSPECTION_HINTS = b.comment("Show a concise station status hint when looking at a station without Jade.").define("inspectionHints", true);
+        NOTEBOOK_CLASSIC = b.comment("Open the Brewer's Notebook's operational workspace (search, favourites, journal, practice) directly",
+                "instead of its Patchouli reference. The reference links to the workspace either way.").define("notebookClassic", false);
         b.pop();
 
         b.comment("Sound").push("sound");
@@ -170,7 +202,12 @@ public final class ClientConfig {
     }
 
     public static <T> T get(ForgeConfigSpec.ConfigValue<T> value) {
-        return SPEC.isLoaded() ? value.get() : value.getDefault();
+        if (!SPEC.isLoaded()) return value.getDefault();
+        // Forge's ConfigValue fills its cache and returns it non-atomically, and a reload (the file watcher, after a
+        // preference such as tutorial progress was saved) clears the cache from another thread: a read in between returns
+        // null. That crashed a per-frame reader (StationSoundManager) once in the 1.3.1 matrix; the default stands in.
+        T current = value.get();
+        return current != null ? current : value.getDefault();
     }
 
     /**
@@ -182,6 +219,12 @@ public final class ClientConfig {
         if (style != CameraStyle.AUTO) return style;
         if (get(CAMERA_MODE) == CameraMode.DIRECT) return CameraStyle.EYE;
         return get(REDUCED_MOTION) ? CameraStyle.INSTANT : CameraStyle.CLOSE_UP;
+    }
+
+    /** The body animation in effect: reduced motion calms FULL to REDUCED. */
+    public static BodyAnimation bodyAnimation() {
+        BodyAnimation value = get(BODY_ANIMATION);
+        return value == BodyAnimation.FULL && get(REDUCED_MOTION) ? BodyAnimation.REDUCED : value;
     }
 
     /** The guidance level in effect: an explicit choice, or DETAILED for players who asked for numbers, else GUIDED. */

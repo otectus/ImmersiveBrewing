@@ -1,0 +1,26 @@
+{
+  "name": "book.immersive_brewing.entry.alembic.purification",
+  "icon": "immersive_brewing:alembic",
+  "category": "immersive_brewing:alembic",
+  "sortnum": 0,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.alembic.purification.0"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.alembic.purification.1"
+    },
+    {
+      "type": "immersive_brewing:server_card",
+      "topic": "alembic"
+    },
+    {
+      "type": "immersive_brewing:watch",
+      "lesson": "purification",
+      "entry": "immersive_brewing:alembic/purification",
+      "text": "book.immersive_brewing.alembic.purification.2"
+    }
+  ]
+}

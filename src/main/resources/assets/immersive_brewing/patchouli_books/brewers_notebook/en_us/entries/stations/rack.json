@@ -1,0 +1,21 @@
+{
+  "name": "book.immersive_brewing.entry.stations.rack",
+  "icon": "immersive_brewing:apothecary_rack",
+  "category": "immersive_brewing:stations",
+  "sortnum": 3,
+  "pages": [
+    {
+      "type": "patchouli:spotlight",
+      "item": "immersive_brewing:apothecary_rack",
+      "text": "book.immersive_brewing.stations.rack.0"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.stations.rack.1"
+    },
+    {
+      "type": "patchouli:crafting",
+      "recipe": "immersive_brewing:apothecary_rack"
+    }
+  ]
+}

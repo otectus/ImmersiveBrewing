@@ -93,7 +93,7 @@ public final class WorkshopRenderBits {
     @Nullable
     public static double[] toolPose(BlockPos pos, CompoundTag snapshot, int part) {
         var player = Minecraft.getInstance().player;
-        if (pos.equals(ClientWorkshop.focus()) && ClientWorkshop.tool() == part) {
+        if (pos.equals(com.otectus.immersivebrewing.client.presentation.PresentationScope.localFocus()) && ClientWorkshop.tool() == part) {
             return new double[] {ClientWorkshop.shownU(), ClientWorkshop.shownV(), ClientWorkshop.contact() ? 1 : 0, ClientWorkshop.deep() ? 1 : 0};
         }
         WorkshopTargets.View view = new WorkshopTargets.View(null, null, snapshot);
@@ -101,7 +101,7 @@ public final class WorkshopRenderBits {
         if (held == null) return null;
         UUID holder = held.hasUUID("id") ? held.getUUID("id") : null;
         // Our own lease without our local hand (we just put it down): draw it resting.
-        if (player != null && holder != null && holder.equals(player.getUUID()) && pos.equals(ClientWorkshop.focus())) return null;
+        if (player != null && holder != null && holder.equals(player.getUUID()) && pos.equals(com.otectus.immersivebrewing.client.presentation.PresentationScope.localFocus())) return null;
         if (held.getBoolean("carry")) return null; // a carried bottle or cup, not a tool
         return new double[] {held.getFloat("x"), held.getFloat("z"), held.getBoolean("contact") ? 1 : 0, held.getBoolean("deep") ? 1 : 0};
     }

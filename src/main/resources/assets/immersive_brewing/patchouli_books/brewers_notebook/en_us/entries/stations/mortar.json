@@ -1,0 +1,25 @@
+{
+  "name": "book.immersive_brewing.entry.stations.mortar",
+  "icon": "immersive_brewing:apothecary_mortar",
+  "category": "immersive_brewing:stations",
+  "sortnum": 1,
+  "pages": [
+    {
+      "type": "patchouli:spotlight",
+      "item": "immersive_brewing:apothecary_mortar",
+      "text": "book.immersive_brewing.stations.mortar.0"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.stations.mortar.1"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.stations.mortar.2"
+    },
+    {
+      "type": "patchouli:crafting",
+      "recipe": "immersive_brewing:apothecary_mortar"
+    }
+  ]
+}

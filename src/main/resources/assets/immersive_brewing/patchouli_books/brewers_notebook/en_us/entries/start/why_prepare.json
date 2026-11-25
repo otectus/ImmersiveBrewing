@@ -1,0 +1,22 @@
+{
+  "name": "book.immersive_brewing.entry.start.why_prepare",
+  "icon": "immersive_brewing:prepared_reagent_kit",
+  "category": "immersive_brewing:start",
+  "sortnum": 2,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.start.why_prepare.0"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.start.why_prepare.1"
+    },
+    {
+      "type": "immersive_brewing:watch",
+      "lesson": "prepared_reagents",
+      "entry": "immersive_brewing:start/why_prepare",
+      "text": "book.immersive_brewing.start.why_prepare.2"
+    }
+  ]
+}

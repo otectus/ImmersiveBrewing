@@ -1,0 +1,18 @@
+{
+  "name": "book.immersive_brewing.entry.storage.rack",
+  "icon": "immersive_brewing:apothecary_rack",
+  "category": "immersive_brewing:storage",
+  "sortnum": 0,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.storage.rack.0"
+    },
+    {
+      "type": "immersive_brewing:watch",
+      "lesson": "rack_and_carrier",
+      "entry": "immersive_brewing:storage/rack",
+      "text": "book.immersive_brewing.storage.rack.1"
+    }
+  ]
+}

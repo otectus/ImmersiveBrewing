@@ -1,0 +1,92 @@
+name: Dependency matrix (the certified Diegesis window)
+# The supported Diegesis files against one candidate jar (tools/run_dependency_matrix.py; docs/RELEASING.md). Runs for
+# dependency or integration changes, on demand, and from release.yml before a release. A case that did not run is NOT RUN,
+# never PASS. Dedicated-server cases need the repository variable IB_ACCEPT_MINECRAFT_EULA=true (running a Minecraft server
+# accepts the Minecraft EULA; nothing here does that on its own). Client and two-client cases need a display and run on the
+# self-hosted fixture runner only when asked for. The optional potion and sister-mod matrix stays in integration.yml, so a
+# missing optional jar never stops this one.
+on:
+  pull_request:
+    paths:
+      - gradle.properties
+      - build.gradle
+      - tools/compat-fixtures.json
+      - tools/*.py
+      - tools/contract/**
+      - src/main/resources/META-INF/mods.toml
+      - src/main/resources/assets/immersive_brewing/diegesis/**
+      - src/main/java/com/otectus/immersivebrewing/integration/diegesis/**
+      - src/main/java/com/otectus/immersivebrewing/client/workshop/host/**
+      - src/main/java/com/otectus/immersivebrewing/interaction/**
+      - src/gameTest/**
+      - src/smokeTest/**
+  workflow_dispatch:
+    inputs:
+      clients:
+        description: Also run the production client, two-client and development-client cases (self-hosted runner with a display)
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      clients:
+        type: boolean
+        default: true
+      require_all:
+        type: boolean
+        default: true
+permissions:
+  contents: read
+jobs:
+  headless:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      IB_ACCEPT_MINECRAFT_EULA: ${{ vars.IB_ACCEPT_MINECRAFT_EULA }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build the candidate once (and the reobfuscated smoke agent)
+        run: ./gradlew --no-daemon build smokeTestJar
+      - name: GameTests per Diegesis, production servers, loader refusals, pack intersection, upstream discovery
+        run: python tools/run_dependency_matrix.py --kinds gametest server server-reject pack canary
+      - name: Results
+        if: always()
+        run: python tools/run_dependency_matrix.py --summary >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dependency-matrix-headless
+          path: build/dependency-matrix/
+  clients:
+    if: inputs.clients
+    runs-on: [self-hosted, minecraft-fixtures]
+    timeout-minutes: 240
+    env:
+      IB_ACCEPT_MINECRAFT_EULA: ${{ vars.IB_ACCEPT_MINECRAFT_EULA }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build the candidate once (and the reobfuscated smoke agent)
+        run: ./gradlew --no-daemon build smokeTestJar
+      - name: The whole matrix on one candidate
+        run: python3 tools/run_dependency_matrix.py ${{ inputs.require_all && '--require-all' || '' }}
+      - name: Results
+        if: always()
+        run: python3 tools/run_dependency_matrix.py --summary >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dependency-matrix-full
+          path: |
+            build/dependency-matrix/
+            build/libs/

@@ -1,0 +1,18 @@
+{
+  "components": [
+    {
+      "type": "patchouli:custom",
+      "class": "com.otectus.immersivebrewing.client.guide.WorkspaceButton",
+      "x": 0,
+      "y": 0,
+      "workspace": "#page"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "#text",
+      "x": 0,
+      "y": 26,
+      "max_width": 116
+    }
+  ]
+}

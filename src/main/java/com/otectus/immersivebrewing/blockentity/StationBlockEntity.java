@@ -248,7 +248,8 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
         refreshPresentation();
         com.otectus.immersivebrewing.network.ModNetwork.tracking(this,
                 new com.otectus.immersivebrewing.network.packet.StationEffectEvent(worldPosition, incarnation, job,
-                        ++effectSequence, level.getGameTime(), step, kind, index, outcome));
+                        ++effectSequence, level.getGameTime(), step, kind, index, outcome,
+                        com.otectus.immersivebrewing.interaction.EffectActor.current()));
     }
 
     private int ownedServings() {
@@ -279,6 +280,11 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
      */
     public InteractionResult use(Player player, InteractionHand hand, BlockHitResult hit) {
         if (level == null) return InteractionResult.PASS;
+        if (!level.isClientSide) return com.otectus.immersivebrewing.interaction.EffectActor.as(player.getUUID(), () -> useAs(player, hand, hit));
+        return useAs(player, hand, hit);
+    }
+
+    private InteractionResult useAs(Player player, InteractionHand hand, BlockHitResult hit) {
         ItemStack held = player.getItemInHand(hand);
         InteractionResult special = useWith(player, hand, held);
         if (special != InteractionResult.PASS) return special;
@@ -296,7 +302,10 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
         return InteractionResult.CONSUME;
     }
 
-    /** Opens the working view (server): registers the presence and tells the client to open its focus surface. */
+    /**
+     * Opens the working view (server): registers the presence and tells the client to open its focus surface; for a client
+     * that asked for the cinematic host the presence also opens the station's Diegesis session (ADR-6).
+     */
     public void openWorkingView(ServerPlayer player) {
         com.otectus.immersivebrewing.interaction.WorkshopPresence.enter(player, worldPosition, workshopKind());
         markWorkshopDirty(true);
@@ -647,6 +656,17 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
 
     public net.minecraft.nbt.CompoundTag workshopView() {
         return workshopView;
+    }
+
+    /**
+     * A demonstration's presentation fixture (Ponder, client only): the snapshot this station's renderer draws in the
+     * demonstration's own level. It never reaches the server, a ledger, an inventory or a real station; a real world's
+     * stations only take server snapshots ({@link #acceptWorkshopSnapshot}).
+     */
+    public void presentDemonstration(net.minecraft.nbt.CompoundTag snapshot) {
+        if (level == null || !level.isClientSide) return;
+        workshopViewRevision++;
+        workshopView = snapshot.copy();
     }
 
     /** Client: accepts a newer snapshot (stale revisions from a reordered or late packet are ignored). */

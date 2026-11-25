@@ -1,0 +1,34 @@
+{
+  "name": "book.immersive_brewing.entry.start.first_batch",
+  "icon": "minecraft:potion",
+  "category": "immersive_brewing:start",
+  "sortnum": 1,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.start.first_batch.0"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.start.first_batch.1"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.start.first_batch.2"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.start.first_batch.3"
+    },
+    {
+      "type": "immersive_brewing:watch",
+      "lesson": "first_brew",
+      "entry": "immersive_brewing:start/first_batch",
+      "text": "book.immersive_brewing.start.first_batch.4"
+    },
+    {
+      "type": "immersive_brewing:route_card",
+      "output": "minecraft:swiftness"
+    }
+  ]
+}

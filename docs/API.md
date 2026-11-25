@@ -126,6 +126,23 @@ events for progression and rewards; they fire exactly once per committed result,
 however often the batch was sealed and reopened. In a hands-on batch `player()` is the player whose action completed
 the work when they are online, otherwise the brewer if online, and may be null.
 
+## Presentation identifiers (1.3.0)
+
+Other mods, modpacks and resource packs may refer to these ids; they are stable within 1.3. The Java classes behind them
+(`integration/diegesis`, `client/workshop/host`, `client/presentation`, `client/guide`, `client/compat/ponder`) are not API.
+
+| What | Ids |
+| --- | --- |
+| Diegesis stations | `immersive_brewing:brewers_kettle`, `apothecary_mortar`, `alembic`, `apothecary_rack`. Their schema is empty and their logic refuses every library action; a session opens only on Brewing's own ticket, so `DiegesisApi` queries see a focused player but no slots, controls or outputs. Do not open them through the library. |
+| Patchouli book | `immersive_brewing:brewers_notebook` (`custom_book_item`: the mod's `brewers_notebook` item; no generated book item). Entries are `immersive_brewing:<category>/<entry>` with the categories `start`, `stations`, `controls`, `preparation`, `brewing`, `alembic`, `storage`, `quality`, `cooperation`, `recovery`, `workspace`, `world`, for example `immersive_brewing:stations/kettle`. `PatchouliAPI.get().openBookEntry(...)` with these ids is supported. |
+| Ponder scenes | `immersive_brewing:<lesson>` for the 20 lessons: `first_brew`, `choosing_route`, `prepared_reagents`, `preparation_materials`, `heat_and_settling`, `reaction_families`, `paddle_posture`, `controlled_transfers`, `container_finishing`, `purification`, `reclamation`, `rack_and_carrier`, `quality_in_practice`, `cooperative_brewing`, `seal_and_recover`, `blocked_output`, `stand_modes`, `automation`, `optional_integrations`, `access_and_controls`. Each also has a hidden tag `immersive_brewing:lesson/<lesson>`. |
+| Ponder topics | `immersive_brewing:brewing`, `preparation`, `distillation`, `storage`, `workshop` (in Ponder's index). |
+| Structures | `immersive_brewing:kettle`, `mortar`, `alembic`, `rack`, `workshop`, `cooperation`, `stands`, `automation` (`assets/immersive_brewing/ponder/*.nbt`). |
+| GeckoLib rigs | `immersive_brewing:kettle_apparatus`, `mortar_tools`, `mortar_station`, `alembic_apparatus`, `apothecary_rack` (`geo/`, `animations/`, `textures/rig/`). |
+| playerAnimator clips | `immersive_brewing:<clip>` under `player_animation/` (each with a `<clip>_reduced` twin); the layer is `immersive_brewing:work` at priority 1100. |
+
+The presentation never posts or fires an API event: the events above stay the only signal of committed work.
+
 ## Stability
 
 Within API version 1: the classes and members above keep their signatures and meaning; new members such as

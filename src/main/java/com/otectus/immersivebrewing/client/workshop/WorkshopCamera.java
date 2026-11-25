@@ -346,40 +346,56 @@ public final class WorkshopCamera {
 
     // ---- the rig ----
 
+    /**
+     * A station's framing as both hosts use it (ADR-6): the working shot, the inspect shot (or null) and whether the move there
+     * must be a cut. Null when no authored alternative is clear (the view then works from the eyes).
+     */
+    public record Framing(CameraFit.Pose working, @Nullable CameraFit.Pose close, boolean cut, Direction facing) {}
+
     /** Fits the working and inspect shots to the window and checks them against the blocks around. */
     private static void solve(Minecraft mc) {
         solvedWidth = mc.getWindow().getWidth();
         solvedHeight = mc.getWindow().getHeight();
         solvedGuiHeight = mc.getWindow().getGuiScaledHeight();
         solvedFov = ClientConfig.get(ClientConfig.CLOSE_UP_FOV);
-        if (pos == null || kind == null || mc.level == null) {
+        Framing framing = pos == null || kind == null ? null : framing(mc, pos, kind, facing);
+        if (framing == null) {
             working = close = null;
-            return;
-        }
-        double aspect = solvedHeight <= 0 ? 16.0 / 9.0 : (double) solvedWidth / solvedHeight;
-        // Hotbar/status bars plus two lines of guidance occupy logical GUI pixels, not a fixed framebuffer fraction.
-        double hudReserve = Mth.clamp(80.0 / Math.max(1, solvedGuiHeight), HUD_RESERVE, 0.34);
-        CameraFit.Shot base = adjusted(WorkshopShots.working(kind));
-        CameraFit.Pose found = clearPose(mc.level, base, aspect, hudReserve);
-        if (found == null) {
-            working = close = null;
-            if (!fallback) {
+            if (pos != null && kind != null && !fallback) {
                 fallback = true;
                 StationNotices.show(Component.translatable("workshop.immersive_brewing.camera.no_room"), false);
             }
             return;
         }
-        working = found;
-        CameraFit.Shot near = adjusted(WorkshopShots.inspect(kind));
-        close = clearPose(mc.level, near, aspect, hudReserve);
+        working = framing.working();
+        close = framing.close();
+        cut = framing.cut();
+    }
+
+    /**
+     * Solves a station's framing for the current window without changing this controller: the shared obstruction-aware fit
+     * the Diegesis host registers as its scene's shot, so both hosts frame a station identically. Client thread.
+     */
+    @Nullable
+    public static Framing framing(Minecraft mc, BlockPos at, WorkshopKind k, Direction face) {
+        if (mc.level == null) return null;
+        int width = mc.getWindow().getWidth(), height = mc.getWindow().getHeight(), guiHeight = mc.getWindow().getGuiScaledHeight();
+        double aspect = height <= 0 ? 16.0 / 9.0 : (double) width / height;
+        // Hotbar/status bars plus two lines of guidance occupy logical GUI pixels, not a fixed framebuffer fraction.
+        double hudReserve = Mth.clamp(80.0 / Math.max(1, guiHeight), HUD_RESERVE, 0.34);
+        CameraFit.Shot base = adjusted(at, WorkshopShots.working(k));
+        CameraFit.Pose found = clearPose(mc.level, at, face, base, aspect, hudReserve);
+        if (found == null) return null;
+        CameraFit.Shot near = adjusted(at, WorkshopShots.inspect(k));
+        CameraFit.Pose inspectPose = clearPose(mc.level, at, face, near, aspect, hudReserve);
         Vec3 eye = mc.player == null ? found.position() : mc.player.getEyePosition();
-        cut = !pathClear(mc.level, eye, found.position());
+        return new Framing(found, inspectPose, !pathClear(mc.level, at, eye, found.position()), face);
     }
 
     /** The shot with the player's preferred field of view (the authored one is a starting point). */
-    private static CameraFit.Shot adjusted(CameraFit.Shot shot) {
+    private static CameraFit.Shot adjusted(BlockPos at, CameraFit.Shot shot) {
         double fov = ClientConfig.get(ClientConfig.CLOSE_UP_FOV) + (shot.fov() - 44);
-        var profile = com.otectus.immersivebrewing.client.presentation.PresentationProfiles.forStation(pos);
+        var profile = com.otectus.immersivebrewing.client.presentation.PresentationProfiles.forStation(at);
         double pitch = profile == null ? 0 : profile.cameraPitch();
         double yaw = profile == null ? 0 : profile.cameraYaw();
         return new CameraFit.Shot(shot.kind(), shot.target(), Mth.clamp(shot.pitch() + pitch, 15, 85), shot.yawOffset() + yaw,
@@ -388,40 +404,40 @@ public final class WorkshopCamera {
 
     /** The first authored alternative whose camera position and view of the apparatus are clear, or null. */
     @Nullable
-    private static CameraFit.Pose clearPose(Level level, CameraFit.Shot shot, double aspect, double hudReserve) {
+    private static CameraFit.Pose clearPose(Level level, BlockPos at, Direction face, CameraFit.Shot shot, double aspect, double hudReserve) {
         double[][] variants = {{0, 0, 0}, {10, 0, 0}, {6, 24, 0}, {6, -24, 0}, {18, 0, 4}, {-8, 0, 0}, {24, 0, 8}, {12, 40, 4}, {12, -40, 4}};
         for (double[] v : variants) {
             CameraFit.Shot alt = shot.varied(v[0], v[1], v[2]);
             for (double maxDistance : new double[] {MAX_DISTANCE, 1.5, 1.1}) {
-                CameraFit.Pose pose = CameraFit.solve(alt, pos, facing, aspect, MIN_DISTANCE, maxDistance, MAX_FOV, hudReserve);
-                if (clear(level, pose)) return pose;
+                CameraFit.Pose pose = CameraFit.solve(alt, at, face, aspect, MIN_DISTANCE, maxDistance, MAX_FOV, hudReserve);
+                if (clear(level, at, face, pose)) return pose;
             }
         }
         return null;
     }
 
     /** Clearance around the camera and an open line from it to the apparatus (the station's own shell is not in the way). */
-    private static boolean clear(Level level, CameraFit.Pose pose) {
-        if (!roomAt(level, pose.position(), CLEARANCE)) return false;
-        Vec3 target = WorkshopGeometry.toWorld(pos, facing, 8, 8, 8);
-        return sightLine(level, pose.position(), target);
+    private static boolean clear(Level level, BlockPos at, Direction face, CameraFit.Pose pose) {
+        if (!roomAt(level, at, pose.position(), CLEARANCE)) return false;
+        Vec3 target = WorkshopGeometry.toWorld(at, face, 8, 8, 8);
+        return sightLine(level, at, pose.position(), target);
     }
 
     /** Nothing but the station itself between the camera and the apparatus (walls are never made transparent). */
-    private static boolean sightLine(Level level, Vec3 from, Vec3 to) {
+    private static boolean sightLine(Level level, BlockPos at, Vec3 from, Vec3 to) {
         var player = Minecraft.getInstance().player;
         if (player == null) return false;
         BlockHitResult hit = level.clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
-        if (hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(pos)) return true;
+        if (hit.getType() == HitResult.Type.MISS || hit.getBlockPos().equals(at)) return true;
         return hit.getLocation().distanceToSqr(from) >= to.distanceToSqr(from) - 1e-4;
     }
 
     /** No block collision shape (other than the station's) within {@code margin} of the point. */
-    static boolean roomAt(Level level, Vec3 p, double margin) {
+    static boolean roomAt(Level level, BlockPos at, Vec3 p, double margin) {
         AABB box = new AABB(p.x - margin, p.y - margin, p.z - margin, p.x + margin, p.y + margin, p.z + margin);
         BlockPos min = BlockPos.containing(box.minX, box.minY, box.minZ), max = BlockPos.containing(box.maxX, box.maxY, box.maxZ);
         for (BlockPos b : BlockPos.betweenClosed(min, max)) {
-            if (b.equals(pos)) continue;
+            if (b.equals(at)) continue;
             BlockState state = level.getBlockState(b);
             if (state.isAir()) continue;
             VoxelShape shape = state.getCollisionShape(level, b);
@@ -432,16 +448,16 @@ public final class WorkshopCamera {
     }
 
     /** Whether the glide from the eyes to the rig keeps clear of blocks; otherwise the camera cuts instead of passing through. */
-    private static boolean pathClear(Level level, Vec3 eye, Vec3 rig) {
+    private static boolean pathClear(Level level, BlockPos at, Vec3 eye, Vec3 rig) {
         for (int i = 1; i < 10; i++) {
             double t = i / 10.0;
             Vec3 p = eye.lerp(rig, t).add(0, ARC * Math.min(1, rig.distanceTo(eye)) * Math.sin(Math.PI * t), 0);
-            if (!roomAt(level, p, CLEARANCE * 0.6)) return false;
+            if (!roomAt(level, at, p, CLEARANCE * 0.6)) return false;
         }
         return true;
     }
 
-    private static Direction facingAt(Level level, BlockPos at) {
+    public static Direction facingAt(Level level, BlockPos at) {
         BlockState state = level.getBlockState(at);
         return state.hasProperty(HorizontalDirectionalBlock.FACING) ? state.getValue(HorizontalDirectionalBlock.FACING) : Direction.NORTH;
     }

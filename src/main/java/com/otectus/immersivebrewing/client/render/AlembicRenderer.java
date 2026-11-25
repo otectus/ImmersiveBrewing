@@ -41,6 +41,15 @@ public class AlembicRenderer implements BlockEntityRenderer<AlembicBlockEntity> 
 
     @Override
     public void render(AlembicBlockEntity be, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
+        net.minecraft.world.level.Level scope = com.otectus.immersivebrewing.client.presentation.PresentationScope.enter(be.getLevel());
+        try {
+            renderScoped(be, partialTick, pose, buffers, light, overlay);
+        } finally {
+            com.otectus.immersivebrewing.client.presentation.PresentationScope.exit(scope);
+        }
+    }
+
+    private void renderScoped(AlembicBlockEntity be, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
         pose.pushPose();
         RenderBits.face(pose, be.getBlockState().getValue(StationBlock.FACING));
         Level level = be.getLevel();
@@ -100,20 +109,29 @@ public class AlembicRenderer implements BlockEntityRenderer<AlembicBlockEntity> 
         WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.COPPER,3.8,13.8,7.55,4.15,14.6,9.05,light);
         WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.COPPER,5.65,13.8,7.55,6.0,14.6,9.05,light);
         boolean clamped = a.getBoolean("clamped");
-        pose.pushPose();
-        pose.translate(1.8 / 16, 10.4 / 16, 8.3 / 16);
-        pose.mulPose(Axis.ZP.rotationDegrees(clamped ? 0 : 55));
-        WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.STEEL,-0.35,-0.35,-1.2,0.35,2.4,1.2,light);
-        WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.IRON,-0.5,2.0,-0.4,0.5,2.6,0.4,light);
-        pose.popPose();
         // While a job exists its operation is authoritative; reclaimMode is only the idle setup preference.
         boolean reclaimMode = view.state() == null ? snap.getBoolean("reclaimMode") : reclaiming;
-        pose.pushPose();
-        pose.translate(7.9 / 16, 11.4 / 16, 8.4 / 16);
-        WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.COPPER,0,-1.1,-1.1,0.4,1.1,1.1,light);
-        pose.mulPose(Axis.XP.rotationDegrees(reclaimMode ? 90 : 0));
-        WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.IRON,0.4,-0.15,-0.15,0.7,1.0,0.15,light);
-        pose.popPose();
+        boolean receiver = a.getBoolean("receiver");
+        int condensateNow = Math.max(0, Math.min(CONDENSATE.length - 1, a.getByte("condensate")));
+        boolean condensing = purifying && clamped && a.getByte("burner") > 0 && a.getByte("valve") > 0 && condensateNow > 0 && a.getByte("fraction") < 100;
+        // The clamp lever, the fitting's pointer, the burner knob, the coolant handwheel and the diverter lever are a GeckoLib
+        // rig (ADR-7): they move to each new setting instead of jumping; the plain parts are the fallback.
+        boolean rigged = com.otectus.immersivebrewing.client.presentation.geo.BrewingRigs.alembic(be, pose, buffers, light, clamped, reclaimMode,
+                a.getByte("burner"), AlembicProcess.BURNER_STEPS, a.getByte("valve"), receiver, condensing);
+        if (!rigged) {
+            pose.pushPose();
+            pose.translate(1.8 / 16, 10.4 / 16, 8.3 / 16);
+            pose.mulPose(Axis.ZP.rotationDegrees(clamped ? 0 : 55));
+            WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.STEEL,-0.35,-0.35,-1.2,0.35,2.4,1.2,light);
+            WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.IRON,-0.5,2.0,-0.4,0.5,2.6,0.4,light);
+            pose.popPose();
+            pose.pushPose();
+            pose.translate(7.9 / 16, 11.4 / 16, 8.4 / 16);
+            WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.COPPER,0,-1.1,-1.1,0.4,1.1,1.1,light);
+            pose.mulPose(Axis.XP.rotationDegrees(reclaimMode ? 90 : 0));
+            WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.IRON,0.4,-0.15,-0.15,0.7,1.0,0.15,light);
+            pose.popPose();
+        }
         if (reclaimMode) {
             // The salt sieve sits in the funnel when the fitting reads "reclaim".
             WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.CERAMIC,4.0,14.2,7.4,5.8,14.5,9.2,light);
@@ -128,8 +146,8 @@ public class AlembicRenderer implements BlockEntityRenderer<AlembicBlockEntity> 
         }
 
         // The burner dial on the base and the coolant handwheel on the jacket: a knob and a wheel, never confused.
-        dial(pose, buffers, 8.5, 3.0, 2.0, a.getByte("burner"), AlembicProcess.BURNER_STEPS, light);
-        handwheel(pose, buffers, 15.2, 8.7, 12.2, a.getByte("valve"), light);
+        dial(pose, buffers, 8.5, 3.0, 2.0, a.getByte("burner"), AlembicProcess.BURNER_STEPS, light, !rigged);
+        if (!rigged) handwheel(pose, buffers, 15.2, 8.7, 12.2, a.getByte("valve"), light);
 
         // Coolant in the glass jacket, and the copper coil running down through it.
         int capacity = Math.max(1, snap.getInt("coolantCapacity"));
@@ -151,15 +169,15 @@ public class AlembicRenderer implements BlockEntityRenderer<AlembicBlockEntity> 
             pose.popPose();
         }
 
-        // The diverter's lever points at where the condensate goes.
-        boolean receiver = a.getBoolean("receiver");
-        pose.pushPose();
-        pose.translate(12.2 / 16, 7.4 / 16, 8.0 / 16);
-        // The lever points along the outlet in use: forward to the receiver, or to the right to the waste.
-        pose.mulPose(Axis.YP.rotationDegrees(receiver ? 180 : -90));
-        WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.COPPER,-0.2,0,-0.2,0.2,0.3,2.0,light);
-        WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.WOOD,-0.35,0,1.7,0.35,0.6,2.2,light);
-        pose.popPose();
+        // The diverter's lever points at where the condensate goes: forward to the receiver, or to the right to the waste.
+        if (!rigged) {
+            pose.pushPose();
+            pose.translate(12.2 / 16, 7.4 / 16, 8.0 / 16);
+            pose.mulPose(Axis.YP.rotationDegrees(receiver ? 180 : -90));
+            WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.COPPER,-0.2,0,-0.2,0.2,0.3,2.0,light);
+            WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.WOOD,-0.35,0,1.7,0.35,0.6,2.2,light);
+            pose.popPose();
+        }
 
         // Condensate drops at the active outlet: clarity in their opacity, size and rhythm, not only their colour.
         int condensate = Math.max(0, Math.min(CONDENSATE.length - 1, a.getByte("condensate")));
@@ -221,12 +239,13 @@ public class AlembicRenderer implements BlockEntityRenderer<AlembicBlockEntity> 
     }
 
     /** A flat dial knob on a vertical spindle (the burner). */
-    private static void dial(PoseStack pose, MultiBufferSource buffers, double x, double y, double z, int setting, int steps, int light) {
+    private static void dial(PoseStack pose, MultiBufferSource buffers, double x, double y, double z, int setting, int steps, int light, boolean knob) {
         for (int s = 0; s <= steps; s++) {
             double ang = Math.toRadians(-135 + s * (270.0 / steps));
             double mx = x + Math.sin(ang) * 1.15, mz = z - Math.cos(ang) * 1.15;
             WorkshopRenderBits.box(pose, buffers, mx - 0.07, y, mz - 0.07, mx + 0.07, y + 0.05, mz + 0.07, 0xFF3A322C, light);
         }
+        if (!knob) return;
         pose.pushPose();
         pose.translate(x / 16, y / 16, z / 16);
         pose.mulPose(Axis.YP.rotationDegrees(-(-135F + setting * (270F / steps))));

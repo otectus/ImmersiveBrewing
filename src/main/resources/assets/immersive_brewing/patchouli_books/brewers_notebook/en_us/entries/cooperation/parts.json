@@ -1,0 +1,22 @@
+{
+  "name": "book.immersive_brewing.entry.cooperation.parts",
+  "icon": "minecraft:player_head",
+  "category": "immersive_brewing:cooperation",
+  "sortnum": 0,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.cooperation.parts.0"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.cooperation.parts.1"
+    },
+    {
+      "type": "immersive_brewing:watch",
+      "lesson": "cooperative_brewing",
+      "entry": "immersive_brewing:cooperation/parts",
+      "text": "book.immersive_brewing.cooperation.parts.2"
+    }
+  ]
+}

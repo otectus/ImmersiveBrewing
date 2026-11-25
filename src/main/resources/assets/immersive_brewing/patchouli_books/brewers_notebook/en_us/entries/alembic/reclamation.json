@@ -1,0 +1,23 @@
+{
+  "name": "book.immersive_brewing.entry.alembic.reclamation",
+  "icon": "immersive_brewing:spent_alchemical_salt",
+  "category": "immersive_brewing:alembic",
+  "sortnum": 2,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.alembic.reclamation.0"
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "immersive_brewing:spent_alchemical_salt",
+      "text": "book.immersive_brewing.alembic.reclamation.1"
+    },
+    {
+      "type": "immersive_brewing:watch",
+      "lesson": "reclamation",
+      "entry": "immersive_brewing:alembic/reclamation",
+      "text": "book.immersive_brewing.alembic.reclamation.2"
+    }
+  ]
+}

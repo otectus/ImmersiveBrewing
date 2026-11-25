@@ -1,0 +1,188 @@
+{
+  "format_version": "1.8.0",
+  "animations": {
+    "burner_click": {
+      "animation_length": 0.3,
+      "bones": {
+        "burner_knob": {
+          "position": {
+            "0": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "0.08": {
+              "vector": [
+                0.0,
+                -0.12,
+                0.0
+              ],
+              "easing": "easeOutQuad"
+            },
+            "0.3": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "easeOutBack"
+            }
+          }
+        }
+      }
+    },
+    "spout_open": {
+      "animation_length": 1.0,
+      "bones": {
+        "nozzle_valve": {
+          "rotation": {
+            "0": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "1": {
+              "vector": [
+                58.0,
+                0.0,
+                0.0
+              ],
+              "easing": "easeInOutSine"
+            }
+          }
+        },
+        "carriage": {
+          "position": {
+            "0": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "1": {
+              "vector": [
+                0.0,
+                -0.18,
+                0.0
+              ],
+              "easing": "easeInOutSine"
+            }
+          }
+        }
+      }
+    },
+    "lid_lift": {
+      "animation_length": 0.8,
+      "bones": {
+        "lid": {
+          "rotation": {
+            "0": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "0.3": {
+              "vector": [
+                14.0,
+                0.0,
+                0.0
+              ],
+              "easing": "easeOutQuad"
+            },
+            "0.62": {
+              "vector": [
+                -3.0,
+                0.0,
+                0.0
+              ],
+              "easing": "easeInOutSine"
+            },
+            "0.8": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "easeOutQuad"
+            }
+          },
+          "position": {
+            "0": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "0.3": {
+              "vector": [
+                0.0,
+                0.35,
+                0.0
+              ],
+              "easing": "easeOutQuad"
+            },
+            "0.8": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "easeInQuad"
+            }
+          }
+        }
+      }
+    },
+    "page_turn": {
+      "animation_length": 0.6,
+      "bones": {
+        "page": {
+          "rotation": {
+            "0": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "0.45": {
+              "vector": [
+                0.0,
+                -172.0,
+                0.0
+              ],
+              "easing": "easeInOutSine"
+            },
+            "0.6": {
+              "vector": [
+                0.0,
+                -180.0,
+                0.0
+              ],
+              "easing": "easeOutQuad"
+            }
+          },
+          "position": {
+            "0": [
+              0.0,
+              0.0,
+              0.0
+            ],
+            "0.3": {
+              "vector": [
+                0.0,
+                0.2,
+                -0.3
+              ],
+              "easing": "easeOutQuad"
+            },
+            "0.6": {
+              "vector": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "easing": "easeInQuad"
+            }
+          }
+        }
+      }
+    }
+  }
+}

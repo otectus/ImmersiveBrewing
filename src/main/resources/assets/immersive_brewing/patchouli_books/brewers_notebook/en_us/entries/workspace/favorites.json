@@ -1,0 +1,20 @@
+{
+  "name": "book.immersive_brewing.entry.workspace.favorites",
+  "icon": "minecraft:nether_star",
+  "category": "immersive_brewing:workspace",
+  "sortnum": 1,
+  "pages": [
+    {
+      "type": "immersive_brewing:favorites_card"
+    },
+    {
+      "type": "immersive_brewing:workspace",
+      "page": "favorites",
+      "text": "book.immersive_brewing.workspace.favorites.0"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.workspace.favorites.1"
+    }
+  ]
+}

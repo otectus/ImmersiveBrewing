@@ -1,0 +1,11 @@
+{
+  "components": [
+    {
+      "type": "patchouli:custom",
+      "class": "com.otectus.immersivebrewing.client.guide.RouteCard",
+      "x": 0,
+      "y": 0,
+      "output": "#output"
+    }
+  ]
+}

@@ -159,6 +159,18 @@ public final class WorkshopIntents {
         }
         if (!WorkshopPresence.at(player, pos)) return WorkshopResult.refuse("workshop.immersive_brewing.refuse.no_view");
         if (intent.action() == WorkshopAction.FOCUS) {
+            // A resumed view (back from the drawer, the planner, a recipe page or the Notebook) is entered again without a new
+            // right-click, so reach and use permission are asked again: a claim or protection that changed meanwhile, or a player
+            // who walked away, ends the view instead of resuming it (whichever host presents it).
+            double reach = ServerConfig.get(ServerConfig.MAX_STATION_DISTANCE) + 1.0;
+            if (player.getEyePosition().distanceTo(Vec3.atCenterOf(pos)) > reach) {
+                WorkshopPresence.leave(player, "workshop.immersive_brewing.focus.end.range");
+                return WorkshopResult.refuse("workshop.immersive_brewing.refuse.reach");
+            }
+            if (!mayUse(player, pos, facing)) {
+                WorkshopPresence.leave(player, "workshop.immersive_brewing.refuse.protected");
+                return WorkshopResult.refuse("workshop.immersive_brewing.refuse.protected");
+            }
             WorkshopPresence.enter(player, pos, kind);
             return WorkshopResult.ACCEPTED;
         }
@@ -180,8 +192,9 @@ public final class WorkshopIntents {
         }
         WorkshopResult result;
         try {
-            if (be instanceof StationBlockEntity station) result = station.workshopAct(player, intent);
-            else result = RackWorkshop.act((ApothecaryRackBlockEntity) be, player, intent);
+            // The effects this accepted action emits name its player (protocol 7), so watchers pose the right brewer.
+            result = EffectActor.as(player.getUUID(), () -> be instanceof StationBlockEntity station ? station.workshopAct(player, intent)
+                    : RackWorkshop.act((ApothecaryRackBlockEntity) be, player, intent));
         } catch (RuntimeException e) {
             ImmersiveBrewing.LOGGER.error("Immersive Brewing: workshop action {} at {} failed; nothing was changed by the failing step", intent.action(), pos, e);
             return WorkshopResult.refuse("workshop.immersive_brewing.refuse.error");
@@ -210,15 +223,32 @@ public final class WorkshopIntents {
         Direction facing = target.getBlockState().getValue(HorizontalDirectionalBlock.FACING);
         WorkshopPart centre = WorkshopParts.of(kind).get(0);
         if (!WorkshopGeometry.visible(level, player, to, facing, centre)) return WorkshopResult.refuse("workshop.immersive_brewing.refuse.obstructed");
-        net.minecraft.world.phys.BlockHitResult hit = new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(to), facing, to, false);
-        var use = net.minecraftforge.common.ForgeHooks.onRightClickBlock(player, InteractionHand.MAIN_HAND, to, hit);
-        if (use.isCanceled() || use.getUseBlock() == net.minecraftforge.eventbus.api.Event.Result.DENY) {
-            return WorkshopResult.refuse("workshop.immersive_brewing.refuse.protected");
-        }
+        if (!useHookAllows(player, to, facing)) return WorkshopResult.refuse("workshop.immersive_brewing.refuse.protected");
         if (level.getBlockEntity(from) instanceof StationBlockEntity here) here.releaseLeases(player.getUUID());
         if (target instanceof StationBlockEntity station) station.openWorkingView(player);
         else WorkshopPresence.enter(player, to, kind);
         return WorkshopResult.ACCEPTED;
+    }
+
+    /**
+     * Whether the player may use the block at {@code pos} now, as their ordinary right-click on it was allowed: spawn protection
+     * and the world border ({@code mayInteract}), then Forge's block-use hook. Asked wherever a working view is entered or resumed
+     * without that click: a neighbour switch, a resumed view (FOCUS) and the admission of a Diegesis session
+     * ({@code BrewingStations}). Server thread only.
+     */
+    public static boolean mayUse(ServerPlayer player, BlockPos pos, Direction face) {
+        return player.serverLevel().mayInteract(player, pos) && useHookAllows(player, pos, face);
+    }
+
+    /**
+     * Forge's block-use hook for a right-click on {@code face} of {@code pos}. Claim and protection mods refuse it in two ways that
+     * both count here: cancelling the event, or leaving it running with {@code useBlock = DENY} (as an ordinary use would then skip
+     * the block). Brewing itself does not listen to the event, so asking it again changes nothing in Brewing.
+     */
+    private static boolean useHookAllows(ServerPlayer player, BlockPos pos, Direction face) {
+        net.minecraft.world.phys.BlockHitResult hit = new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(pos), face, pos, false);
+        var use = net.minecraftforge.common.ForgeHooks.onRightClickBlock(player, InteractionHand.MAIN_HAND, pos, hit);
+        return !use.isCanceled() && use.getUseBlock() != net.minecraftforge.eventbus.api.Event.Result.DENY;
     }
 
     private static void violation(ServerPlayer player, Budget budget, String what) {

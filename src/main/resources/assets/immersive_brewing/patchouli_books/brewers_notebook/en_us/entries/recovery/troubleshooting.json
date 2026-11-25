@@ -1,0 +1,20 @@
+{
+  "name": "book.immersive_brewing.entry.recovery.troubleshooting",
+  "icon": "minecraft:redstone_torch",
+  "category": "immersive_brewing:recovery",
+  "sortnum": 3,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.recovery.troubleshooting.0"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.recovery.troubleshooting.1"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.recovery.troubleshooting.2"
+    }
+  ]
+}

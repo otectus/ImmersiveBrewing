@@ -1,0 +1,18 @@
+{
+  "name": "book.immersive_brewing.entry.recovery.blocked",
+  "icon": "minecraft:barrier",
+  "category": "immersive_brewing:recovery",
+  "sortnum": 2,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.recovery.blocked.0"
+    },
+    {
+      "type": "immersive_brewing:watch",
+      "lesson": "blocked_output",
+      "entry": "immersive_brewing:recovery/blocked",
+      "text": "book.immersive_brewing.recovery.blocked.1"
+    }
+  ]
+}

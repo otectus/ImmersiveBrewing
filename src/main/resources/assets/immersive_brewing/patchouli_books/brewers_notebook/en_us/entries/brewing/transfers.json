@@ -1,0 +1,22 @@
+{
+  "name": "book.immersive_brewing.entry.brewing.transfers",
+  "icon": "minecraft:glass_bottle",
+  "category": "immersive_brewing:brewing",
+  "sortnum": 4,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.brewing.transfers.0"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.brewing.transfers.1"
+    },
+    {
+      "type": "immersive_brewing:watch",
+      "lesson": "controlled_transfers",
+      "entry": "immersive_brewing:brewing/transfers",
+      "text": "book.immersive_brewing.brewing.transfers.2"
+    }
+  ]
+}

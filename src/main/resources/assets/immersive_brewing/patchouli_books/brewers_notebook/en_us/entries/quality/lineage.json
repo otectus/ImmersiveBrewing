@@ -1,0 +1,12 @@
+{
+  "name": "book.immersive_brewing.entry.quality.lineage",
+  "icon": "minecraft:fermented_spider_eye",
+  "category": "immersive_brewing:quality",
+  "sortnum": 2,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.quality.lineage.0"
+    }
+  ]
+}

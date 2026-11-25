@@ -1,0 +1,19 @@
+{
+  "name": "book.immersive_brewing.entry.start.welcome",
+  "icon": "immersive_brewing:brewers_notebook",
+  "category": "immersive_brewing:start",
+  "sortnum": 0,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.start.welcome.0"
+    },
+    {
+      "type": "immersive_brewing:pinned_card"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.start.welcome.1"
+    }
+  ]
+}

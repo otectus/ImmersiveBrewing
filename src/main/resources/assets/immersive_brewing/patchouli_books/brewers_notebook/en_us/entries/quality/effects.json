@@ -1,0 +1,16 @@
+{
+  "name": "book.immersive_brewing.entry.quality.effects",
+  "icon": "minecraft:clock",
+  "category": "immersive_brewing:quality",
+  "sortnum": 1,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.quality.effects.0"
+    },
+    {
+      "type": "immersive_brewing:server_card",
+      "topic": "quality"
+    }
+  ]
+}

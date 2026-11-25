@@ -1,7 +1,8 @@
 # Testing
 
 This file separates the **current development commands and pending gates** (the hands-on workshop and its close-up
-camera, 1.2.0) from historical results. The close-up workshop's feature map, exact results and limits are in
+camera, 1.2.0, and the 1.3.0 presentation libraries) from historical results. The 1.3.0 libraries' results and pending
+checks are in [`docs/reports/1.3.0-presentation-libraries.md`](reports/1.3.0-presentation-libraries.md). The close-up workshop's feature map, exact results and limits are in
 [`docs/reports/1.2.0-close-up-workshop.md`](reports/1.2.0-close-up-workshop.md); the earlier hands-on work is in
 [`docs/reports/1.2.0-hands-on-overhaul.md`](reports/1.2.0-hands-on-overhaul.md) and the 1.1.0 report remains for its own
 revision. A historical pass does not establish that the current tree passed after later fixes. Logs from `gradlew-quiet.sh` are written to
@@ -21,15 +22,31 @@ python3 tools/run_compat_matrix.py core apothecary_config  # selected cases
 tools/run_smoke_matrix.sh default keyboard accessible colorblind gui1 gui2 gui3 gui4
 tools/run_smoke_matrix.sh visual             # five locales at 320x240; status states, countdowns, lessons and localized carrier labels
 tools/run_smoke_matrix.sh journey            # real mouse/keyboard journeys only, uncut footage in run/footage (needs ffmpeg)
+tools/run_smoke_matrix.sh nativehost         # the default walkthrough with cinematicHost = NATIVE
+SMOKE_GRADLE_ARGS="-PnoPonder -PnoPlayerAnimator" tools/run_smoke_matrix.sh default  # without the optional client libraries
 SMOKE_GRADLE_ARGS=-PwithPotionMods tools/run_smoke_matrix.sh default        # the client with the four potion mods
 $Q $P build                                  # JUnit + mod jar (build/libs)
 python3 -I /home/otectus/Projects/.mcmod-tools/check_mod.py $P
 python3 tools/generate_data.py --check
 python3 tools/generate_textures.py --check && python3 tools/generate_textures.py --project-icon --check
 python3 tools/generate_sounds.py --check
+python3 tools/generate_rigs.py --check        # GeckoLib rigs, clips, rig textures and body clips against art/brewing_{rigs,poses}.py
+python3 tools/generate_book.py --check        # the Patchouli book and its lang keys against tools/notebook/; links, captions, placeholders
+python3 tools/generate_ponder.py --check      # the Ponder structures, read back and compared
 python3 tools/check_release.py                # source-locale key/placeholder parity; rejects CJK in non-Chinese locales
 python3 tools/check_release.py --fixtures     # separately provisioned optional-jar checksums
-python3 tools/check_release.py --jar build/libs/immersive-brewing-1.2.0.jar
+python3 tools/check_release.py --jar build/libs/immersive-brewing-1.3.1.jar   # with --release: clean provenance, release notes
+# 1.3.1 dependency contract (docs/RELEASING.md)
+$Q $P verifyDependencyGraph                   # one Diegesis per class path: beta.10 to compile, the selected fixture at run time
+$Q $P testDependencyContract                  # the checker's own regression and mutation tests (python3 -m unittest discover -s tools/tests)
+$Q $P runGameTestServer -PdiegesisRuntime=1.0.0-beta.11 -PgameTestDirectory=$P/run-gametest/diegesis/1.0.0-beta.11
+python3 tools/dependency_contract.py audit --jar build/libs/immersive-brewing-1.3.1.jar
+python3 tools/dependency_contract.py fixtures --fetch       # every downloadable fixture is exactly the recorded file
+python3 tools/dependency_contract.py range '[1.0.0-beta.10,1.0.0-beta.13]' 1.0.0-beta.13 1.0.0-beta.14
+python3 tools/check_linkage.py --jar build/libs/immersive-brewing-1.3.1.jar --fixtures supported negative
+python3 tools/run_dependency_matrix.py --list                # every runtime case; --accept-eula for dedicated servers
+python3 tools/run_dependency_matrix.py --accept-eula server-1.0.0-beta.13 client-1.0.0-beta.13
+python3 tools/dependency_canary.py                         # unseen upstream Diegesis files (exit 3), discovery failure (exit 2)
 ```
 
 `tools/run_compat_matrix.py` reads already provisioned jars from `libs/`, or copies them from
@@ -75,10 +92,14 @@ Jar SHA-256: `21a7f550b009c7338961988a556dfdf87cf8f0e968e3a8c25107433454c45912`.
 
 ## Suites
 
-### JUnit (57 tests declared in the current source, `src/test`)
+### JUnit (77 tests declared in the current source, `src/test`)
 
 | Class | Covers |
 | --- | --- |
+| `StationSceneOptionsTest` | (1.3.0) Brewing's overlay on every authored station scene: the fitted working and inspect shots, flight time clamped to the library's range, HUD and chat kept, clear view, neighbours, drawer, inventory panel, idle drawing and put-away forced off whatever the file says, extra glances kept, notes stripped |
+| `PoseRulesTest` | (1.3.0) Body pose choice: a held part's clip from the lease (a helper on the burner gets the burner pose, never the brewer's paddle), nobody without a claimed part is posed by holding, one-shots from accepted effects (a completion is not a gesture), every authored clip reachable by some rule |
+| `ProtocolSevenCodecTest` | (1.3.0) Station effects round-trip with an actor and say none without one; the host preference packet round-trips and an unknown value decodes as native |
+| `PresentationResourcesTest` | (1.3.0) Every rig names the bones and clips the code samples, every body clip and its reduced twin exist, every lesson has a Ponder scene, structure, captions and a Notebook entry in every locale, the station scenes exist; each library is imported only from its own packages, optional libraries never from common code, and common code never imports client code (client-bound packets, client mixins and the mod constructor excepted) |
 | `CloseUpWorkshopTest` | The close-up camera's fit: every framed part in the picture at every facing and window aspect, the camera on the player's side above the apparatus, a narrow window widening the field of view instead of cropping or backing off, the inspect shot closer than the working shot, the camera basis matching Minecraft's look convention; every part picked through its centre at every facing; no overlapping parts except the tray and cups that are never shown together; the liquid below the lowered near rim; posture counting only credited movement; sweeping the bottom clearing sediment only under version 2 rules, and a version 1 batch keeping its version and rules; neighbour-station offsets |
 | `WorkshopProcessTest` | The hands-on domain: every reaction family completes with competent tending and also without any stirring (stirring is never mandatory); 10 Hz and 20 Hz tool samples earn the same; stationary, teleporting and in-air tools earn nothing; bursts are capped; no farming after the treatment; save/load round trip; Mortar endpoint and overwork, four units sharing the work, every effort reaching the same ceiling; Alembic routing and an idle still |
 | `StationVisualCacheTest` | Bounded client visual cache |
@@ -88,13 +109,16 @@ Jar SHA-256: `21a7f550b009c7338961988a556dfdf87cf8f0e968e3a8c25107433454c45912`.
 | `DistillationSimulationTest` | (1.1 simulation) Competent routing scores high and finishes in time; sloppy and idle score lower |
 | `GuidedPracticeTest` | (1.1 lessons; the 1.2 Notebook lessons run in the working view) Staged heat/circulation/addition/recovery practice parameters, progression and non-productive result contract |
 
-### GameTests (176 tests declared in the current source, `src/gameTest`)
+### GameTests (197 tests declared in the current source, `src/gameTest`)
 
 Hands-on stations are driven by the reference tenders in `src/testShared` (`KettleTender`, `MortarTender`,
 `AlembicTender`), which act only through `WorkshopHand`, the same intent envelope a client sends.
 
 | Class | Tests | Covers (spec) |
 | --- | --- | --- |
+| `DiegesisAdmissionGameTests` | 12 | (1.3.1) Through the library's real server open path (its documented test seam, without a network channel): all four stations open on a ticket and never without one; a claim that cancels, or one that denies block use, issued after the ticket ends the view, spends the ticket, releases the carry lease and changes nothing, and nothing can be replayed or worked after it; the library's own beta.13 check comes after Brewing's (one hook call on beta.10 to beta.12, two on beta.13) and a refusal there keeps a view Brewing allowed; used, expired and earlier-view tickets; intents from an earlier view or another dimension; a resumed view (FOCUS) asks permission again; neighbour switching honours both kinds of refusal; walking out of reach and breaking the station end the library session with the view; no station's library logic changes anything; the Rack's pack and unpack through its view stay exact while the library presents it, and a full position refuses a second bottle; a logout (the server's own event) ends the view, the library session and an unused ticket, and the same player reconnecting starts clean |
+| `DependencyInventoryGameTests` | 1 | (1.3.1) Writes the mods the server really loaded (`-Dimmersive_brewing.inventoryOut`) and fails unless the Diegesis the loader chose is the one the run selected |
+| `LibraryIntegrationGameTests` | 7 | (1.3.0) The Diegesis stations are registered, shared and empty; the library admits exactly one ticketed session (no other player, position or replay); tickets expire; the host preference defaults to native until a client reports one; the library's logic never mutates work or ticks a job; every authored scene parses through the library's codec with Brewing's invariants; protocol 7 and effect actors (the acting player, none for the station's own tick, rack effects) |
 | `PotionPathGameTests` | 13 | Every quality application path, once: drinking (untagged potions unchanged), use time, instant effects, bundles, idempotence, custom effects, splash attenuation and instant damage, lingering clouds, tipped-arrow crafting, arrow impact, dispensers; each of the five mixins has a test here or in replacement mode (12) |
 | `KettleGameTests` | 5 | Three-serving Swiftness by hand with exact reagent and fuel accounting, prepared kits, seal and reopen with the state unchanged, withdrawing an untouched batch, a dose making the batch irreversible |
 | `LifecycleGameTests` | 14 | A running ledger reloads sealed; a reservation that never started reloads released; an untouched batch reloads sealed and can be withdrawn; break while running drops one Recovery Batch that installs once and finishes; a completion issues once; disconnect, death, walking away and dimension change seal after the grace with progress kept; a helper keeps a batch attended, a passer-by does not; six inputs, two bottled, then broken keeps four portions owned once; an occupied position pauses bottling without a debit (handoff 14, 16) |
@@ -138,8 +162,13 @@ filled from a bucket and a purification is routed through the diverter; a client
 and must change nothing on the server; container finishing is done at the fitting; the Rack packs a carrier. A
 migration-only path loads a batch in the 1.1 format into a kettle and finishes it through its original interface.
 Then the operator report, a gallery of station states and facings (stand-ins tend real batches), a refused plan and
-block-sync probes (a marker block placed on the server must reach the client). Results go to
-`run/smoketest/smoketest-result.json`, screenshots to `run/screenshots/`.
+block-sync probes (a marker block placed on the server must reach the client). Since 1.3.0 every run also checks that the
+expected host presents the view (`presentation_host_respected`: Diegesis for the default close-up, the built-in camera
+for eye level, reduced motion and `nativehost`) and that exactly one camera provider runs (`one_camera_provider`), that
+the GeckoLib rigs draw (`geckolib_rigs_working`) and, with playerAnimator, that the body follows the claimed paddle
+(`body_pose_follows_paddle`); it opens the Patchouli book and six entries (`patchouli_book_opens`,
+`patchouli_entry_*`) and, with Ponder, compiles all 20 lessons and opens four (`ponder_lessons_compile`,
+`ponder_opens_*`). Results go to `run/smoketest/smoketest-result.json`, screenshots to `run/screenshots/`.
 
 The `journey` variant (handoff 15.3) replaces that walkthrough with journeys played only through the window's own
 input (`RealInput` calls Minecraft's `MouseHandler` and `KeyboardHandler` callbacks in window coordinates; nothing
@@ -162,10 +191,30 @@ Variants (`tools/run_smoke_matrix.sh`): `keyboard` works every station through t
 the eye-position camera (`cameraStyle = EYE`; every run checks that the camera style it set is the one in use);
 `accessible` uses the high-contrast palette, reduced motion, numeric readings, large markers and master volume 0;
 `colorblind` the colour-blind palette; `visual` captures every station's working view and the other screens in all
-five languages at GUI scale 4; `gui1`-`gui4` set the GUI scale in a 1280×960 window, giving GUI sizes 1280×960,
+five languages at GUI scale 4; `nativehost` the default walkthrough with `cinematicHost = NATIVE`; `gui1`-`gui4` set the GUI scale in a 1280×960 window, giving GUI sizes 1280×960,
 640×480, 427×320 and exactly 320×240, the smallest Minecraft allows.
 
-## Current 1.2.0 validation status (close-up workshop)
+## Current 1.3.1 validation status (Diegesis beta.13 and the dependency contract)
+
+Recorded in [`docs/reports/1.3.1-dependency-compatibility.md`](reports/1.3.1-dependency-compatibility.md): the 38
+dependency-contract tests, the packaged-jar audit, the fixture and linkage checks, and the 23-case dependency matrix on one
+candidate jar, whose SHA-256 every result records. The matrix covers the 197 GameTests on each of Diegesis beta.10 to
+beta.13, production servers and clients with the packaged jar on each supported beta, the loader refusals, two clients on
+a dedicated server, the mismatch and Ponder probes, and the injected host failure. On the current candidate 22 cases pass,
+and `upstream-discovery` fails as designed: Diegesis 1.0.0-beta.14 appeared upstream on 2026-11-20 and needs a decision
+(certify or defer). Two client runs that failed on a desktop in use (hidden windows) passed with `--headless`. The
+candidate is not approved for release: it was built from an uncommitted tree, and beta.14 needs that decision. The report
+lists the open gates, what did not run, and the earlier candidate's history. The process: [`docs/RELEASING.md`](RELEASING.md).
+
+## Validation status of the 1.3.0 presentation libraries
+
+Recorded in [`docs/reports/1.3.0-presentation-libraries.md`](reports/1.3.0-presentation-libraries.md): JUnit 77 and
+GameTests 184 pass; the generator checks, locale checks and the release-jar check (with the new presentation and
+dependency assertions) pass; the `default`, `gui4` and `nativehost` client runs pass, and a run without Ponder and
+playerAnimator is recorded there. The two-client, latency, Create, shader, performance and native-language gates are
+pending (see the report and the list at the end of this file).
+
+## Validation status of the 1.2.0 close-up workshop
 
 Validated on 2026-11-13 against the uncommitted tree recorded in the
 [close-up workshop report](reports/1.2.0-close-up-workshop.md), which also lists the commands, log paths and limits.
@@ -401,6 +450,9 @@ These are explicitly **PENDING**, not passed:
 - Moving-video review of apparatus/reaction animation, reduced motion and fast camera movement, plus maintained
   resource-pack/rendering combinations before any shader-compatibility claim. The recorded journeys in `run/footage`
   are material for that review; nobody has reviewed them yet.
+- 1.3.0: two real clients with Diegesis sessions and body poses (poses are only visible to another player), Ponder with
+  a real Create 6 installation, playerAnimator beside other animation mods, a production client and dedicated server
+  with the published library jars, and client frame time with rigs and poses at 0/1/8/32 Kettles.
 - The close-up camera with shader packs and camera mods (first and third person), sound listening review, and the
   handoff's new-player and experienced-player playtests (a fresh player completing the guided first batch without
   coaching; an experienced player's repeated batches). The `journey` variant's scripted player proves the path works

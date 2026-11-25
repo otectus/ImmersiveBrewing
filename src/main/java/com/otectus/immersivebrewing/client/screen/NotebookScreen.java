@@ -97,6 +97,25 @@ public class NotebookScreen extends Screen {
         super(Component.translatable("item.immersive_brewing.brewers_notebook"));
     }
 
+    /**
+     * The workspace at one of its pages ({@code start}, {@code recipes}, {@code favorites}, {@code journal},
+     * {@code compatibility}, {@code practice}, ...), as the Notebook's Patchouli buttons open it; an unknown name opens the
+     * page last used.
+     */
+    public static NotebookScreen at(@Nullable String name) {
+        NotebookScreen screen = new NotebookScreen();
+        if (name != null) {
+            try {
+                screen.page = Page.valueOf(name.toUpperCase(Locale.ROOT));
+                screen.restored = true;
+                screen.filter = ClientGuide.filter();
+            } catch (IllegalArgumentException ignored) {
+                // The saved page is used instead.
+            }
+        }
+        return screen;
+    }
+
     @Override
     protected void init() {
         if (!restored) {
@@ -155,7 +174,7 @@ public class NotebookScreen extends Screen {
         if (compact) {
             addRenderableWidget(Button.builder(Component.translatable("notebook.immersive_brewing.tab." + page.name().toLowerCase(Locale.ROOT)), b -> {
                 page = pages[(page.ordinal() + 1) % pages.length]; content.reset(); rebuild();
-            }).bounds(px + 4, py + 6, pw - 60, 18).build());
+            }).bounds(px + 4, py + 6, pw - 142, 18).build());
             addRenderableWidget(Button.builder(Component.translatable("gui.back"), b -> onClose()).bounds(px + pw - 52, py + 6, 48, 18).build());
         }
         for (int i = 0; !compact && i < pages.length; i++) {
@@ -170,6 +189,15 @@ public class NotebookScreen extends Screen {
             b.setTooltip(net.minecraft.client.gui.components.Tooltip.create(b.getMessage()));
             addRenderableWidget(b);
         }
+        // Back to the Notebook's chapters (the Patchouli reference), at the chapter for this page: at the foot of the tab
+        // column (the tabs end above it), or in the compact header beside Back. Never in the page's own bottom row.
+        Button reference = Button.builder(Component.translatable("notebook.immersive_brewing.reference"), b -> {
+            persistView();
+            com.otectus.immersivebrewing.client.guide.NotebookBook.openEntry(
+                    com.otectus.immersivebrewing.client.guide.NotebookTopics.forTab(page.name()), 0);
+        }).bounds(compact ? px + pw - 134 : px + 4, compact ? py + 6 : py + ph - 22, compact ? 80 : tabW - 8, 18).build();
+        reference.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable("notebook.immersive_brewing.reference.tooltip")));
+        addRenderableWidget(reference);
         if (page == Page.RECIPES || page == Page.REAGENTS) addRenderableWidget(search);
         if (page == Page.RECIPES) recipePreferenceButtons();
         if (page == Page.START) onboardingButtons();

@@ -1,0 +1,22 @@
+{
+  "name": "book.immersive_brewing.entry.controls.keyboard_only",
+  "icon": "minecraft:stone_button",
+  "category": "immersive_brewing:controls",
+  "sortnum": 1,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.controls.keyboard_only.0"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.controls.keyboard_only.1"
+    },
+    {
+      "type": "immersive_brewing:watch",
+      "lesson": "access_and_controls",
+      "entry": "immersive_brewing:controls/keyboard_only",
+      "text": "book.immersive_brewing.controls.keyboard_only.2"
+    }
+  ]
+}

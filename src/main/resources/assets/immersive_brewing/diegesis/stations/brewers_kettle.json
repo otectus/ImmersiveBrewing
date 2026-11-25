@@ -1,0 +1,64 @@
+{
+  "_comment": "Brewer's Kettle: the vessel, rail, dose tray, burner dial, spout carriage and recipe stand, seen from the front over the rim. Authored defaults: Immersive Brewing replaces the shot with its obstruction-aware fit each time the view opens and lays its presentation rules over this file (workshop/StationSceneOptions). A resource pack wanting full control places a complete scene at assets/immersive_brewing/diegesis/scenes/brewers_kettle.json instead.",
+  "camera": {
+    "position": [
+      8,
+      29.52,
+      -6.5
+    ],
+    "target": [
+      8,
+      7,
+      6.5
+    ],
+    "fov": 44,
+    "transition": 0.35,
+    "keep_width": 1.7777778,
+    "glances": [
+      {
+        "id": "inspect",
+        "position": [
+          7,
+          24.19,
+          2.26
+        ],
+        "target": [
+          7,
+          7.5,
+          9
+        ],
+        "fov": 40,
+        "time": 0.35,
+        "hint": false
+      }
+    ],
+    "neighbors": {
+      "enabled": false,
+      "keys": false,
+      "hint": false
+    }
+  },
+  "work_plane": 8.5,
+  "idle_visible": false,
+  "interface": {
+    "hide_hud": false,
+    "hide_chat": false,
+    "inventory_panel": false,
+    "show_counts": false,
+    "hover_outline": false,
+    "sounds": false,
+    "shadows": false
+  },
+  "captions": {
+    "edge": "bottom"
+  },
+  "clear_view": {
+    "blocks": false,
+    "entities": false,
+    "particles": false
+  },
+  "hud": {
+    "slide": false
+  },
+  "put_away": false
+}

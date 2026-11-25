@@ -62,6 +62,15 @@ public class MortarRenderer implements BlockEntityRenderer<ApothecaryMortarBlock
 
     @Override
     public void render(ApothecaryMortarBlockEntity be, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
+        net.minecraft.world.level.Level scope = com.otectus.immersivebrewing.client.presentation.PresentationScope.enter(be.getLevel());
+        try {
+            renderScoped(be, partialTick, pose, buffers, light, overlay);
+        } finally {
+            com.otectus.immersivebrewing.client.presentation.PresentationScope.exit(scope);
+        }
+    }
+
+    private void renderScoped(ApothecaryMortarBlockEntity be, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
         pose.pushPose();
         RenderBits.face(pose, be.getBlockState().getValue(StationBlock.FACING));
         Level level = be.getLevel();
@@ -87,13 +96,13 @@ public class MortarRenderer implements BlockEntityRenderer<ApothecaryMortarBlock
             py = (float) (pestle[2] > 0 ? WorkshopParts.MORTAR_FLOOR + Math.max(0.02, layer - press * 0.45)
                     : WorkshopParts.MORTAR_FLOOR + 2.6);
         }
-        boolean localPestle = pos.equals(ClientWorkshop.focus()) && ClientWorkshop.tool() == WorkshopParts.M_PESTLE;
+        boolean localPestle = pos.equals(com.otectus.immersivebrewing.client.presentation.PresentationScope.localFocus()) && ClientWorkshop.tool() == WorkshopParts.M_PESTLE;
         ToolMotion pm = ToolMotion.of(pos, WorkshopParts.M_PESTLE);
         pm.update(pestle != null, px, py, pz, localPestle, motion);
         if (trackKey != null && pestle != null && pestle[2] > 0) track(trackKey, pm.x, pm.z);
 
         double[] scraper = WorkshopRenderBits.toolPose(pos, view.snapshot(), WorkshopParts.M_SCRAPER);
-        boolean localScraper = pos.equals(ClientWorkshop.focus()) && ClientWorkshop.tool() == WorkshopParts.M_SCRAPER;
+        boolean localScraper = pos.equals(com.otectus.immersivebrewing.client.presentation.PresentationScope.localFocus()) && ClientWorkshop.tool() == WorkshopParts.M_SCRAPER;
         ToolMotion sm = ToolMotion.of(pos, WorkshopParts.M_SCRAPER);
         float sx = (float) mirror(1.7), sy = 6.4F, sz = 1.8F;
         if (scraper != null) {
@@ -121,7 +130,7 @@ public class MortarRenderer implements BlockEntityRenderer<ApothecaryMortarBlock
         boolean mirrored = com.otectus.immersivebrewing.config.ClientConfig.get(com.otectus.immersivebrewing.config.ClientConfig.MIRROR_TOOLS);
         Vec3 axis = pestle != null ? lean(new Vec3(mirrored ? -0.12 : 0.12, 1, -0.35).normalize(), pm)
                 : new Vec3(mirrored ? -PESTLE_REST_AXIS.x : PESTLE_REST_AXIS.x, PESTLE_REST_AXIS.y, PESTLE_REST_AXIS.z).normalize();
-        drawPestle(pose, buffers, new Vec3(pm.x, pm.y, pm.z), axis, light);
+        drawPestle(be, pose, buffers, new Vec3(pm.x, pm.y, pm.z), axis, pressAge >= 0 && pressAge < 260 ? pressAge / 260.0 : -1, light);
         if (pestle != null) {
             UUID holder = holder(view, WorkshopParts.M_PESTLE, localPestle);
             ApparatusBits.arm(pose, buffers, holder, new Vec3(pm.x, pm.y, pm.z).add(axis.scale(8.6)), ARM_TOWARD, light);
@@ -134,8 +143,11 @@ public class MortarRenderer implements BlockEntityRenderer<ApothecaryMortarBlock
         float scraperPitch = scraper != null ? -25 + sm.leanX : -60;
         pose.mulPose(Axis.YP.rotationDegrees(scraperYaw));
         pose.mulPose(Axis.XP.rotationDegrees(scraperPitch));
-        WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.WOOD,-1.1,0,-0.18,1.1,1.5,0.18,light);
-        WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.WOOD,-0.3,1.5,-0.25,0.3,6.0,0.25,light);
+        // The scraper is a GeckoLib rig (its blade bends in contact); the plain blade and handle are the fallback.
+        if (!com.otectus.immersivebrewing.client.presentation.geo.BrewingRigs.scraper(be, pose, buffers, light, scraper != null && scraper[2] > 0)) {
+            WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.WOOD,-1.1,0,-0.18,1.1,1.5,0.18,light);
+            WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.WOOD,-0.3,1.5,-0.25,0.3,6.0,0.25,light);
+        }
         pose.popPose();
         if (scraper != null) {
             UUID holder = holder(view, WorkshopParts.M_SCRAPER, localScraper);
@@ -147,7 +159,12 @@ public class MortarRenderer implements BlockEntityRenderer<ApothecaryMortarBlock
         // The dose cup on its ledge (the gathered material when finishing), and the kits on their shelf.
         long finishAge = StationSoundManager.acknowledgementAge(be, StationEffectEvent.Kind.COMPLETE);
         double gathered = finishAge >= 0 && finishAge < 900 ? Math.min(1, finishAge / 500.0) : m.contains("zones") ? 0 : -1;
-        WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.CERAMIC,13.0,0.8,-1.0,15.2,2.6,1.2,light);
+        // The cup and a sealed bowl's linen are a GeckoLib rig (the cup settles when the result is gathered, the linen drops
+        // over the bowl when it is sealed); the plain cup is the fallback.
+        int gatheredAt = finishAge >= 0 ? (int) ((net.minecraft.Util.getMillis() - finishAge) / 50) : 0;
+        if (!com.otectus.immersivebrewing.client.presentation.geo.BrewingRigs.mortarStation(be, pose, buffers, light, view.sealed(), gatheredAt)) {
+            WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.CERAMIC,13.0,0.8,-1.0,15.2,2.6,1.2,light);
+        }
         WorkshopRenderBits.box(pose, buffers, 13.25, 2.6, -0.75, 14.95, 2.65, 0.95, 0xFF6A5640, light);
         if (gathered > 0) {
             int color = materialColor(reagent, Math.max(0, Math.min(FAMILY_COLOR.length - 1, m.getByte("family"))));
@@ -283,10 +300,15 @@ public class MortarRenderer implements BlockEntityRenderer<ApothecaryMortarBlock
         pose.popPose();
     }
 
-    private static void drawPestle(PoseStack pose, MultiBufferSource buffers, Vec3 tip, Vec3 axis, int light) {
+    private static void drawPestle(ApothecaryMortarBlockEntity be, PoseStack pose, MultiBufferSource buffers, Vec3 tip, Vec3 axis, double press, int light) {
         pose.pushPose();
         pose.translate(tip.x / 16, tip.y / 16, tip.z / 16);
         pose.mulPose(new org.joml.Quaternionf().rotationTo(new org.joml.Vector3f(0, 1, 0), new org.joml.Vector3f((float) axis.x, (float) axis.y, (float) axis.z)));
+        // A GeckoLib rig (the head drives down and squashes on an accepted press); the plain pestle is the fallback.
+        if (com.otectus.immersivebrewing.client.presentation.geo.BrewingRigs.pestle(be, pose, buffers, light, press)) {
+            pose.popPose();
+            return;
+        }
         WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.PESTLE,-0.85,0,-0.85,0.85,1.4,0.85,light);
         WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.PESTLE,-0.6,1.4,-0.6,0.6,2.0,0.6,light);
         WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.WOOD,-0.4,2.0,-0.4,0.4,9.4,0.4,light);

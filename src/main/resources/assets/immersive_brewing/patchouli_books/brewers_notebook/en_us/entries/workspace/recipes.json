@@ -1,0 +1,20 @@
+{
+  "name": "book.immersive_brewing.entry.workspace.recipes",
+  "icon": "minecraft:book",
+  "category": "immersive_brewing:workspace",
+  "sortnum": 0,
+  "pages": [
+    {
+      "type": "immersive_brewing:catalog_card"
+    },
+    {
+      "type": "immersive_brewing:workspace",
+      "page": "recipes",
+      "text": "book.immersive_brewing.workspace.recipes.0"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.workspace.recipes.1"
+    }
+  ]
+}

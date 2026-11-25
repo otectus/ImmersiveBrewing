@@ -1,0 +1,21 @@
+{
+  "name": "book.immersive_brewing.entry.stations.alembic",
+  "icon": "immersive_brewing:alembic",
+  "category": "immersive_brewing:stations",
+  "sortnum": 2,
+  "pages": [
+    {
+      "type": "patchouli:spotlight",
+      "item": "immersive_brewing:alembic",
+      "text": "book.immersive_brewing.stations.alembic.0"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.stations.alembic.1"
+    },
+    {
+      "type": "patchouli:crafting",
+      "recipe": "immersive_brewing:alembic"
+    }
+  ]
+}

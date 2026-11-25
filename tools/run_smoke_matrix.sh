@@ -3,6 +3,7 @@
 # run/smoketest-matrix/<run>.json (screenshots: run/screenshots/smoketest_[<variant>_][gui<N>_]*.png).
 #   default                       the plain walkthrough (also resets every accessibility option)
 #   keyboard|accessible|colorblind  -Pvariant=<name>: keyboard-only play, or presentation trials
+#   nativehost                    the default walkthrough with the built-in (non-Diegesis) close-up host
 #   visual                        all screens, Notebook tabs and JEI in every shipped language at GUI scale 4
 #   dense                         60-second dense-workshop client instrumentation (no baseline comparison implied)
 #   journey                       only the real-input journeys (window mouse/keyboard), with uncut footage in run/footage
@@ -51,7 +52,7 @@ float_client() {
 for run in $RUNS; do
     case "$run" in
         default) props=() ;;
-        keyboard|accessible|colorblind|arms_eye) props=("-Pvariant=$run") ;;
+        keyboard|accessible|colorblind|arms_eye|nativehost) props=("-Pvariant=$run") ;;
         visual) props=("-Pvariant=visual" "-PguiScale=4") ;;
         dense) props=("-Pvariant=dense" "-PguiScale=2") ;;
         journey) props=("-Pvariant=journey") ;;

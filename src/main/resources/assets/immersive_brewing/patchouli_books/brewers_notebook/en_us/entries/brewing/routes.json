@@ -1,0 +1,27 @@
+{
+  "name": "book.immersive_brewing.entry.brewing.routes",
+  "icon": "minecraft:book",
+  "category": "immersive_brewing:brewing",
+  "sortnum": 0,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.brewing.routes.0"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.brewing.routes.1"
+    },
+    {
+      "type": "immersive_brewing:watch",
+      "lesson": "choosing_route",
+      "entry": "immersive_brewing:brewing/routes",
+      "text": "book.immersive_brewing.brewing.routes.2"
+    },
+    {
+      "type": "immersive_brewing:workspace",
+      "page": "recipes",
+      "text": "book.immersive_brewing.brewing.routes.3"
+    }
+  ]
+}

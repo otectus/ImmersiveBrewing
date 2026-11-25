@@ -1,0 +1,29 @@
+{
+  "name": "book.immersive_brewing.entry.workspace.practice",
+  "icon": "minecraft:target",
+  "category": "immersive_brewing:workspace",
+  "sortnum": 4,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.workspace.practice.0"
+    },
+    {
+      "type": "immersive_brewing:workspace",
+      "page": "practice",
+      "text": "book.immersive_brewing.workspace.practice.1"
+    },
+    {
+      "type": "immersive_brewing:watch",
+      "lesson": "first_brew",
+      "entry": "immersive_brewing:workspace/practice",
+      "text": "book.immersive_brewing.workspace.practice.2"
+    },
+    {
+      "type": "immersive_brewing:watch",
+      "lesson": "access_and_controls",
+      "entry": "immersive_brewing:workspace/practice",
+      "text": "book.immersive_brewing.workspace.practice.3"
+    }
+  ]
+}

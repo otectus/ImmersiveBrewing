@@ -47,7 +47,7 @@ public final class KettleSurface {
     private final float[] height = new float[NX * NZ];
     private final float[] velocity = new float[NX * NZ];
     public final Fragment[] fragments = new Fragment[MAX_FRAGMENTS];
-    private long lastNanos = Util.getNanos();
+    private long lastNanos = com.otectus.immersivebrewing.client.presentation.PresentationScope.nanos();
     private float pending;
     private float swirl;
     private float lastPaddleX = Float.NaN, lastPaddleZ = Float.NaN;
@@ -62,13 +62,21 @@ public final class KettleSurface {
         for (int i = 0; i < MAX_FRAGMENTS; i++) fragments[i] = new Fragment();
     }
 
+    /** Demonstration levels' surfaces, apart from the world's (a Ponder kettle never shares a real kettle's liquid). */
+    private static final Map<net.minecraft.world.level.Level, Map<BlockPos, KettleSurface>> PREVIEWS = new java.util.WeakHashMap<>();
+
+    private static Map<BlockPos, KettleSurface> surfaces() {
+        var preview = com.otectus.immersivebrewing.client.presentation.PresentationScope.previewLevel();
+        return preview == null ? SURFACES : PREVIEWS.computeIfAbsent(preview, l -> new java.util.HashMap<>());
+    }
+
     public static KettleSurface get(BlockPos pos) {
-        return SURFACES.computeIfAbsent(pos.immutable(), p -> new KettleSurface());
+        return surfaces().computeIfAbsent(pos.immutable(), p -> new KettleSurface());
     }
 
     @Nullable
     public static KettleSurface peek(BlockPos pos) {
-        return SURFACES.get(pos);
+        return surfaces().get(pos);
     }
 
     public static void remove(BlockPos pos) {
@@ -77,11 +85,12 @@ public final class KettleSurface {
 
     public static void clear() {
         SURFACES.clear();
+        PREVIEWS.clear();
     }
 
     /** A stream or dose landed (an accepted pour or addition): a ring spreads from where it struck. */
     public static void splash(BlockPos pos, double strength) {
-        KettleSurface s = SURFACES.get(pos);
+        KettleSurface s = surfaces().get(pos);
         if (s != null) s.impulse(s.impactX, s.impactZ, (float) (0.55 * strength), 1.6F);
     }
 
@@ -140,10 +149,20 @@ public final class KettleSurface {
 
     /** As above; {@code coarse} (a distant kettle) advances at most 20 times a second, catching up on the elapsed time. */
     public void step(@Nullable float[] paddle, double circulation, int heat, double undissolved, double motion, boolean coarse) {
-        long now = Util.getNanos();
+        long now = com.otectus.immersivebrewing.client.presentation.PresentationScope.nanos();
+        if (now < lastNanos) {
+            // A demonstration seeked backwards: a bounded reset, then it plays forward again from the scene's state.
+            java.util.Arrays.fill(height, 0);
+            java.util.Arrays.fill(velocity, 0);
+            for (Fragment f : fragments) f.alive = false;
+            pending = 0;
+            lastNanos = now;
+            return;
+        }
         if (coarse && now - lastNanos < 50_000_000L) return;
         float dt = Math.min((now - lastNanos) / 1.0e9F, 0.1F);
         lastNanos = now;
+        if (dt <= 0) return; // a paused demonstration, or a second draw in the same frame: nothing advances
         if (motion <= 0) {
             // Reduced motion keeps the level, contact and material but no rippling of its own.
             java.util.Arrays.fill(height, 0);

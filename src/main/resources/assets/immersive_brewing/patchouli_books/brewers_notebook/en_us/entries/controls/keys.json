@@ -1,0 +1,15 @@
+{
+  "name": "book.immersive_brewing.entry.controls.keys",
+  "icon": "minecraft:oak_sign",
+  "category": "immersive_brewing:controls",
+  "sortnum": 0,
+  "pages": [
+    {
+      "type": "immersive_brewing:keys_card"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.controls.keys.0"
+    }
+  ]
+}

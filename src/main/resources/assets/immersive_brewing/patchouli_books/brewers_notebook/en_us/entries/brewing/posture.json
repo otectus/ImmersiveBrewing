@@ -1,0 +1,22 @@
+{
+  "name": "book.immersive_brewing.entry.brewing.posture",
+  "icon": "immersive_brewing:wooden_brewing_paddle",
+  "category": "immersive_brewing:brewing",
+  "sortnum": 2,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.brewing.posture.0"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.brewing.posture.1"
+    },
+    {
+      "type": "immersive_brewing:watch",
+      "lesson": "paddle_posture",
+      "entry": "immersive_brewing:brewing/posture",
+      "text": "book.immersive_brewing.brewing.posture.2"
+    }
+  ]
+}

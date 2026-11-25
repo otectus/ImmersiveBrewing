@@ -455,6 +455,8 @@ public final class WorkshopTransfers {
 
     /** The transfers to draw at a station (a copy is not made: render thread only). */
     public static List<Transfer> at(BlockPos pos) {
+        // A demonstration's station never shows the world's transfers at the same coordinates.
+        if (com.otectus.immersivebrewing.client.presentation.PresentationScope.preview()) return List.of();
         List<Transfer> list = BY_STATION.get(pos);
         return list == null ? List.of() : list;
     }

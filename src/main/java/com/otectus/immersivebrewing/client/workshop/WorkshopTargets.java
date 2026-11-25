@@ -176,7 +176,8 @@ public final class WorkshopTargets {
     }
 
     public static View view(BlockEntity be, WorkshopKind kind) {
-        CompoundTag snapshot = PracticeBench.snapshotAt(be.getBlockPos());
+        boolean preview = com.otectus.immersivebrewing.client.presentation.PresentationClock.isPreview(be.getLevel());
+        CompoundTag snapshot = preview ? null : PracticeBench.snapshotAt(be.getBlockPos());
         if (snapshot == null) snapshot = be instanceof StationBlockEntity station ? station.workshopView() : new CompoundTag();
         return new View(be, kind, snapshot);
     }

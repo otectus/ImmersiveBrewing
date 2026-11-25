@@ -1,5 +1,72 @@
 # Changelog
 
+## 1.3.1
+
+Adds support for Diegesis 1.0.0-beta.13 on Minecraft 1.20.1 Forge and retains support for beta.10–beta.12. Adds packaged
+dependency checks and version-matrix validation. No world migration is required.
+
+- Accepted Diegesis: `[1.0.0-beta.10,1.0.0-beta.13]`, both ends included. 1.3.0 accepted beta.10 to beta.12 only, so Forge
+  refused to start next to beta.13 ("requires diegesis 1.0.0-beta.10 or above, and below 1.0.0-beta.13"). Recommended:
+  Diegesis 1.0.0-beta.13 for Forge 1.20.1 (CurseForge file 9676013), the same file on the server and every client. The
+  upper end is the last tested beta, not a known incompatibility: a newer beta is accepted once it has been tested.
+- Use permission is asked again where a working view is entered without a new right-click: when a Diegesis close-up session
+  is admitted, and when a view resumes after the drawer, the planner, a recipe page or the Notebook. A claim or spawn
+  protection that changed in the meantime now ends the view instead of letting either camera keep working. A protection mod
+  may refuse by cancelling the use or by denying the block; both count. Neighbour switching already asked.
+- When the close-up host leaves a view to the built-in camera, the log says once why.
+- Fixed an intermittent client crash (a NullPointerException in the station sounds) when a client option such as tutorial
+  progress was saved during play: Forge's config reload could hand back an empty value for an instant. Every option read
+  now falls back to its default in that moment.
+- Correction to the 1.3.0 notes: a client with Ponder can join only a server that has Ponder too, and the other way round.
+  Ponder 1.0.91's own network channel refuses the connection otherwise ("mismatched mod list"); Immersive Brewing needs
+  nothing of Ponder on a server. playerAnimator, JEI and Jade can stay on clients only.
+- Immersive Enchanting's 1.3.0 renames it Immersive Enchantment (mod id `immersive_enchantment`). Immersive Brewing
+  recognises both names: the Notebook lists the renamed mod among the installed sister mods, and its version is checked
+  as the old name's is (1.3 or later; the old name 1.0 or later).
+- Saves and the network protocol (7) are unchanged. A 1.3.0 side and a 1.3.1 side were not tested together: update the
+  server and every client.
+- Release checks: the jar's dependency rows are audited against the build's declared ranges with Forge's own version rules;
+  the supported Diegesis files are pinned by hash and tested with this exact jar on production servers and clients,
+  including two players on a dedicated server; a scheduled check reports new Diegesis betas for testing instead of
+  accepting them unseen. The jar records its source commit and rebuilds byte for byte. Details and the validation record:
+  `docs/reports/1.3.1-dependency-compatibility.md`.
+
+## 1.3.0 — published as CurseForge file 9683340
+
+The published jar (SHA-256 `99ae2840b599d305037b9d3ea4ea207ecd1bff134172d02d1165bbc728b008e9`) accepts Diegesis
+1.0.0-beta.10 to beta.12 only; 1.3.1 adds beta.13.
+
+- New required dependencies on both sides: Diegesis (1.0.0-beta.10 to beta.12), Patchouli (1.20.1-85) and GeckoLib
+  (4.8.4 or a later 4.8). Optional client libraries: Ponder (1.0.91 or a later 1.0, with Flywheel) and playerAnimator
+  (1.0.2-rc1). Servers never need the optional ones.
+- The close-up working view is presented by Diegesis. The four stations are registered as Diegesis stations with no
+  library slots, controls or outputs and a logic that refuses every library action, so parts, leases, intents,
+  processes, attendance and saved jobs stay Brewing's. A session opens only on a single-use server ticket issued after
+  Brewing's own validated use. Brewing's framing (the obstruction-aware fit), controls and screen are unchanged; the
+  drawer, planner, recipe pages and Notebook open as child screens and the view returns when they close. The instant and
+  eye-level camera styles, and any library failure, use the built-in camera (`cinematicHost = NATIVE` chooses it always).
+  Authored scenes: `assets/immersive_brewing/diegesis/stations/`.
+- GeckoLib rigs for the Kettle (burner dial, lid, spout carriage and valve, recipe leaf), the Mortar's tools and station
+  (pestle, flexing scraper, dose cup, linen cover), the Alembic (clamp, fitting, burner and coolant valves, diverter,
+  drip) and the Apothecary Rack (six tags, the carrier cradle's latch). Every pose is sampled from synced state and accepted effects, so a late joiner,
+  a paused game or a demonstration sees the same thing; liquids, materials and every item keep their own rendering.
+- With playerAnimator, other players see a brewer's arms and body follow the part they hold and the gestures of their
+  accepted actions (28 clips, each with a reduced twin). First person is never posed. New client option
+  `bodyAnimation` (FULL, REDUCED, OFF).
+- The Brewer's Notebook is now a Patchouli book: 12 chapters, 44 entries, live pages for key bindings, the server's
+  quality and workshop rules, the recipe catalogue, favourites, the journal, the pinned checklist, routes, reaction
+  families and the compatibility report, in all five shipped languages. The searchable workspace and practice stay
+  behind its Workspace buttons; the item, its one-time grant and the other-hand labelling gesture are unchanged. New
+  client option `notebookClassic`. New key `J`: read this station's chapter (seal first, or read while it runs).
+- With Ponder, 20 demonstrations (setup and work at each station, reaction families, sealing and recovery, sharing a
+  Kettle, automation, the rack, the stand) run the real station processes with scripted hands on their own stage, under
+  five topics and on the Ponder entries of the stations, paddles, kits, carrier, salt, Recovery Batch and Notebook.
+  They never touch the world or a real station.
+- Network protocol version 7: station effects carry the player who caused them, and clients report their close-up host.
+  The rack now sends the same accepted effects as the other stations. Saves are unchanged.
+- Details, validation results and the checks still pending: `docs/reports/1.3.0-presentation-libraries.md`; every
+  authored asset: `docs/ASSET_MANIFEST.md`.
+
 ## 1.2.0 — Unreleased development
 
 This section describes the current development tree; it is not a release announcement.

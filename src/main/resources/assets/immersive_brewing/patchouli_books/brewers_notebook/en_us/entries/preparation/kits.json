@@ -1,0 +1,23 @@
+{
+  "name": "book.immersive_brewing.entry.preparation.kits",
+  "icon": "immersive_brewing:prepared_reagent_kit",
+  "category": "immersive_brewing:preparation",
+  "sortnum": 2,
+  "pages": [
+    {
+      "type": "patchouli:spotlight",
+      "item": "immersive_brewing:prepared_reagent_kit",
+      "text": "book.immersive_brewing.preparation.kits.0"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.preparation.kits.1"
+    },
+    {
+      "type": "immersive_brewing:watch",
+      "lesson": "prepared_reagents",
+      "entry": "immersive_brewing:preparation/kits",
+      "text": "book.immersive_brewing.preparation.kits.2"
+    }
+  ]
+}

@@ -49,6 +49,8 @@ public class ImmersiveBrewing {
         ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, ServerConfig.SPEC);
         ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
         modBus.addListener(com.otectus.immersivebrewing.recipe.ModConditions::onRegister);
+        // The close-up working view's Diegesis stations (ADR-6), registered the same on both sides.
+        com.otectus.immersivebrewing.integration.diegesis.BrewingStations.register();
         modBus.addListener(this::commonSetup);
         modBus.addListener(this::enqueueIMC);
         modBus.addListener(this::processIMC);

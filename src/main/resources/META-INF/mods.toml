@@ -27,6 +27,56 @@ Brew by hand. Prepare reagents in the Apothecary's Mortar, tend a living reactio
     ordering="NONE"
     side="BOTH"
 
+# The close-up working view is a Diegesis station (scenes, camera, session lifecycle); Brewing keeps every item, lease, tick
+# and result. Required on both sides: the server opens the station after its own validation.
+[[dependencies.${mod_id}]]
+    modId="diegesis"
+    mandatory=true
+    versionRange="${diegesis_version_range}"
+    ordering="AFTER"
+    side="BOTH"
+
+# The Brewer's Notebook reference is a Patchouli book (registered from data on both sides).
+[[dependencies.${mod_id}]]
+    modId="patchouli"
+    mandatory=true
+    versionRange="${patchouli_version_range}"
+    ordering="AFTER"
+    side="BOTH"
+
+# The apparatus mechanisms (lids, burners, valves, clamps, diverters, tools) are GeckoLib rigs.
+[[dependencies.${mod_id}]]
+    modId="geckolib"
+    mandatory=true
+    versionRange="${geckolib_version_range}"
+    ordering="AFTER"
+    side="BOTH"
+
+# The demonstrations are Ponder scenes. Optional, clients only: without Ponder (and the Flywheel it needs) the Notebook's
+# Watch buttons are disabled with a reason and the in-game practice stays available. When present, the tested range holds.
+[[dependencies.${mod_id}]]
+    modId="ponder"
+    mandatory=false
+    versionRange="${ponder_version_range}"
+    ordering="AFTER"
+    side="CLIENT"
+
+[[dependencies.${mod_id}]]
+    modId="flywheel"
+    mandatory=false
+    versionRange="${flywheel_version_range}"
+    ordering="AFTER"
+    side="CLIENT"
+
+# The brewer's body poses seen in the world. Optional, clients only: the server sends no animation data; poses follow the
+# stations' synced part leases and accepted effects.
+[[dependencies.${mod_id}]]
+    modId="playeranimator"
+    mandatory=false
+    versionRange="${playeranimator_version_range}"
+    ordering="AFTER"
+    side="CLIENT"
+
 [[dependencies.${mod_id}]]
     modId="jei"
     mandatory=false
@@ -60,6 +110,14 @@ Brew by hand. Prepare reagents in the Apothecary's Mortar, tend a living reactio
     modId="immersive_enchanting"
     mandatory=false
     versionRange="${immersive_enchanting_version_range}"
+    ordering="NONE"
+    side="BOTH"
+
+# Immersive Enchanting's id from its 1.3.0, when it was renamed Immersive Enchantment.
+[[dependencies.${mod_id}]]
+    modId="immersive_enchantment"
+    mandatory=false
+    versionRange="${immersive_enchantment_version_range}"
     ordering="NONE"
     side="BOTH"
 

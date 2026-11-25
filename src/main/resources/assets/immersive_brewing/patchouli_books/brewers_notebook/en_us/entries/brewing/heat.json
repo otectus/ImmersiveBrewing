@@ -1,0 +1,22 @@
+{
+  "name": "book.immersive_brewing.entry.brewing.heat",
+  "icon": "minecraft:blaze_powder",
+  "category": "immersive_brewing:brewing",
+  "sortnum": 1,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.brewing.heat.0"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.brewing.heat.1"
+    },
+    {
+      "type": "immersive_brewing:watch",
+      "lesson": "heat_and_settling",
+      "entry": "immersive_brewing:brewing/heat",
+      "text": "book.immersive_brewing.brewing.heat.2"
+    }
+  ]
+}

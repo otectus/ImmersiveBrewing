@@ -1,0 +1,18 @@
+{
+  "name": "book.immersive_brewing.entry.world.automation",
+  "icon": "minecraft:hopper",
+  "category": "immersive_brewing:world",
+  "sortnum": 1,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.world.automation.0"
+    },
+    {
+      "type": "immersive_brewing:watch",
+      "lesson": "automation",
+      "entry": "immersive_brewing:world/automation",
+      "text": "book.immersive_brewing.world.automation.1"
+    }
+  ]
+}

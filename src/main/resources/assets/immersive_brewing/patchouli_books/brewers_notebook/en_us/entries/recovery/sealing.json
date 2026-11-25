@@ -1,0 +1,18 @@
+{
+  "name": "book.immersive_brewing.entry.recovery.sealing",
+  "icon": "minecraft:oak_trapdoor",
+  "category": "immersive_brewing:recovery",
+  "sortnum": 0,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.recovery.sealing.0"
+    },
+    {
+      "type": "immersive_brewing:watch",
+      "lesson": "seal_and_recover",
+      "entry": "immersive_brewing:recovery/sealing",
+      "text": "book.immersive_brewing.recovery.sealing.1"
+    }
+  ]
+}

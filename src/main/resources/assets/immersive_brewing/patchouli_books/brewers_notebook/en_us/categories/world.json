@@ -1,0 +1,6 @@
+{
+  "name": "book.immersive_brewing.category.world",
+  "description": "book.immersive_brewing.category.world.description",
+  "icon": "minecraft:brewing_stand",
+  "sortnum": 11
+}

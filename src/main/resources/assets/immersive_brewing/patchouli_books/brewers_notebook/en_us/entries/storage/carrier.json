@@ -1,0 +1,17 @@
+{
+  "name": "book.immersive_brewing.entry.storage.carrier",
+  "icon": "immersive_brewing:batch_carrier",
+  "category": "immersive_brewing:storage",
+  "sortnum": 1,
+  "pages": [
+    {
+      "type": "patchouli:spotlight",
+      "item": "immersive_brewing:batch_carrier",
+      "text": "book.immersive_brewing.storage.carrier.0"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.storage.carrier.1"
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "_comment": "Apothecary's Mortar: the bowl, pestle and scraper rests, the input shelf, the prepared-kit shelf and the dose cup. Authored defaults: Immersive Brewing replaces the shot with its obstruction-aware fit each time the view opens and lays its presentation rules over this file (workshop/StationSceneOptions). A resource pack wanting full control places a complete scene at assets/immersive_brewing/diegesis/scenes/apothecary_mortar.json instead.",
+  "camera": {
+    "position": [
+      8,
+      25.6,
+      -2.99
+    ],
+    "target": [
+      8,
+      6,
+      7
+    ],
+    "fov": 42,
+    "transition": 0.35,
+    "keep_width": 1.7777778,
+    "glances": [
+      {
+        "id": "inspect",
+        "position": [
+          8,
+          19.92,
+          3.87
+        ],
+        "target": [
+          8,
+          5.5,
+          8
+        ],
+        "fov": 38,
+        "time": 0.35,
+        "hint": false
+      }
+    ],
+    "neighbors": {
+      "enabled": false,
+      "keys": false,
+      "hint": false
+    }
+  },
+  "work_plane": 4.2,
+  "idle_visible": false,
+  "interface": {
+    "hide_hud": false,
+    "hide_chat": false,
+    "inventory_panel": false,
+    "show_counts": false,
+    "hover_outline": false,
+    "sounds": false,
+    "shadows": false
+  },
+  "captions": {
+    "edge": "bottom"
+  },
+  "clear_view": {
+    "blocks": false,
+    "entities": false,
+    "particles": false
+  },
+  "hud": {
+    "slide": false
+  },
+  "put_away": false
+}

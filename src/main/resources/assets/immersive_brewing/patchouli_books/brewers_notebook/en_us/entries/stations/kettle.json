@@ -1,0 +1,29 @@
+{
+  "name": "book.immersive_brewing.entry.stations.kettle",
+  "icon": "immersive_brewing:brewers_kettle",
+  "category": "immersive_brewing:stations",
+  "sortnum": 0,
+  "pages": [
+    {
+      "type": "patchouli:spotlight",
+      "item": "immersive_brewing:brewers_kettle",
+      "text": "book.immersive_brewing.stations.kettle.0"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.stations.kettle.1"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.stations.kettle.2"
+    },
+    {
+      "type": "patchouli:crafting",
+      "recipe": "immersive_brewing:brewers_kettle"
+    },
+    {
+      "type": "patchouli:crafting",
+      "recipe": "immersive_brewing:wooden_brewing_paddle"
+    }
+  ]
+}

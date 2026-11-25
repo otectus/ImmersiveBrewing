@@ -1,0 +1,17 @@
+{
+  "name": "book.immersive_brewing.entry.recovery.batches",
+  "icon": "immersive_brewing:recovery_batch",
+  "category": "immersive_brewing:recovery",
+  "sortnum": 1,
+  "pages": [
+    {
+      "type": "patchouli:spotlight",
+      "item": "immersive_brewing:recovery_batch",
+      "text": "book.immersive_brewing.recovery.batches.0"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.recovery.batches.1"
+    }
+  ]
+}

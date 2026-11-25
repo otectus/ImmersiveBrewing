@@ -1,0 +1,22 @@
+{
+  "name": "book.immersive_brewing.entry.world.stands",
+  "icon": "minecraft:brewing_stand",
+  "category": "immersive_brewing:world",
+  "sortnum": 0,
+  "pages": [
+    {
+      "type": "immersive_brewing:server_card",
+      "topic": "mode"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.world.stands.0"
+    },
+    {
+      "type": "immersive_brewing:watch",
+      "lesson": "stand_modes",
+      "entry": "immersive_brewing:world/stands",
+      "text": "book.immersive_brewing.world.stands.1"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "name": "book.immersive_brewing.entry.quality.score",
+  "icon": "minecraft:glistering_melon_slice",
+  "category": "immersive_brewing:quality",
+  "sortnum": 0,
+  "pages": [
+    {
+      "type": "immersive_brewing:quality_card"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.quality.score.0"
+    },
+    {
+      "type": "immersive_brewing:watch",
+      "lesson": "quality_in_practice",
+      "entry": "immersive_brewing:quality/score",
+      "text": "book.immersive_brewing.quality.score.1"
+    }
+  ]
+}

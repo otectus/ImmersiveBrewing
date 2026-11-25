@@ -27,7 +27,10 @@ public final class CommonConfig {
     }
 
     public static boolean get(ForgeConfigSpec.BooleanValue value) {
-        return SPEC.isLoaded() ? value.get() : value.getDefault();
+        if (!SPEC.isLoaded()) return value.getDefault();
+        // A reload can make a read return null for an instant (see ClientConfig.get); unboxing it would throw.
+        Boolean current = value.get();
+        return current != null ? current : value.getDefault();
     }
 
     private CommonConfig() {}

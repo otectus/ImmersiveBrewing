@@ -1,0 +1,22 @@
+{
+  "name": "book.immersive_brewing.entry.world.mods",
+  "icon": "minecraft:enchanted_book",
+  "category": "immersive_brewing:world",
+  "sortnum": 2,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.world.mods.0"
+    },
+    {
+      "type": "immersive_brewing:server_card",
+      "topic": "mods"
+    },
+    {
+      "type": "immersive_brewing:watch",
+      "lesson": "optional_integrations",
+      "entry": "immersive_brewing:world/mods",
+      "text": "book.immersive_brewing.world.mods.1"
+    }
+  ]
+}

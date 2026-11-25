@@ -1,0 +1,9 @@
+Manifest-Version: 1.0
+Specification-Title: immersive_brewing
+Specification-Vendor: Otectus
+Specification-Version: 1
+Implementation-Title: immersive-brewing
+Implementation-Version: 1.3.0
+Implementation-Vendor: Otectus
+MixinConfigs: immersive_brewing.mixins.json
+

@@ -145,7 +145,11 @@ public final class ServerConfig {
     }
 
     public static <T> T get(ForgeConfigSpec.ConfigValue<T> value) {
-        return loaded() ? value.get() : value.getDefault();
+        if (!loaded()) return value.getDefault();
+        // A reload clears Forge's value cache from another thread while a reader fills it (see ClientConfig.get): a read
+        // in between returns null, and the default stands in.
+        T current = value.get();
+        return current != null ? current : value.getDefault();
     }
 
     public static BrewingMode brewingMode() {

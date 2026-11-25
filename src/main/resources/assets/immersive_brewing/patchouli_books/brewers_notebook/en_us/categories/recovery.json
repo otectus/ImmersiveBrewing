@@ -1,0 +1,6 @@
+{
+  "name": "book.immersive_brewing.category.recovery",
+  "description": "book.immersive_brewing.category.recovery.description",
+  "icon": "immersive_brewing:recovery_batch",
+  "sortnum": 9
+}

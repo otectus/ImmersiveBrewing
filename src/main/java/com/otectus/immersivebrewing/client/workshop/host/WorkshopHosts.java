@@ -1,0 +1,138 @@
+package com.otectus.immersivebrewing.client.workshop.host;
+
+import com.otectus.immersivebrewing.ImmersiveBrewing;
+import com.otectus.immersivebrewing.client.workshop.WorkshopCamera;
+import com.otectus.immersivebrewing.config.ClientConfig;
+import com.otectus.immersivebrewing.integration.diegesis.HostPreference;
+import com.otectus.immersivebrewing.network.ModNetwork;
+import com.otectus.immersivebrewing.network.packet.WorkshopHostC2S;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * The client side of the presentation host boundary (ADR-6). Two hosts present the same working view over the same domain:
+ * <ul>
+ * <li><b>Diegesis</b> ({@link DiegesisClientHost}) for CLOSE_UP: the library's station session, scene, camera flight and
+ * framing, with Brewing's {@code WorkshopScreen} on top as a registered child screen.</li>
+ * <li><b>Native</b> ({@link WorkshopCamera} and the same {@code WorkshopScreen}) for INSTANT (a cut), EYE (no movement at
+ * all, which the library can not promise), the {@code cinematicHost = NATIVE} option, a view with no clear close-up shot,
+ * and any library failure.</li>
+ * </ul>
+ * Both hosts share every command (one {@code WorkshopIntentC2S} path), snapshot, tool geometry, picking
+ * ({@code WorkshopProjector} reads the camera the world was drawn with, whoever placed it), accessibility path and rule.
+ * Exactly one camera provider is active per frame: the native camera only runs when this class did not start a Diegesis
+ * session for the view, and the native camera hook checks {@link WorkshopCamera#active()}.
+ */
+public final class WorkshopHosts {
+    @Nullable
+    private static HostPreference.Host sent;
+    private static int recheck;
+
+    /** The host this client wants for its next working view. */
+    public static HostPreference.Host desired() {
+        if (!DiegesisClientHost.available()) return HostPreference.Host.NATIVE;
+        if (ClientConfig.get(ClientConfig.CINEMATIC_HOST) == ClientConfig.CinematicHost.NATIVE) return HostPreference.Host.NATIVE;
+        return ClientConfig.cameraStyle() == ClientConfig.CameraStyle.CLOSE_UP ? HostPreference.Host.DIEGESIS : HostPreference.Host.NATIVE;
+    }
+
+    /** Tells the server the wanted host when it changed (login, options changed, the library failed). */
+    public static void sync(boolean force) {
+        var mc = Minecraft.getInstance();
+        if (mc.getConnection() == null || mc.player == null) return;
+        HostPreference.Host host = desired();
+        if (!force && host == sent) return;
+        sent = host;
+        try {
+            ModNetwork.sendToServer(new WorkshopHostC2S(host));
+        } catch (RuntimeException e) {
+            ImmersiveBrewing.LOGGER.debug("Immersive Brewing: host preference not sent yet", e);
+            sent = null;
+        }
+    }
+
+    /** Client tick: keeps the server's copy of the preference current (options can change from several screens). */
+    public static void tick() {
+        if (++recheck >= 20) {
+            recheck = 0;
+            sync(false);
+        }
+    }
+
+    /** Leaving a world: the next connection is told again. */
+    public static void reset() {
+        sent = null;
+    }
+
+    /**
+     * Starts presenting a working view the server just opened. True when the Diegesis host takes it (a session is starting or
+     * already runs at this station); false when the native camera must frame it.
+     */
+    public static boolean present(BlockPos pos, com.otectus.immersivebrewing.workshop.WorkshopKind kind) {
+        if (desired() != HostPreference.Host.DIEGESIS) return false;
+        return DiegesisClientHost.start(pos, kind);
+    }
+
+    /** Whether the Diegesis host presents the view at {@code pos} now (a session asked for, or confirmed). */
+    public static boolean cinematic(@Nullable BlockPos pos) {
+        return pos != null && DiegesisClientHost.presenting(pos);
+    }
+
+    /**
+     * Whether Diegesis owns the view at {@code pos}: its focused station is that Brewing station and the server confirmed the
+     * session, with no fallback taken. Positive compatibility checks assert this, so the native fallback can not pass for a
+     * working integration.
+     */
+    public static boolean libraryOwns(@Nullable BlockPos pos) {
+        return pos != null && DiegesisClientHost.owns(pos);
+    }
+
+    /** Why the native host took the last view the Diegesis host was asked to present at {@code pos}, or null (diagnostics). */
+    @Nullable
+    public static String fallbackReason(@Nullable BlockPos pos) {
+        return pos == null ? null : DiegesisClientHost.fallback(pos);
+    }
+
+    /** The deliberate inspect action in whichever host presents the view. */
+    public static void toggleInspect(@Nullable BlockPos pos) {
+        if (cinematic(pos)) DiegesisClientHost.toggleInspect();
+        else WorkshopCamera.toggleInspect();
+    }
+
+    public static boolean inspecting(@Nullable BlockPos pos) {
+        return cinematic(pos) ? DiegesisClientHost.inspecting() : WorkshopCamera.inspecting();
+    }
+
+    /**
+     * Whether the working view at {@code pos} has settled in whichever host presents it: the cinematic session has arrived, or
+     * the native camera works (or works from the eyes). Smoke tests and footage wait for this.
+     */
+    public static boolean settled(@Nullable BlockPos pos) {
+        if (pos == null) return false;
+        if (cinematic(pos)) return !DiegesisClientHost.arriving() && DiegesisClientHost.confirmed(pos);
+        return WorkshopCamera.phase() == WorkshopCamera.Phase.WORKING || WorkshopCamera.eyeView();
+    }
+
+    /** Whether the camera is still flying in (actions wait for arrival in either host, as the library's own clicks do). */
+    public static boolean arriving(@Nullable BlockPos pos) {
+        if (cinematic(pos)) return DiegesisClientHost.arriving();
+        return WorkshopCamera.phase() == WorkshopCamera.Phase.ENTERING;
+    }
+
+    /** Whether a library session (any station's, any mod's) is still running or flying away: the native camera waits. */
+    public static boolean libraryBusy() {
+        return DiegesisClientHost.busy();
+    }
+
+    /** Ends a cinematic view from the client (the player walked off while a child screen was open). */
+    public static void endCinematic() {
+        DiegesisClientHost.end();
+    }
+
+    /** The Notebook opens over the view (deliberate reading): the cinematic session keeps the camera on the station. */
+    public static void readingOver() {
+        DiegesisClientHost.readingOver();
+    }
+
+    private WorkshopHosts() {}
+}

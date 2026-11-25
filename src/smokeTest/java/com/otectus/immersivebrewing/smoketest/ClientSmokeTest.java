@@ -110,6 +110,8 @@ public final class ClientSmokeTest {
      * brewer. Every apparatus action there is the window's own mouse and keyboard input ({@link RealJourney}).
      */
     private static final boolean JOURNEY_RUN = "journey".equals(VARIANT);
+    /** {@code hostfailure}: the default walkthrough with the Mortar's scene broken (a recoverable presentation failure). */
+    private static final boolean HOST_FAILURE = "hostfailure".equals(VARIANT);
     private static final RealJourney JOURNEY = new RealJourney(name -> shot(Minecraft.getInstance(), name), ClientSmokeTest::log);
     private static final java.util.Set<String> journeyScreens = java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<>());
     private static final int[] journeyAcks = new int[3];
@@ -170,7 +172,7 @@ public final class ClientSmokeTest {
 
     @SubscribeEvent
     public static void onTick(TickEvent.ClientTickEvent event) {
-        if (OUTPUT == null || finished || event.phase != TickEvent.Phase.END) return;
+        if (OUTPUT == null || MultiplayerSmokeTest.ROLE != null || finished || event.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getInstance();
         try {
             if (mc.player == null || mc.level == null) {
@@ -185,6 +187,7 @@ public final class ClientSmokeTest {
                     mc.options.guiScale().set(GUI_SCALE != null ? Integer.parseInt(GUI_SCALE) : 2);
                     mc.resizeDisplay();
                     checks.put("title_ms", Util.getMillis() - START);
+                    recordLibraries(checks);
                     createWorld(mc);
                 }
                 return;
@@ -318,6 +321,7 @@ public final class ClientSmokeTest {
         add("open_mortar", always(), () -> {
             // First use: tutorial progress is a saved client preference, and an interrupted earlier run may have saved some.
             ClientConfig.TUTORIAL_STAGE.set(0);
+            if (HOST_FAILURE) injectBrokenScene(com.otectus.immersivebrewing.workshop.WorkshopKind.MORTAR);
             use(mc, mortarPos());
         });
         // The view opens at once; the station's first snapshot (what is in the bowl) follows within a tick or two.
@@ -325,6 +329,12 @@ public final class ClientSmokeTest {
             checks.put("mortar_use_opens_working_view", true);
             // EYE never moves the camera; the default (and reduced motion's cut) frames the close-up.
             checks.put("camera_style_respected", KEYBOARD == com.otectus.immersivebrewing.client.workshop.WorkshopCamera.eyeView());
+            // The default (CLOSE_UP) run is presented by Diegesis; eye level, reduced motion and nativehost by the built-in host.
+            // (hostfailure breaks the Mortar's scene on purpose: its view falls back to the built-in host.)
+            boolean expectCinematic = !KEYBOARD && !"accessible".equals(VARIANT) && !"nativehost".equals(VARIANT) && !HOST_FAILURE;
+            checks.put("presentation_host_respected", expectCinematic == com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.cinematic(mortarPos()));
+            checks.put("one_camera_provider", !(com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.cinematic(mortarPos())
+                    && com.otectus.immersivebrewing.client.workshop.WorkshopCamera.active()));
             checks.put("mortar_no_minigame", !(mc.screen instanceof GameScreen));
             checks.put("tutorial_points_at_tool", tutorialPrompt(mc) != null);
             checks.put("tutorial_state", "stage " + ClientConfig.get(ClientConfig.TUTORIAL_STAGE) + " show " + ClientConfig.get(ClientConfig.SHOW_TUTORIAL)
@@ -333,6 +343,7 @@ public final class ClientSmokeTest {
             shot(mc, "mortar_workshop");
             WORKSHOP.enable();
         });
+        addHostCheck(mc, "mortar", mortarPos());
         add("mortar_working", () -> workshop(mc, mortarPos()).contains("mortar"), () -> checks.put("mortar_contact_begins", true));
         add("mortar_worked", ticks(60), () -> {
             checks.put("mortar_material_changes", workshop(mc, mortarPos()).getCompound("mortar").getByte("processed") > 0);
@@ -398,6 +409,7 @@ public final class ClientSmokeTest {
             shot(mc, "kettle_set_out");
             WORKSHOP.enable();
         });
+        addHostCheck(mc, "kettle", kettlePos());
         add("brew_charged", () -> stage(mc, kettlePos()) >= com.otectus.immersivebrewing.workshop.KettleProcess.Stage.HEATING.ordinal(), () -> {
             checks.put("bottles_poured", true);
             shot(mc, "kettle_charged");
@@ -412,6 +424,14 @@ public final class ClientSmokeTest {
             checks.put("server_paddle_lease_synced", held.stream().anyMatch(t -> ((net.minecraft.nbt.CompoundTag) t).getByte("part")
                     == com.otectus.immersivebrewing.workshop.WorkshopParts.K_PADDLE));
             checks.put("liquid_circulates", workshop(mc, kettlePos()).getCompound("kettle").getByte("circ") > 0);
+            // 1.3.0: the brewer's body follows the claimed paddle (playerAnimator, when it runs); the rigs drew without failing.
+            if (com.otectus.immersivebrewing.client.presentation.OptionalLibraries.bodyPoses()) {
+                var clip = com.otectus.immersivebrewing.client.presentation.anim.BrewerPoses.playing(mc.player);
+                checks.put("body_pose_follows_paddle", clip == com.otectus.immersivebrewing.client.presentation.anim.BrewerClip.KETTLE_STIR
+                        || clip == com.otectus.immersivebrewing.client.presentation.anim.BrewerClip.KETTLE_STIR_DEEP
+                        || clip == com.otectus.immersivebrewing.client.presentation.anim.BrewerClip.KETTLE_READY);
+            }
+            checks.put("geckolib_rigs_working", com.otectus.immersivebrewing.client.presentation.geo.BrewingRigs.working());
             shot(mc, "kettle_stirring");
         });
         add("visual_left_hand",ticks(2),()->ClientConfig.MIRROR_TOOLS.set(true));
@@ -573,6 +593,7 @@ public final class ClientSmokeTest {
             shot(mc, "alembic_workshop");
             ClientWorkshop.send(com.otectus.immersivebrewing.workshop.WorkshopParts.A_CHARGE, com.otectus.immersivebrewing.workshop.WorkshopAction.FINISH, 0, false);
         });
+        addHostCheck(mc, "alembic", alembicPos());
         add("alembic_charged", () -> workshop(mc, alembicPos()).contains("alembic"), () -> WORKSHOP.enable());
         add("alembic_collecting", () -> workshop(mc, alembicPos()).getCompound("alembic").getBoolean("receiver"), () -> {
             checks.put("diverter_to_receiver", true);
@@ -611,6 +632,41 @@ public final class ClientSmokeTest {
         });
         add("notebook_shot", ticks(10), () -> shot(mc, "notebook"));
         add("notebook_close", ticks(5), () -> mc.setScreen(null));
+
+        // ---- 1.3.0: the Patchouli reference, its live cards, and the Ponder demonstrations ----
+        add("patchouli_open", ticks(5), com.otectus.immersivebrewing.client.guide.NotebookBook::openReference);
+        add("patchouli_landing", ticks(15), () -> {
+            checks.put("patchouli_book_opens", com.otectus.immersivebrewing.client.guide.NotebookBook.isOpen());
+            shot(mc, "notebook_patchouli");
+        });
+        for (String entry : List.of("start/first_batch", "brewing/reactions", "quality/score", "workspace/favorites", "controls/keys",
+                "alembic/purification")) {
+            String name = entry.replace('/', '_');
+            add("patchouli_" + name, ticks(3), () -> com.otectus.immersivebrewing.client.guide.NotebookBook.openEntry(entry, 0));
+            add("patchouli_" + name + "_shot", ticks(12), () -> {
+                checks.put("patchouli_entry_" + name, com.otectus.immersivebrewing.client.guide.NotebookBook.isOpen());
+                shot(mc, "notebook_patchouli_" + name);
+            });
+        }
+        add("patchouli_close", ticks(3), () -> mc.setScreen(null));
+        add("ponder_compile", ticks(3), () -> {
+            if (!com.otectus.immersivebrewing.client.presentation.OptionalLibraries.ponder()) return;
+            List<String> problems = com.otectus.immersivebrewing.client.compat.ponder.BrewingPonder.compileAll();
+            checks.put("ponder_lessons_compile", problems.isEmpty());
+            if (!problems.isEmpty()) ImmersiveBrewing.LOGGER.error("[smoketest] demonstrations failed to compile: {}", problems);
+        });
+        for (com.otectus.immersivebrewing.client.guide.Lessons lesson : List.of(com.otectus.immersivebrewing.client.guide.Lessons.FIRST_BREW,
+                com.otectus.immersivebrewing.client.guide.Lessons.PREPARATION_MATERIALS, com.otectus.immersivebrewing.client.guide.Lessons.PURIFICATION,
+                com.otectus.immersivebrewing.client.guide.Lessons.RACK_AND_CARRIER)) {
+            add("ponder_open_" + lesson.id(), ticks(3), () -> com.otectus.immersivebrewing.client.guide.LessonLauncher.open(lesson));
+            add("ponder_play_" + lesson.id(), ticks(160), () -> {
+                if (com.otectus.immersivebrewing.client.presentation.OptionalLibraries.ponder()) {
+                    checks.put("ponder_opens_" + lesson.id(), mc.screen != null && mc.screen.getClass().getName().contains("ponder"));
+                }
+                shot(mc, "ponder_" + lesson.id());
+            });
+            add("ponder_close_" + lesson.id(), ticks(3), () -> mc.setScreen(null));
+        }
 
         // ---- Practice: client-only at the idle kettle with the same tools; nothing real changes ----
         add("practice_snapshot", ticks(5), () -> server(mc, (level, player) -> PRACTICE_BEFORE.set(ownership(level, player))));
@@ -718,7 +774,9 @@ public final class ClientSmokeTest {
             checks.put("gallery_active", view(mc, StationGallery.at(-2)) != null && view(mc, StationGallery.at(-2)).view().state() == JobState.RUNNING);
             checks.put("gallery_sealed", view(mc, StationGallery.at(0)) != null && view(mc, StationGallery.at(0)).view().state() == JobState.SEALED);
             checks.put("gallery_held", view(mc, StationGallery.at(2)) != null && view(mc, StationGallery.at(2)).view().state() == JobState.RECOVERY);
-            checks.put("gallery_reclaiming", view(mc, StationGallery.at(4)) != null && view(mc, StationGallery.at(4)).view().state() == JobState.RUNNING);
+            // The reclaiming Alembic runs on its own server clock: a client that renders more slowly (a production client
+            // writing screenshots) can find it already finished. Either is right, if a finished one holds exactly its outputs.
+            checks.put("gallery_reclaiming", reclaimRunningOrExact(mc, "gallery"));
             checks.put("gallery_four_facings", VisualChecks.fourFacings(mc, new BlockPos[] {StationGallery.at(-4), StationGallery.at(-2), StationGallery.at(0), StationGallery.at(2)}));
             shot(mc, "gallery_day");
         });
@@ -729,8 +787,9 @@ public final class ClientSmokeTest {
         }));
         add("gallery_reclaim_detail", ticks(10), () -> {
             var still = view(mc, StationGallery.at(4));
-            checks.put("reclaim_effects_active", still != null && still.visual().active()
-                    && still.view().state() == JobState.RUNNING && still.view().operation() == com.otectus.immersivebrewing.batch.Operation.RECLAIM);
+            boolean running = still != null && still.view().state() == JobState.RUNNING;
+            checks.put("reclaim_effects_active", running ? still.visual().active() && still.view().operation() == com.otectus.immersivebrewing.batch.Operation.RECLAIM
+                    : reclaimRunningOrExact(mc, "detail"));
             shot(mc, "alembic_reclaiming_detail");
         });
         add("gallery_night_time", ticks(2), () -> server(mc, (level, player) -> {
@@ -1135,6 +1194,166 @@ public final class ClientSmokeTest {
         rack110(mc);
     }
 
+    /**
+     * The rack's working view through whichever host the run asked for: open it with an empty hand, take one bottle and put
+     * it back through the real intents, with exact counts on the server, then close it and check the camera and HUD came back.
+     */
+    private static void rackWorkingView(Minecraft mc, BlockPos pos) {
+        int slot = 1;
+        add("rack_view_setup", ticks(2), () -> server(mc, (level, player) -> {
+            player.getInventory().selected = 0;
+            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            player.connection.teleport(pos.getX() + .5, pos.getY(), pos.getZ() + 2.5, 180, 20);
+        }));
+        add("rack_view_open", ticks(5), () -> use(mc, pos));
+        addHostCheck(mc, "rack", pos);
+        add("rack_view_take", ticks(5), () -> ClientWorkshop.send(com.otectus.immersivebrewing.workshop.WorkshopParts.R_POSITION + slot,
+                com.otectus.immersivebrewing.workshop.WorkshopAction.TAKE, 0, false));
+        add("rack_view_taken", ticks(10), () -> server(mc, (level, player) -> {
+            var rack = (com.otectus.immersivebrewing.blockentity.ApothecaryRackBlockEntity) level.getBlockEntity(pos);
+            checks.put("rack_view_take_exact", rack.inventory().getStackInSlot(slot).isEmpty() && player.getMainHandItem().getCount() == 1
+                    && PotionUtils.getPotion(player.getMainHandItem()) == Potions.STRENGTH);
+        }));
+        add("rack_view_place", () -> checks.containsKey("rack_view_take_exact"), () -> ClientWorkshop.send(
+                com.otectus.immersivebrewing.workshop.WorkshopParts.R_POSITION + slot, com.otectus.immersivebrewing.workshop.WorkshopAction.INSERT, 0, false));
+        add("rack_view_placed", ticks(10), () -> server(mc, (level, player) -> {
+            var rack = (com.otectus.immersivebrewing.blockentity.ApothecaryRackBlockEntity) level.getBlockEntity(pos);
+            int bottles = 0;
+            for (int i = 0; i < 6; i++) bottles += rack.inventory().getStackInSlot(i).getCount();
+            checks.put("rack_view_place_exact", PotionUtils.getPotion(rack.inventory().getStackInSlot(slot)) == Potions.STRENGTH
+                    && player.getMainHandItem().isEmpty() && bottles == 6);
+        }));
+        add("rack_view_close", () -> checks.containsKey("rack_view_place_exact"), () -> {
+            if (mc.screen != null) mc.screen.onClose();
+        });
+        // The close-up camera glides back on real time after the view closes, so it is checked once the glide has had time.
+        add("rack_view_closed", () -> !com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.libraryBusy()
+                && ClientWorkshop.focus() == null
+                && (!com.otectus.immersivebrewing.client.workshop.WorkshopCamera.active() || stepTicks > 100), () -> {
+            checks.put("rack_view_hud_restored", !mc.options.hideGui);
+            checks.put("rack_view_camera_returned", !com.otectus.immersivebrewing.client.workshop.WorkshopCamera.active());
+            server(mc, (level, player) -> player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(ModItems.BATCH_CARRIER.get())));
+        });
+    }
+
+    /**
+     * The gallery's reclaiming Alembic is still running, or has finished with exactly what three Awkward potions reclaim to
+     * (one spent salt and the three bottles); records which state was seen.
+     */
+    private static boolean reclaimRunningOrExact(Minecraft mc, String when) {
+        var still = view(mc, StationGallery.at(4));
+        if (still != null && still.view().state() == JobState.RUNNING) {
+            checks.put("reclaim_state_" + when, "running");
+            return true;
+        }
+        int salt = 0, bottles = 0;
+        if (still instanceof AlembicBlockEntity alembic) {
+            for (int i = 0; i < AlembicBlockEntity.OUTPUT_SIZE; i++) {
+                ItemStack s = alembic.inventory().getStackInSlot(AlembicBlockEntity.OUTPUT + i);
+                if (s.is(ModItems.SPENT_ALCHEMICAL_SALT.get())) salt += s.getCount();
+                if (s.is(Items.GLASS_BOTTLE)) bottles += s.getCount();
+            }
+        }
+        boolean exact = still != null && still.view().state() == null && salt == 1 && bottles == 3;
+        checks.put("reclaim_state_" + when, exact ? "finished with exact outputs" : "state " + (still == null ? "none" : still.view().state())
+                + ", salt " + salt + ", bottles " + bottles);
+        return exact;
+    }
+
+    /** Whether this run expects the Diegesis host (CLOSE_UP); eye level, reduced motion and nativehost use the built-in one. */
+    private static boolean expectCinematic() {
+        return !KEYBOARD && !"accessible".equals(VARIANT) && !"nativehost".equals(VARIANT);
+    }
+
+    /**
+     * Positive host evidence for one station (handoff 5.1): once the view has settled (or after five seconds), records the
+     * requested and effective host, the Diegesis station id, the loaded library version and any fallback reason, and checks that
+     * Diegesis itself owns the view in a Diegesis run (the automatic native fallback must not pass for a working integration).
+     */
+    private static void addHostCheck(Minecraft mc, String station, BlockPos pos) {
+        boolean injected = HOST_FAILURE && station.equals("mortar");
+        add(station + "_host", () -> com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.settled(pos) || stepTicks > 100, () -> {
+            recordHost(checks, station, pos, expectCinematic() && !injected);
+            if (injected) {
+                // The recoverable presentation failure: the native host presents the view Brewing opened, for the stated reason.
+                checks.put("host_failure_reason_stated", "the station scene could not be built"
+                        .equals(com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.fallbackReason(pos)));
+                checks.put("host_failure_no_library_session", !com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.libraryBusy());
+                checks.put("host_failure_native_camera", com.otectus.immersivebrewing.client.workshop.WorkshopCamera.active()
+                        || com.otectus.immersivebrewing.client.workshop.WorkshopCamera.eyeView());
+            }
+        });
+    }
+
+    /**
+     * {@code hostfailure}: one station's authored scene becomes a scene the library's codec rejects ({@code nodes} is not a
+     * list; Brewing's presentation overlay leaves that field alone), so the next session there can not start. Test-only
+     * reflection on Brewing's own scene loader, never on the library.
+     */
+    private static void injectBrokenScene(com.otectus.immersivebrewing.workshop.WorkshopKind kind) {
+        try {
+            var field = com.otectus.immersivebrewing.client.workshop.host.StationScenes.class.getDeclaredField("authored");
+            field.setAccessible(true);
+            @SuppressWarnings("unchecked")
+            var current = (Map<com.otectus.immersivebrewing.workshop.WorkshopKind, com.google.gson.JsonObject>)
+                    field.get(com.otectus.immersivebrewing.client.workshop.host.StationScenes.INSTANCE);
+            var broken = new java.util.EnumMap<com.otectus.immersivebrewing.workshop.WorkshopKind, com.google.gson.JsonObject>(
+                    com.otectus.immersivebrewing.workshop.WorkshopKind.class);
+            broken.putAll(current);
+            var scene = current.get(kind) == null ? new com.google.gson.JsonObject() : current.get(kind).deepCopy();
+            scene.addProperty("nodes", "not a list");
+            broken.put(kind, scene);
+            field.set(com.otectus.immersivebrewing.client.workshop.host.StationScenes.INSTANCE, broken);
+            checks.put("host_failure_injected", true);
+        } catch (ReflectiveOperationException e) {
+            checks.put("host_failure_injected", false);
+        }
+    }
+
+    static void recordHost(Map<String, Object> checks, String station, BlockPos pos, boolean expectDiegesis) {
+        var hosts = com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.class;
+        boolean owns = com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.libraryOwns(pos);
+        String fallback = com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.fallbackReason(pos);
+        var kind = ClientWorkshop.kind();
+        var type = kind == null ? null : com.otectus.immersivebrewing.integration.diegesis.BrewingStations.type(kind);
+        Map<String, Object> host = new LinkedHashMap<>();
+        host.put("requested", com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.desired().name());
+        host.put("effective", owns ? "DIEGESIS" : com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.cinematic(pos) ? "DIEGESIS_UNCONFIRMED" : "NATIVE");
+        host.put("station_id", type == null ? null : type.id().toString());
+        host.put("library", libraryVersion());
+        host.put("fallback_reason", fallback);
+        host.put("settled", com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.settled(pos));
+        checks.put("host_" + station, host);
+        checks.put("diegesis_owns_" + station, owns == expectDiegesis);
+        checks.put("no_automatic_fallback_" + station, !expectDiegesis || fallback == null);
+        log("host " + station + " " + host + " (" + hosts.getSimpleName() + ")");
+    }
+
+    /** The Diegesis the loader chose and whether it is the one this run selected (a property alone proves nothing). */
+    static void recordLibraries(Map<String, Object> into) {
+        String loaded = libraryVersion();
+        String expected = System.getProperty("immersive_brewing.smoketest.expectDiegesis");
+        into.put("diegesis_loaded", loaded);
+        into.put("diegesis_version_selected", expected == null || expected.equals(loaded));
+    }
+
+    /** Every loaded mod with its version and file (smoketest-result.json). */
+    static List<Map<String, String>> modInventory() {
+        List<Map<String, String>> out = new ArrayList<>();
+        for (var info : net.minecraftforge.fml.ModList.get().getMods()) {
+            Map<String, String> mod = new LinkedHashMap<>();
+            mod.put("modId", info.getModId());
+            mod.put("version", info.getVersion().toString());
+            mod.put("file", info.getOwningFile().getFile().getFilePath().getFileName().toString());
+            out.add(mod);
+        }
+        return out;
+    }
+
+    static String libraryVersion() {
+        return net.minecraftforge.fml.ModList.get().getModContainerById("diegesis").map(c -> c.getModInfo().getVersion().toString()).orElse("none");
+    }
+
     private static void rack110(Minecraft mc) {
         BlockPos pos = base.offset(4, 0, 0);
         add("rack_setup", ticks(3), () -> {
@@ -1155,6 +1374,7 @@ public final class ClientSmokeTest {
             });
         });
         add("rack_world", ticks(15), () -> shot(mc, "apothecary_rack_world"));
+        rackWorkingView(mc, pos);
         add("rack_open", ticks(2), () -> openMenu(mc, pos));
         add("rack_menu", () -> mc.screen instanceof com.otectus.immersivebrewing.client.screen.ApothecaryRackScreen,
                 () -> shot(mc, "apothecary_rack_menu"));
@@ -1327,7 +1547,7 @@ public final class ClientSmokeTest {
                 add("workshop_open_" + language + "_" + station, ticks(5), () -> use(mc, at));
                 // After the camera has glided in, so the capture shows the close-up each language is read in.
                 add("workshop_shot_" + language + "_" + station, () -> mc.screen instanceof WorkshopScreen
-                                && com.otectus.immersivebrewing.client.workshop.WorkshopCamera.phase() != com.otectus.immersivebrewing.client.workshop.WorkshopCamera.Phase.ENTERING,
+                                && com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.settled(com.otectus.immersivebrewing.client.workshop.ClientWorkshop.focus()),
                         () -> shot(mc, language + "_" + station + "_workshop"));
                 add("workshop_close_" + language + "_" + station, ticks(2), () -> {
                     if (mc.screen != null) mc.screen.onClose();
@@ -1508,6 +1728,10 @@ public final class ClientSmokeTest {
         // The keyboard-only run also covers the eye-position camera (handoff 15.3 item 7); every other run the default.
         com.otectus.immersivebrewing.config.ClientConfig.CAMERA_STYLE.set(KEYBOARD ? com.otectus.immersivebrewing.config.ClientConfig.CameraStyle.EYE
                 : com.otectus.immersivebrewing.config.ClientConfig.CameraStyle.AUTO);
+        // 1.3.0: CLOSE_UP views are presented by the Diegesis host by default; the nativehost run keeps the built-in host covered.
+        com.otectus.immersivebrewing.config.ClientConfig.CINEMATIC_HOST.set("nativehost".equals(VARIANT)
+                ? com.otectus.immersivebrewing.config.ClientConfig.CinematicHost.NATIVE
+                : com.otectus.immersivebrewing.config.ClientConfig.CinematicHost.DIEGESIS);
         com.otectus.immersivebrewing.config.ClientConfig.GUIDANCE.set(com.otectus.immersivebrewing.config.ClientConfig.Guidance.AUTO);
         com.otectus.immersivebrewing.config.ClientConfig.HANDS.set(com.otectus.immersivebrewing.config.ClientConfig.HandStyle.ARMS);
         com.otectus.immersivebrewing.config.ClientConfig.ARM_OPACITY.set(.45);
@@ -1620,6 +1844,7 @@ public final class ClientSmokeTest {
         synchronized (checks) {
             result.put("checks", new LinkedHashMap<>(checks));
         }
+        result.put("mods", modInventory());
         try {
             Files.createDirectories(Path.of(OUTPUT));
             Files.writeString(Path.of(OUTPUT, "smoketest-result.json"), new GsonBuilder().setPrettyPrinting().create().toJson(result), StandardCharsets.UTF_8);

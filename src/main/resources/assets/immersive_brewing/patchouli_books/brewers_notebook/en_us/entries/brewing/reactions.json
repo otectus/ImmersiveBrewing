@@ -1,0 +1,54 @@
+{
+  "name": "book.immersive_brewing.entry.brewing.reactions",
+  "icon": "minecraft:fermented_spider_eye",
+  "category": "immersive_brewing:brewing",
+  "sortnum": 3,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.brewing.reactions.0"
+    },
+    {
+      "type": "immersive_brewing:reaction_card",
+      "family": "generic"
+    },
+    {
+      "type": "immersive_brewing:reaction_card",
+      "family": "light_foam"
+    },
+    {
+      "type": "immersive_brewing:reaction_card",
+      "family": "dense_sediment"
+    },
+    {
+      "type": "immersive_brewing:reaction_card",
+      "family": "delicate_shimmer"
+    },
+    {
+      "type": "immersive_brewing:reaction_card",
+      "family": "magma_streaks"
+    },
+    {
+      "type": "immersive_brewing:reaction_card",
+      "family": "suspended_bubbles"
+    },
+    {
+      "type": "immersive_brewing:reaction_card",
+      "family": "dark_whorls"
+    },
+    {
+      "type": "immersive_brewing:reaction_card",
+      "family": "aligning_glints"
+    },
+    {
+      "type": "immersive_brewing:reaction_card",
+      "family": "floating_motes"
+    },
+    {
+      "type": "immersive_brewing:watch",
+      "lesson": "reaction_families",
+      "entry": "immersive_brewing:brewing/reactions",
+      "text": "book.immersive_brewing.brewing.reactions.1"
+    }
+  ]
+}

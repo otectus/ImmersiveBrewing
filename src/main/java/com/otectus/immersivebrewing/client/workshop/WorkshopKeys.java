@@ -56,9 +56,11 @@ public final class WorkshopKeys {
     public static final KeyMapping INSPECT = key("inspect", GLFW.GLFW_KEY_Z);
     /** Shows or hides the full control help (Detailed guidance shows it always). */
     public static final KeyMapping HELP = key("help", GLFW.GLFW_KEY_H);
+    /** Read the Brewer's Notebook entry for this station (1.3.0); with a running batch, seal first or read while it runs. */
+    public static final KeyMapping READ = key("read", GLFW.GLFW_KEY_J);
 
     public static final List<KeyMapping> ALL = List.of(NEXT_TARGET, PREVIOUS_TARGET, ACTIVATE, WORK, PUT_DOWN, EFFORT, INCREASE, DECREASE,
-            TOOL_LEFT, TOOL_RIGHT, TOOL_FORWARD, TOOL_BACK, BATCH, SEAL, DRAWER, BOOK, NEXT_STATION, WITHDRAW, PRACTICE, POSTURE, INSPECT, HELP);
+            TOOL_LEFT, TOOL_RIGHT, TOOL_FORWARD, TOOL_BACK, BATCH, SEAL, DRAWER, BOOK, NEXT_STATION, WITHDRAW, PRACTICE, POSTURE, INSPECT, HELP, READ);
 
     private static KeyMapping key(String name, int code) {
         return new KeyMapping("key.immersive_brewing.workshop." + name, Context.WORKSHOP, InputConstants.Type.KEYSYM, code, CATEGORY);

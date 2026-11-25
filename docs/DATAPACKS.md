@@ -382,6 +382,21 @@ A value outside its range rejects that profile (the generic scene is used). The 
 reported and skipped. An ingredient without an entry arrives as the family its reagent profile prepares as (crystalline
 and brittle as `crystal`, fibrous, soft as `paste`, liquid), else as a neutral generic piece drawn with its own item.
 
+## Presentation assets (resource packs, 1.3.0)
+
+Every authored 1.3.0 asset is a client resource a resource pack may replace (F3+T reloads them). None of them can change
+what the server accepts, a cost, a yield, reach, permissions or quality. `docs/ASSET_MANIFEST.md` lists each file, its
+source and its generator.
+
+| Asset | Path | What a pack may change, and what it must keep |
+| --- | --- | --- |
+| Station scenes (Diegesis) | `assets/immersive_brewing/diegesis/stations/<station>.json` (`brewers_kettle`, `apothecary_mortar`, `alembic`, `apothecary_rack`) | The Diegesis scene format. Brewing reads these, then lays its own rules over them each time a view opens: the working shot and the `inspect` glance are replaced by the obstruction-aware fit, the flight time is `cameraSeconds`, and `interface.hide_hud`, `hide_chat`, `inventory_panel`, `hover_outline` and `sounds`, `clear_view`, neighbour flights and keys, `inventory_drawer`, `idle_visible`, `put_away` and `hud.slide` are fixed off. Other fields (`work_plane`, `captions`, `interface.show_counts`, `interface.shadows`, extra glances) are kept. Keys starting with `_` are notes and are removed. A missing or unreadable file is logged and a plain scene (Brewing's overlay alone) is used; a scene the library's codec rejects is logged and that station is presented by the native host. |
+| Complete scenes | `assets/immersive_brewing/diegesis/scenes/<station>.json` | Diegesis prefers a scene here over Brewing's: the pack then frames the station itself and Brewing's overlay is not applied. The server's checks, reach and the session ticket still apply. |
+| Apparatus rigs | `geo/<rig>.geo.json`, `animations/<rig>.animation.json`, `textures/rig/<rig>.png` | Shapes, textures and keyframes. Bone names and clip names are the contract (the manifest lists them); a missing bone or clip leaves that part still and a missing or unreadable rig makes the station draw its plain parts. Clips are sampled at phases chosen by synced state, so a clip's length changes its speed, never what happens. |
+| Body poses | `player_animation/<clip>.json` and `<clip>_reduced.json` (playerAnimator's emote format) | The poses. Keep the clip names; legs, body root and movement should stay unkeyed (players keep walking normally). A missing clip is reported once and that pose skipped. |
+| Notebook | `assets/immersive_brewing/patchouli_books/brewers_notebook/<locale>/{categories,entries,templates}/` and the lang keys `book.immersive_brewing.*` | Text and pages. The book is i18n: entry JSON names lang keys, so a translation needs only a lang file. Keep the entry ids: the station `J` key, the Watch and Workspace buttons and saved workspace tabs open them. |
+| Ponder structures and captions | `ponder/<structure>.nbt`, lang keys `immersive_brewing.ponder.*` | The stages and the words. The storyboards place their stations at fixed positions in these structures; a replaced structure must keep them clear. |
+
 ## Effect policies
 
 Which effects quality may lengthen, and by how much. An effect no policy selects is metadata-only: quality is recorded

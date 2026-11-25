@@ -1,0 +1,11 @@
+{
+  "components": [
+    {
+      "type": "patchouli:custom",
+      "class": "com.otectus.immersivebrewing.client.guide.FamilyCard",
+      "x": 0,
+      "y": 0,
+      "family": "#family"
+    }
+  ]
+}

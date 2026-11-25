@@ -1,0 +1,12 @@
+{
+  "name": "book.immersive_brewing.entry.storage.labels",
+  "icon": "minecraft:name_tag",
+  "category": "immersive_brewing:storage",
+  "sortnum": 2,
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.storage.labels.0"
+    }
+  ]
+}

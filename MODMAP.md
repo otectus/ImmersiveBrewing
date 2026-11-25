@@ -180,7 +180,34 @@ Run `check_mod.py` for a full consistency check (missing models, lang keys, text
 
 ## Current focus
 
-1.2.0 close-up workshop (`Immersive_Brewing_Cinematic_Hands_On_Overhaul_Handoff.md`) on top of the hands-on workshop
+1.3.1 Diegesis beta.13 support and dependency release safeguards
+(`Immersive_Brewing_Diegesis_Beta13_Fix_and_Prevention_Handoff.md`): process in `docs/RELEASING.md`, results and pending
+gates in `docs/reports/1.3.1-dependency-compatibility.md`.
+
+- Contract: ranges in `gradle.properties`; fixtures, roles and the dependency policy in `tools/compat-fixtures.json`;
+  `tools/dependency_contract.py` (audit, fixtures, inventory, install manifest/README table, release record) with
+  `tools/contract/MavenRangeOracle.java` (the loader's maven-artifact 3.8.5); `tools/check_linkage.py` (class-file linkage
+  against each Diegesis file); Gradle `verifyDependencyGraph`, `verifyDependencyContract`, `testDependencyContract`
+  (tools/tests), all under `check`.
+- Diegesis compiles against beta.10 (`curse.maven:diegesis-api-1790227`, a separate module name so ForgeGradle's deobf does not
+  conflict it away) and runs one certified fixture (`-PdiegesisRuntime=`); `-PdiegesisCandidate=` makes a marked exploratory build.
+- Admission: `BrewingStations.admits` and the FOCUS intent re-ask use permission (`WorkshopIntents.mayUse`: mayInteract and
+  the Forge hook, cancelled or DENY) and end the view on refusal; `DiegesisClientHost` records fallback reasons,
+  `WorkshopHosts.libraryOwns` is the strict positive check.
+- Config getters (`ClientConfig`/`ServerConfig`/`CommonConfig.get`) fall back to the default when Forge's value cache
+  returns null during a concurrent reload (a client crash the 1.3.1 matrix found).
+- Sister-mod ids: Immersive Enchanting's 1.3.0 renames it Immersive Enchantment, mod id `immersive_enchantment` (a clean
+  break). Both ids are optional rows (`immersive_enchanting` `[1.0,)`, `immersive_enchantment` `[1.3,)`) and
+  `client/guide/ServerCard` lists both; the paddles' enchanting integration (`BrewingPaddleItem`) checks no id.
+- Runtime matrix: `tools/run_dependency_matrix.py` (production servers/clients from `tools/prod_env.py`, the reobfuscated agent
+  from `smokeTestJar`, `MultiplayerSmokeTest` for two clients); canary `tools/dependency_canary.py`; workflows
+  `dependency-matrix.yml`, `dependency-canary.yml`, `release.yml`.
+
+Before that, 1.3.0 presentation libraries (`Immersive_Brewing_Patchouli_Ponder_GeckoLib_PlayerAnimator_Diegesis_Integration_Handoff.md`):
+ADR-6's 1.3.0 update and ADR-7, results and pending checks in `docs/reports/1.3.0-presentation-libraries.md`, assets in
+`docs/ASSET_MANIFEST.md`.
+
+Before that: the 1.2.0 close-up workshop (`Immersive_Brewing_Cinematic_Hands_On_Overhaul_Handoff.md`) on top of the hands-on workshop
 (`Immersive_Brewing_Hands_On_Overhaul_Handoff.md`): feature map, automated checks, real-input journeys and footage are
 in `docs/reports/1.2.0-close-up-workshop.md`; human playtests, two real clients under latency, shader/camera-mod
 combinations, audio listening and native-language review remain.
@@ -220,6 +247,26 @@ combinations, audio listening and native-language review remain.
 - Process: `KettleProcess` version 2 (posture through `ToolTrack.depth` and `ReactionFamily.mixRate`), version 1 rules
   and wording kept for older payloads.
 
+## Presentation libraries map (1.3.0)
+
+- Diegesis (common): `integration/diegesis/` `BrewingStations` (empty-schema stations, single-use tickets),
+  `BrewingStationLogic` (refuses everything), `DiegesisHost` (server half: ticket on `WorkshopPresence.enter`, close both
+  ways), `HostPreference` (per-player host, `WorkshopHostC2S`). Client: `client/workshop/host/` `WorkshopHosts` (which host,
+  inspect, settled), `DiegesisClientHost` (gate, synthetic use, child screens, HUD), `StationScenes` (reload listener over
+  `diegesis/stations/`, overlay `workshop/StationSceneOptions`). Native camera `WorkshopCamera.framing` is shared by both.
+- Protocol 7: `StationEffectEvent.actor` stamped through `interaction/EffectActor`; rack effects from `RackWorkshop`.
+- GeckoLib: `client/presentation/geo/` `BrewingRigs` (one call per renderer, false = draw plain parts), `RigRenderer`,
+  `RigClip` (phase sampling), `StationRig` (per-station memory); sources `art/brewing_rigs.py` → `tools/generate_rigs.py`.
+- playerAnimator: `client/presentation/anim/` `BrewerPoses` (layer `immersive_brewing:work`, priority 1100),
+  `BrewerLayer`, `PoseRules` (pure), `BrewerClip`; sources `art/brewing_poses.py`.
+- Isolation: `PresentationClock`, `PresentationScope` (Ponder levels), `OptionalLibraries`, `Presentation` (init).
+- Patchouli: `client/guide/` `NotebookBook` (opener), `NotebookTopics`, `NotebookNavigator`, `Lessons`, `LessonLauncher`,
+  `*Card` components; sources `tools/notebook/` → `tools/generate_book.py`. `NotebookScreen` is the workspace.
+- Ponder: `client/compat/ponder/` `BrewingPonderPlugin`, `LessonScenes`, `SceneKit`, `DemoBench`, `Timeline`,
+  `FrameInstruction`, `ActorInstruction`, `BrewerActor`; structures from `tools/generate_ponder.py`.
+- Tests: `StationSceneOptionsTest`, `PoseRulesTest`, `ProtocolSevenCodecTest`, `PresentationResourcesTest`,
+  `LibraryIntegrationGameTests`; smoke variant `nativehost`.
+
 ## Roadmap
 
 - [ ] Hands-on difficulty and timing trials with real players (the reference tenders only prove the work is doable).
@@ -227,6 +274,8 @@ combinations, audio listening and native-language review remain.
 - [x] A presentation hook for the `presentation` field of workshop profiles (client presentation profiles).
 - [ ] Shader and camera-mod combinations with the close-up camera; audio listening review; human review of the
   recorded journeys.
+- [ ] 1.3.0: two real clients with Diegesis sessions side by side, body poses under latency, Ponder with Create
+  installed, native-language review of the book and lessons.
 - [ ] Later content (spec 30): herb drying, poultices, coatings, fermentation, alchemist jewelry.
 
 ## Decisions
@@ -268,6 +317,8 @@ combinations, audio listening and native-language review remain.
 
 ## Known issues
 
+- Ponder 1.0.91's network channel refuses a connection when only one side has Ponder (its absent check never matches on
+  Forge 47), so the "optional client library" must also be on the server whenever clients have it (README note).
 - First-person drinking animation follows the item's own 32 ticks even when quality changes the use time (cosmetic).
 - Effect-quality handlers are consulted on drink and splash paths only; other mods' items stay metadata-only in
   lingering clouds and on arrows (API v1 limitation, documented).

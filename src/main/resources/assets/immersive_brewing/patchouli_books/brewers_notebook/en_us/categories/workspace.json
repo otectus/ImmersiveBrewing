@@ -1,0 +1,6 @@
+{
+  "name": "book.immersive_brewing.category.workspace",
+  "description": "book.immersive_brewing.category.workspace.description",
+  "icon": "minecraft:writable_book",
+  "sortnum": 10
+}

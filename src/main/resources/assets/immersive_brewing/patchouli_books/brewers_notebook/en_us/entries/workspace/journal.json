@@ -1,0 +1,20 @@
+{
+  "name": "book.immersive_brewing.entry.workspace.journal",
+  "icon": "minecraft:writable_book",
+  "category": "immersive_brewing:workspace",
+  "sortnum": 2,
+  "pages": [
+    {
+      "type": "immersive_brewing:journal_card"
+    },
+    {
+      "type": "immersive_brewing:workspace",
+      "page": "journal",
+      "text": "book.immersive_brewing.workspace.journal.0"
+    },
+    {
+      "type": "patchouli:text",
+      "text": "book.immersive_brewing.workspace.journal.1"
+    }
+  ]
+}
