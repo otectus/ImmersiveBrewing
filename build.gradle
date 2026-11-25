@@ -80,6 +80,8 @@ mixin {
     config "${mod_id}.mixins.json"
 }
 
+def gameTestDir = project.file(project.findProperty('gameTestDirectory') ?: 'run-gametest')
+
 sourceSets {
     // Reference players for the three minigames, shared by the unit tests, the GameTests and the smoke test. Never shipped.
     test { java { srcDir 'src/testShared/java' } }
@@ -122,7 +124,6 @@ minecraft {
         }
         server { args '--nogui' }
         gameTestServer {
-            def gameTestDir = project.file(project.findProperty('gameTestDirectory') ?: 'run-gametest')
             workingDirectory gameTestDir
             if (project.hasProperty('apothecaryConfigFixture')) property 'immersive_brewing.apothecaryConfigFixture', 'true'
             // The coverage report GameTest writes its output here (docs/reports).
@@ -278,6 +279,26 @@ tasks.withType(JavaCompile).configureEach {
 test {
     useJUnitPlatform()
 }
+
+// Forge's GameTest server takes its world from server.properties, and the defaults there are an ordinary overworld with a random
+// seed: the test cells are cleared inside its bottom layers, and gravel, water or lava generated around a cell can come down into
+// a running test. Every run starts in a fresh, flat, empty world instead, with the layers GameTest's own clearing expects.
+tasks.register('prepareGameTestWorld') {
+    description = 'A fresh flat world for the GameTest server.'
+    doLast {
+        gameTestDir.mkdirs()
+        delete new File(gameTestDir, 'gametest-world')
+        def layers = [[block: 'minecraft:bedrock', height: 1], [block: 'minecraft:dirt', height: 2], [block: 'minecraft:grass_block', height: 1]]
+        new File(gameTestDir, 'server.properties').text = [
+                'level-name'         : 'gametest-world',
+                'level-type'         : 'minecraft:flat',
+                'level-seed'         : '0',
+                'generator-settings' : groovy.json.JsonOutput.toJson([layers: layers, biome: 'minecraft:plains']),
+                'generate-structures': 'false',
+        ].collect { key, value -> "${key}=${value}\n" }.join()
+    }
+}
+tasks.configureEach { if (it.name == 'runGameTestServer') it.dependsOn 'prepareGameTestWorld' }
 
 // Reproducible archives: the same inputs give the same bytes, so a recorded validation hash identifies exactly one artifact.
 tasks.withType(AbstractArchiveTask).configureEach {

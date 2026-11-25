@@ -34,8 +34,20 @@ API = 'com/pockyl/diegesis/api/'
 OWN = 'com/otectus/immersivebrewing/'
 ACC_PUBLIC, ACC_PRIVATE, ACC_PROTECTED, ACC_STATIC, ACC_INTERFACE, ACC_ABSTRACT = 0x0001, 0x0002, 0x0004, 0x0008, 0x0200, 0x0400
 LAMBDA_METAFACTORY = 'java/lang/invoke/LambdaMetafactory'
-# java.lang supertypes whose public members a library type inherits (resolution leaves the jar there).
+# Platform supertypes a library type can inherit members from: resolution leaves the jar there and the reference is taken on trust.
 PLATFORM_ROOTS = ('java/', 'javax/', 'net/minecraft/', 'com/mojang/', 'net/minecraftforge/', 'org/')
+# Except for the roots every class ends in. What they declare is known, so a member found nowhere else is missing.
+OBJECT_METHODS = frozenset({
+    ('<init>', '()V'), ('getClass', '()Ljava/lang/Class;'), ('hashCode', '()I'), ('equals', '(Ljava/lang/Object;)Z'),
+    ('clone', '()Ljava/lang/Object;'), ('toString', '()Ljava/lang/String;'), ('notify', '()V'), ('notifyAll', '()V'),
+    ('wait', '()V'), ('wait', '(J)V'), ('wait', '(JI)V'), ('finalize', '()V')})
+ROOT_METHODS = {
+    'java/lang/Object': OBJECT_METHODS,
+    'java/lang/Record': OBJECT_METHODS,
+    'java/lang/Enum': OBJECT_METHODS | {
+        ('name', '()Ljava/lang/String;'), ('ordinal', '()I'), ('compareTo', '(Ljava/lang/Enum;)I'),
+        ('getDeclaringClass', '()Ljava/lang/Class;'), ('describeConstable', '()Ljava/util/Optional;'),
+        ('valueOf', '(Ljava/lang/Class;Ljava/lang/String;)Ljava/lang/Enum;')}}
 
 
 @dataclass
@@ -290,7 +302,10 @@ class Library:
         for current in self.supertypes(owner):
             info = self.classes.get(current)
             if info is None:
-                if current.startswith(PLATFORM_ROOTS):
+                if current in ROOT_METHODS:
+                    if table == 'methods' and (name, desc) in ROOT_METHODS[current]:
+                        return 'external'
+                elif current.startswith(PLATFORM_ROOTS):
                     return 'external'
                 continue
             access = getattr(info, table).get((name, desc))

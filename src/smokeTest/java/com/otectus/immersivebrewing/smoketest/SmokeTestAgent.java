@@ -1,5 +1,7 @@
 package com.otectus.immersivebrewing.smoketest;
 
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.fml.common.Mod;
 
 /**
@@ -12,5 +14,6 @@ public class SmokeTestAgent {
     public static final String OUTPUT_PROPERTY = "immersive_brewing.smoketest.output";
 
     public SmokeTestAgent() {
+        if (System.getProperty(OUTPUT_PROPERTY) != null) DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> HostEdgeChecks::registerStand);
     }
 }

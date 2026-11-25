@@ -14,7 +14,7 @@ Cases, generated from tools/compat-fixtures.json:
   multiplayer-<v>             production server and two production clients (a brewer, a late-joining observer)
   mismatch-...                client and server with different Diegesis files: the connection outcome is recorded
   pack-intersection           every Diegesis interval declared in a pack contains the selected version
-  hostfailure-dev             an invalid scene injected in a development client: safe native fallback, one diagnostic
+  hostfailure-dev             an invalid scene, then a library failure in the middle of a view, injected in a development client
   upstream-discovery          tools/dependency_canary.py: an unseen upstream file needs a recorded decision
 
 Each case gets its own directory under build/dependency-matrix/<case>/ and exactly one Diegesis. Status is PASS, FAIL,
@@ -674,8 +674,8 @@ def run_dev_smoke(m: Matrix, case: Case) -> Result:
         return Result('FAIL', f'{result["reason"]}; false checks {evidence["failed_checks"][:8]}', evidence)
     if broken != 1 or fallback != 1:
         return Result('FAIL', f'expected one scene error and one fallback line for the Mortar, logged {broken} and {fallback}', evidence)
-    return Result('PASS', 'invalid scene: native fallback for the stated reason, one diagnostic, no session left, the walkthrough\'s outputs exact',
-                  evidence)
+    return Result('PASS', 'invalid scene: native fallback for the stated reason, one diagnostic, no session left, the walkthrough\'s outputs exact; '
+                  'library failure in the middle of a view: the view, the bottle in hand and the batch went on natively', evidence)
 
 
 def run_canary(m: Matrix, case: Case, decision: str | None) -> Result:
