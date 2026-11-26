@@ -1,7 +1,8 @@
 # Releasing and updating dependencies
 
 How a release is validated and published, and how a dependency such as Diegesis is updated. The tools named here are in
-`tools/`; the workflows in `.github/workflows/`. Results of the 1.3.1 validation are in
+`tools/`; the workflows in `.github/workflows/`. Results of the current validation are in
+[`reports/1.3.2-diegesis-beta19.md`](reports/1.3.2-diegesis-beta19.md), those of the process's first use in
 [`reports/1.3.1-dependency-compatibility.md`](reports/1.3.1-dependency-compatibility.md).
 
 ## The dependency contract
@@ -28,10 +29,15 @@ case). The selection replaces the runtime jar; `verifyDependencyGraph` fails if 
 For the Diegesis prerelease series the release accepts an explicit, tested window: every supported file has been run
 with the release jar, and nothing newer is accepted until it has been. There is no metadata that is safe for all future
 betas: an open range trades a clear loader refusal for linkage failures or broken stations. Every ceiling in the policy
-says why it is there, such as a known incompatibility, a validation boundary (Diegesis: "tested through 1.0.0-beta.13";
+says why it is there, such as a known incompatibility, a validation boundary (Diegesis: "tested through 1.0.0-beta.19.3";
 nothing is known to break later), a tested release line, the game version or an API-major boundary. "Tested through" and
 "known broken from" are kept apart. When
 upstream offers a stable compatibility series, the policy can move to that series once it is tested.
+
+A floor is raised when the code needs it, never for tidiness: Diegesis's is beta.15 because `DiegesisClient.addBehavior`
+begins there and because the library's own network protocol changed with it (3; beta.10 to beta.14 speak 2), so no server
+could mix the two sides of that line anyway. Upstream releases often (ten files for Forge 1.20.1 from 20 to 25
+November 2026), so the closed ceiling needs the canary and prompt certification to stay useful to packs.
 
 ## Checks
 
@@ -40,7 +46,7 @@ upstream offers a stable compatibility series, the policy can move to that serie
 | `gradlew-quiet.sh $P build` | JUnit; `verifyDependencyGraph`; `testDependencyContract` (the checker's own regression and mutation tests: the shipped 1.3.0 range must fail); `verifyDependencyContract` (`check_release.py --jar` on the final jar) | `core.yml`, every push and pull request |
 | `python3 tools/check_release.py --jar <jar> [--release]` | Locales, no test code or tooling shipped, presentation assets, the packaged dependency rows against `gradle.properties` and the policy (Forge's own range semantics), the install manifest, the README table; with `--release`, a committed unmodified source tree and release notes that describe a release | `core.yml`, `release.yml` |
 | `python3 tools/dependency_contract.py fixtures --fetch` | Every downloadable fixture is exactly the recorded file (hash), a Forge mod for Minecraft 1.20.1 with the recorded mod id and embedded version | `core.yml` |
-| `python3 tools/check_linkage.py --jar <jar> --fixtures supported negative` | Every Diegesis class, field and method the jar uses resolves with its descriptor and static-ness, publicly, in each supported file; implemented interfaces are complete; no callback implemented at the floor was removed; no impl/platform/mixin package or reflective name | `core.yml`, the canary |
+| `python3 tools/check_linkage.py --jar <jar> --fixtures supported negative` | Every Diegesis class, field and method the jar uses resolves with its descriptor and static-ness, publicly, in each supported file (the negative file's problems are listed for information; until 1.3.2 the checker could not see a missing method at all, `tools/tests/test_check_linkage.py`); implemented interfaces are complete; no callback implemented at the floor was removed; no impl/platform/mixin package or reflective name | `core.yml`, the canary |
 | `python3 tools/run_dependency_matrix.py [--accept-eula] [case ...]` | The runtime matrix on the one candidate jar (below) | `dependency-matrix.yml`, `release.yml` |
 | `python3 tools/dependency_canary.py` | No unseen Diegesis file for Forge 1.20.1 upstream | `dependency-canary.yml` (every six hours), `release.yml` |
 
@@ -57,17 +63,21 @@ case records the candidate's SHA-256 (and, when its clients play the smoke agent
 RUN (skipped: never a pass) or BLOCKED (an unavailable fixture or environment). Results for other bytes are discarded.
 
 - `gametest-<v>`: the GameTests with Diegesis `<v>`; the inventory GameTest fails unless the loader really loaded `<v>`.
-  These run the development classes (compiled once against the floor), not the packaged jar.
+  These run the development classes (compiled once against the floor), not the packaged jar, in a fresh flat world
+  (`prepareGameTestWorld`).
 - `server-<v>`: a production Forge server (from the pinned installer) with the packaged jar, Diegesis `<v>`, Patchouli and
   GeckoLib only; `/forge mods` must list exactly those versions, the server-side report must run, no linkage error.
 - `server-reject-<negative>`, `server-missing-diegesis`: the loader must refuse with FML's own dependency report naming
   diegesis, the packaged range and the version it found; a crash is not the expected refusal.
-- `client-<v>`, `client-nativehost-<v>`, `client-keyboard-<v>`, `client-accessible-<v>`: a production client (the packaged
-  jar and the reobfuscated smoke agent) plays the walkthrough. In `client-<v>` Diegesis must own the Mortar, Kettle,
-  Alembic and Rack views (confirmed by the server, no fallback taken), so the native fallback can not pass for a working
-  integration; the other three are the built-in host chosen explicitly, eye level with keyboard-only play, and reduced
-  motion, where the native host must present every station. Each station records the requested and effective host,
-  the station id, the loaded library version and any fallback reason.
+- `client-<v>`, `client-nativehost-<v>`, `client-keyboard-<v>`, `client-accessible-<v>`, `client-keyboard-closeup-<v>`: a
+  production client (the packaged jar and the reobfuscated smoke agent) plays the walkthrough. In `client-<v>` Diegesis must
+  own the Mortar, Kettle, Alembic and Rack views (confirmed by the server, no fallback taken), so the native fallback can not
+  pass for a working integration, and the host's edges are played (`HostEdgeChecks`: the drawer, planner, JEI pages and
+  Notebook over every station's view, a view opened again while its camera flies back, a station shared with another player,
+  another mod taking the use event, no clear way to the shot); the next three are the built-in host chosen explicitly, eye
+  level with keyboard-only play, and reduced motion, where the native host must present every station; the last is
+  keyboard-only play in the Diegesis host. Each station records the requested and effective host, the station id, the loaded
+  library version and any fallback reason.
 - `multiplayer-<v>`: a dedicated server and two production clients: an operator brewer and a late-joining observer who is
   not one; spawn protection, shared stations, contention for one rack position and the paddle, observer updates.
 - `mismatch-...`: client and server with different Diegesis files; the connection outcome is recorded (the mods.toml
@@ -76,8 +86,10 @@ RUN (skipped: never a pass) or BLOCKED (an unavailable fixture or environment). 
   1.0.91's own channel refuses it, so the two-client case gives its clients JEI, Jade and playerAnimator only).
 - `pack-intersection`: every Diegesis row declared by any jar in the pack contains the selected version; conflicting rows are
   reported exactly as declared.
-- `hostfailure-dev`: a development client with the Mortar's scene broken: native fallback, the reason stated, no session
-  left, the walkthrough's outputs still exact. Kept apart from the positive certification.
+- `hostfailure-dev`: a development client with the Mortar's scene broken: native fallback, the reason stated, one diagnostic
+  and one fallback line each time the Mortar's view is presented, no session left, the walkthrough's outputs still exact; then
+  the library failing in the middle of a Kettle view: the view, the bottle in hand and the batch go on under the native camera.
+  Kept apart from the positive certification.
 - `upstream-discovery`: the canary; an unseen file needs a recorded decision (`--defer-upstream "<reason>"`).
 
 Dedicated-server cases need `--accept-eula` (or `IB_ACCEPT_MINECRAFT_EULA=true`; in CI the repository variable of that
@@ -126,7 +138,8 @@ nothing on the desktop and a steady frame rate. Each client case records which d
 
 "Mod immersive_brewing requires diegesis …" is a dependency refusal before the game starts, not a crash or damaged world.
 Install the recommended Diegesis from the README table, the same file on the server and every client, one copy, the Forge
-1.20.1 build (never Fabric or NeoForge). For Immersive Brewing 1.3.0 that is Diegesis 1.0.0-beta.12
+1.20.1 build (never Fabric or NeoForge). For Immersive Brewing 1.3.2 that is Diegesis 1.0.0-beta.19.3
+([file 9806962](https://www.curseforge.com/minecraft/mc-mods/diegesis/files/9806962)), for 1.3.0 Diegesis 1.0.0-beta.12
 ([file 9658942](https://www.curseforge.com/minecraft/mc-mods/diegesis/files/9658942)); check the whole pack first, as another
 mod may need a newer Diegesis, in which case update Immersive Brewing instead. Never delete worlds or bypass dependency
 checks.

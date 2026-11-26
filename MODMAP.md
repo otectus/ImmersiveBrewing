@@ -180,7 +180,22 @@ Run `check_mod.py` for a full consistency check (missing models, lang keys, text
 
 ## Current focus
 
-1.3.1 Diegesis beta.13 support and dependency release safeguards
+1.3.2 Diegesis 1.0.0-beta.19.3 (accepted: beta.15 to beta.19.3): the audit of everything added since beta.13, what was adopted
+and what was not, results and open gates in `docs/reports/1.3.2-diegesis-beta19.md`; decisions in ADR-5 (superseded parts
+marked) and ADR-6's 1.3.2 update.
+
+- `DiegesisClientHost.begin` posts Forge's client use event alone (never a use); `adopt` moves a station already shown onto the
+  fit (`StationSceneOptions.Bound`/`shift`, `BOUND` by view); re-entry while flying back; `fail` hands a view to the native
+  camera after telling the server, which hears "native" until that view closes (`WorkshopHosts.sync`;
+  `DiegesisHost.closedByLibrary` then keeps the view).
+- The planner opens for a player who asked (`ClientPacketHandler.plannerAsked`) or for a route chosen elsewhere; later parts of a
+  search only update it (`KettlePlanScreen.update`).
+- `NoticeCaptions` (`DiegesisClient.addBehavior`, `StationNotices.unseen`), `SeeThroughItems` (`DiegesisClient.tinted`, used by
+  `ApparatusBits.ghost`), `WorkshopCamera.Flight` (whose flight path a cut is judged by).
+- GameTests run in a fresh flat world (`prepareGameTestWorld`); smoke variant `edges` (`HostEdgeChecks`) plays the host's edges,
+  `keyboard_closeup` the walkthrough by keyboard in the Diegesis host.
+
+Before that, 1.3.1 Diegesis beta.13 support and dependency release safeguards (never published; included in 1.3.2)
 (`Immersive_Brewing_Diegesis_Beta13_Fix_and_Prevention_Handoff.md`): process in `docs/RELEASING.md`, results and pending
 gates in `docs/reports/1.3.1-dependency-compatibility.md`.
 
@@ -189,7 +204,7 @@ gates in `docs/reports/1.3.1-dependency-compatibility.md`.
   `tools/contract/MavenRangeOracle.java` (the loader's maven-artifact 3.8.5); `tools/check_linkage.py` (class-file linkage
   against each Diegesis file); Gradle `verifyDependencyGraph`, `verifyDependencyContract`, `testDependencyContract`
   (tools/tests), all under `check`.
-- Diegesis compiles against beta.10 (`curse.maven:diegesis-api-1790227`, a separate module name so ForgeGradle's deobf does not
+- Diegesis compiles against the floor (`curse.maven:diegesis-api-1790227`, a separate module name so ForgeGradle's deobf does not
   conflict it away) and runs one certified fixture (`-PdiegesisRuntime=`); `-PdiegesisCandidate=` makes a marked exploratory build.
 - Admission: `BrewingStations.admits` and the FOCUS intent re-ask use permission (`WorkshopIntents.mayUse`: mayInteract and
   the Forge hook, cancelled or DENY) and end the view on refusal; `DiegesisClientHost` records fallback reasons,
@@ -252,7 +267,7 @@ combinations, audio listening and native-language review remain.
 - Diegesis (common): `integration/diegesis/` `BrewingStations` (empty-schema stations, single-use tickets),
   `BrewingStationLogic` (refuses everything), `DiegesisHost` (server half: ticket on `WorkshopPresence.enter`, close both
   ways), `HostPreference` (per-player host, `WorkshopHostC2S`). Client: `client/workshop/host/` `WorkshopHosts` (which host,
-  inspect, settled), `DiegesisClientHost` (gate, synthetic use, child screens, HUD), `StationScenes` (reload listener over
+  inspect, settled), `DiegesisClientHost` (gate, use event, shared stations, child screens, HUD), `StationScenes` (reload listener over
   `diegesis/stations/`, overlay `workshop/StationSceneOptions`). Native camera `WorkshopCamera.framing` is shared by both.
 - Protocol 7: `StationEffectEvent.actor` stamped through `interaction/EffectActor`; rack effects from `RackWorkshop`.
 - GeckoLib: `client/presentation/geo/` `BrewingRigs` (one call per renderer, false = draw plain parts), `RigRenderer`,
@@ -265,7 +280,7 @@ combinations, audio listening and native-language review remain.
 - Ponder: `client/compat/ponder/` `BrewingPonderPlugin`, `LessonScenes`, `SceneKit`, `DemoBench`, `Timeline`,
   `FrameInstruction`, `ActorInstruction`, `BrewerActor`; structures from `tools/generate_ponder.py`.
 - Tests: `StationSceneOptionsTest`, `PoseRulesTest`, `ProtocolSevenCodecTest`, `PresentationResourcesTest`,
-  `LibraryIntegrationGameTests`; smoke variant `nativehost`.
+  `LibraryIntegrationGameTests`, `DiegesisAdmissionGameTests`, `DiegesisSessionGameTests`; smoke variants `nativehost`, `edges`, `keyboard_closeup`.
 
 ## Roadmap
 
@@ -276,12 +291,13 @@ combinations, audio listening and native-language review remain.
   recorded journeys.
 - [ ] 1.3.0: two real clients with Diegesis sessions side by side, body poses under latency, Ponder with Create
   installed, native-language review of the book and lessons.
+- [ ] 1.3.2: the dedicated-server matrix cases (they need the Minecraft EULA accepted), a real controller mod.
 - [ ] Later content (spec 30): herb drying, poultices, coatings, fermentation, alchemist jewelry.
 
 ## Decisions
 
 - 1.2: new work is hands-on at the apparatus; the 1.1 minigame sessions only finish batches saved by 1.1
-  (`LEGACY_RESUME`). Brewing owns a local part-volume substitute for Diegesis (ADR-5).
+  (`LEGACY_RESUME`). Brewing owns a local part-volume substitute for Diegesis (ADR-5), since 1.3.0 worked through both hosts.
 - 1.2.0 close-up: Brewing owns its camera layer; Diegesis 1.0.0-beta.8 is published but not adopted (a second scene and
   authority engine, a beta hard dependency); its camera hook is adapted under MIT (ADR-6). `cameraStyle` AUTO keeps a
   legacy `cameraMode = DIRECT` at the eyes. The Kettle's spout pipe sits forward and low so the dose cups and the

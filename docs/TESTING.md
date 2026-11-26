@@ -23,6 +23,7 @@ tools/run_smoke_matrix.sh default keyboard accessible colorblind gui1 gui2 gui3 
 tools/run_smoke_matrix.sh visual             # five locales at 320x240; status states, countdowns, lessons and localized carrier labels
 tools/run_smoke_matrix.sh journey            # real mouse/keyboard journeys only, uncut footage in run/footage (needs ffmpeg)
 tools/run_smoke_matrix.sh nativehost         # the default walkthrough with cinematicHost = NATIVE
+tools/run_smoke_matrix.sh edges              # only the presentation host's edges (about a minute)
 SMOKE_GRADLE_ARGS="-PnoPonder -PnoPlayerAnimator" tools/run_smoke_matrix.sh default  # without the optional client libraries
 SMOKE_GRADLE_ARGS=-PwithPotionMods tools/run_smoke_matrix.sh default        # the client with the four potion mods
 $Q $P build                                  # JUnit + mod jar (build/libs)
@@ -35,17 +36,17 @@ python3 tools/generate_book.py --check        # the Patchouli book and its lang 
 python3 tools/generate_ponder.py --check      # the Ponder structures, read back and compared
 python3 tools/check_release.py                # source-locale key/placeholder parity; rejects CJK in non-Chinese locales
 python3 tools/check_release.py --fixtures     # separately provisioned optional-jar checksums
-python3 tools/check_release.py --jar build/libs/immersive-brewing-1.3.1.jar   # with --release: clean provenance, release notes
-# 1.3.1 dependency contract (docs/RELEASING.md)
-$Q $P verifyDependencyGraph                   # one Diegesis per class path: beta.10 to compile, the selected fixture at run time
+python3 tools/check_release.py --jar build/libs/immersive-brewing-1.3.2.jar   # with --release: clean provenance, release notes
+# The dependency contract (docs/RELEASING.md)
+$Q $P verifyDependencyGraph                   # one Diegesis per class path: beta.15 to compile, the selected fixture at run time
 $Q $P testDependencyContract                  # the checker's own regression and mutation tests (python3 -m unittest discover -s tools/tests)
-$Q $P runGameTestServer -PdiegesisRuntime=1.0.0-beta.11 -PgameTestDirectory=$P/run-gametest/diegesis/1.0.0-beta.11
-python3 tools/dependency_contract.py audit --jar build/libs/immersive-brewing-1.3.1.jar
+$Q $P runGameTestServer -PdiegesisRuntime=1.0.0-beta.16 -PgameTestDirectory=$P/run-gametest/diegesis/1.0.0-beta.16
+python3 tools/dependency_contract.py audit --jar build/libs/immersive-brewing-1.3.2.jar
 python3 tools/dependency_contract.py fixtures --fetch       # every downloadable fixture is exactly the recorded file
-python3 tools/dependency_contract.py range '[1.0.0-beta.10,1.0.0-beta.13]' 1.0.0-beta.13 1.0.0-beta.14
-python3 tools/check_linkage.py --jar build/libs/immersive-brewing-1.3.1.jar --fixtures supported negative
+python3 tools/dependency_contract.py range '[1.0.0-beta.15,1.0.0-beta.19.3]' 1.0.0-beta.19.3 1.0.0-beta.20
+python3 tools/check_linkage.py --jar build/libs/immersive-brewing-1.3.2.jar --fixtures supported negative
 python3 tools/run_dependency_matrix.py --list                # every runtime case; --accept-eula for dedicated servers
-python3 tools/run_dependency_matrix.py --accept-eula server-1.0.0-beta.13 client-1.0.0-beta.13
+python3 tools/run_dependency_matrix.py --accept-eula server-1.0.0-beta.19.3 client-1.0.0-beta.19.3
 python3 tools/dependency_canary.py                         # unseen upstream Diegesis files (exit 3), discovery failure (exit 2)
 ```
 
@@ -92,11 +93,11 @@ Jar SHA-256: `21a7f550b009c7338961988a556dfdf87cf8f0e968e3a8c25107433454c45912`.
 
 ## Suites
 
-### JUnit (77 tests declared in the current source, `src/test`)
+### JUnit (80 tests declared in the current source, `src/test`)
 
 | Class | Covers |
 | --- | --- |
-| `StationSceneOptionsTest` | (1.3.0) Brewing's overlay on every authored station scene: the fitted working and inspect shots, flight time clamped to the library's range, HUD and chat kept, clear view, neighbours, drawer, inventory panel, idle drawing and put-away forced off whatever the file says, extra glances kept, notes stripped |
+| `StationSceneOptionsTest` | (1.3.0) Brewing's overlay on every authored station scene: the fitted working and inspect shots, flight time clamped to the library's range, HUD, chat and screen overlays kept, clear view, neighbours, every library inventory, placing, feedback, idle drawing and put-away forced off whatever the file says, extra glances kept, notes stripped; (1.3.2) a cut keeps the glance's time, a narrow window keeps the shot's width, and a scene already shown is moved to the wanted shot only when both look the same way and it is at least as wide |
 | `PoseRulesTest` | (1.3.0) Body pose choice: a held part's clip from the lease (a helper on the burner gets the burner pose, never the brewer's paddle), nobody without a claimed part is posed by holding, one-shots from accepted effects (a completion is not a gesture), every authored clip reachable by some rule |
 | `ProtocolSevenCodecTest` | (1.3.0) Station effects round-trip with an actor and say none without one; the host preference packet round-trips and an unknown value decodes as native |
 | `PresentationResourcesTest` | (1.3.0) Every rig names the bones and clips the code samples, every body clip and its reduced twin exist, every lesson has a Ponder scene, structure, captions and a Notebook entry in every locale, the station scenes exist; each library is imported only from its own packages, optional libraries never from common code, and common code never imports client code (client-bound packets, client mixins and the mod constructor excepted) |
@@ -109,14 +110,18 @@ Jar SHA-256: `21a7f550b009c7338961988a556dfdf87cf8f0e968e3a8c25107433454c45912`.
 | `DistillationSimulationTest` | (1.1 simulation) Competent routing scores high and finishes in time; sloppy and idle score lower |
 | `GuidedPracticeTest` | (1.1 lessons; the 1.2 Notebook lessons run in the working view) Staged heat/circulation/addition/recovery practice parameters, progression and non-productive result contract |
 
-### GameTests (197 tests declared in the current source, `src/gameTest`)
+### GameTests (202 tests declared in the current source, `src/gameTest`)
 
-Hands-on stations are driven by the reference tenders in `src/testShared` (`KettleTender`, `MortarTender`,
+They run in a fresh flat world (`prepareGameTestWorld` in `build.gradle`). Until 1.3.1 Forge's GameTest server built its
+default world, an ordinary overworld with a random seed, around the test cells; in a new directory (CI, every matrix case)
+gravel could fall into a running test, stand between a player and a station and fail it with "obstructed", more often under
+load (1.3.2 report). Hands-on stations are driven by the reference tenders in `src/testShared` (`KettleTender`, `MortarTender`,
 `AlembicTender`), which act only through `WorkshopHand`, the same intent envelope a client sends.
 
 | Class | Tests | Covers (spec) |
 | --- | --- | --- |
-| `DiegesisAdmissionGameTests` | 12 | (1.3.1) Through the library's real server open path (its documented test seam, without a network channel): all four stations open on a ticket and never without one; a claim that cancels, or one that denies block use, issued after the ticket ends the view, spends the ticket, releases the carry lease and changes nothing, and nothing can be replayed or worked after it; the library's own beta.13 check comes after Brewing's (one hook call on beta.10 to beta.12, two on beta.13) and a refusal there keeps a view Brewing allowed; used, expired and earlier-view tickets; intents from an earlier view or another dimension; a resumed view (FOCUS) asks permission again; neighbour switching honours both kinds of refusal; walking out of reach and breaking the station end the library session with the view; no station's library logic changes anything; the Rack's pack and unpack through its view stay exact while the library presents it, and a full position refuses a second bottle; a logout (the server's own event) ends the view, the library session and an unused ticket, and the same player reconnecting starts clean |
+| `DiegesisAdmissionGameTests` | 12 | (1.3.1) Through the library's real server open path (its documented test seam, without a network channel): all four stations open on a ticket and never without one; a claim that cancels, or one that denies block use, issued after the ticket ends the view, spends the ticket, releases the carry lease and changes nothing, and nothing can be replayed or worked after it; the library's own check comes after Brewing's (two hook calls) and a refusal there keeps a view Brewing allowed; used, expired and earlier-view tickets; intents from an earlier view or another dimension; a resumed view (FOCUS) asks permission again; neighbour switching honours both kinds of refusal; walking out of reach and breaking the station end the library session with the view; no station's library logic changes anything; the Rack's pack and unpack through its view stay exact while the library presents it, and a full position refuses a second bottle; a logout (the server's own event) ends the view, the library session and an unused ticket, and the same player reconnecting starts clean |
+| `DiegesisSessionGameTests` | 5 | (1.3.2) What an open library session can do: the library ending it ends the view it presents; a view handed to the native host outlives its session with its epoch, the bottle in hand and the batch; nothing a client can send through the library (item clicks on the station, the inventory and outputs, a spill, controls, buttons, pours, custom actions, shared effects) changes the kettle or the inventory; a mod that watches the station hears it open and close, is never asked and opens nothing; a watcher that throws does no harm |
 | `DependencyInventoryGameTests` | 1 | (1.3.1) Writes the mods the server really loaded (`-Dimmersive_brewing.inventoryOut`) and fails unless the Diegesis the loader chose is the one the run selected |
 | `LibraryIntegrationGameTests` | 7 | (1.3.0) The Diegesis stations are registered, shared and empty; the library admits exactly one ticketed session (no other player, position or replay); tickets expire; the host preference defaults to native until a client reports one; the library's logic never mutates work or ticks a job; every authored scene parses through the library's codec with Brewing's invariants; protocol 7 and effect actors (the acting player, none for the station's own tick, rack effects) |
 | `PotionPathGameTests` | 13 | Every quality application path, once: drinking (untagged potions unchanged), use time, instant effects, bundles, idempotence, custom effects, splash attenuation and instant damage, lingering clouds, tipped-arrow crafting, arrow impact, dispensers; each of the five mixins has a test here or in replacement mode (12) |
@@ -152,7 +157,8 @@ invalid recipe, an invalid definition and an exclusion; the coverage report writ
 
 ### Client smoke test (`src/smokeTest`, `runClient -PsmokeTest`)
 
-A test-only companion mod drives a development client from the title screen into a fresh flat world and works the
+A test-only companion mod drives a development client from the title screen into a fresh flat world (no mob spawning: an animal
+that wanders into the player can push them out of a station's range) and works the
 stations through the real working view and intent packets with `WorkshopDriver` (mouse-style tool movement, or only
 the workshop key bindings in the `keyboard` variant): an ordinary use opens each working view; two sugar kits are
 prepared with pestle and scraper; a three-serving Swiftness batch is set out from the route book, poured, heated,
@@ -180,21 +186,42 @@ batch of three Swiftness from water bottles, nether wart, sugar, blaze powder an
 carried and tipped, the paddle circled through the liquid, rest, the batch fill, taking the potions), the same batch
 with guidance minimal, tutorials and part labels off, and an Alembic purification with the fitting turned to
 reclamation and back. Each journey records the number of clicks, keys, wheel turns and pointer moves, every screen
-other than the working view (there must be none), acknowledgements, the camera's offset from the eyes, how much of
-each part was visible when it was pointed at, and how often the desktop's own pointer moved the cursor (the journey
-puts it back before acting). Then a server-side brewer works another kettle while this client only
+other than the working view that was opened or drawn (there must be none; Diegesis's own screen opens with its session
+and must give way before a frame is drawn), acknowledgements, the camera's offset from the eyes, how much of each part
+was visible when it was pointed at, and how often the desktop's own pointer moved the cursor (the journey puts it back
+before acting). Then a server-side brewer works another kettle while this client only
 watches from the world (the observer view): its carried bottles and cups, paddle, liquid and filled bottles must reach
 the client. Every journey is recorded uncut by piping the rendered frames into ffmpeg (`Footage`, 20 frames a second,
 real time) to `run/footage/journey_<name>.mp4`.
 
 Variants (`tools/run_smoke_matrix.sh`): `keyboard` works every station through the workshop key bindings only, with
 the eye-position camera (`cameraStyle = EYE`; every run checks that the camera style it set is the one in use);
+`keyboard_closeup` the same in the default close-up, so through the Diegesis host;
 `accessible` uses the high-contrast palette, reduced motion, numeric readings, large markers and master volume 0;
 `colorblind` the colour-blind palette; `visual` captures every station's working view and the other screens in all
 five languages at GUI scale 4; `nativehost` the default walkthrough with `cinematicHost = NATIVE`; `gui1`-`gui4` set the GUI scale in a 1280×960 window, giving GUI sizes 1280×960,
-640×480, 427×320 and exactly 320×240, the smallest Minecraft allows.
+640×480, 427×320 and exactly 320×240, the smallest Minecraft allows (`gui_scale_applied` checks that the scale asked for is
+the one in use: a headless window is still small at the title, where Minecraft clamps a large scale).
 
-## Current 1.3.1 validation status (Diegesis beta.13 and the dependency contract)
+Every full run ends with the presentation host's edges (`HostEdgeChecks`, 1.3.2), whichever host presents it: at each of the four
+stations the drawer, the Notebook and (the Kettle) the planner with a JEI page over it open from the view with its own keys, the
+camera stays on the station, and the same view returns when they close, in the tick or between frames; Brewing's notice as the
+caption of another mod's station (the agent registers the vanilla brewing stand as a Diegesis menu station and the server runs
+`REPLACE_COVERED`); and see-through hints of seven kinds of item with their own textures. A late part of a planner search, sent over
+the drawer, over a recipe page and over the view, must open nothing. Runs the Diegesis host presents
+also open a view again while its camera flies back, join a station another (server-side) player works at with a moved and with
+a turned shot, let another mod take the event the session starts from, block the way to the shot, and let the wait for the server's
+answer run out (twice, so that the regular check of the host preference falls into the tick of the hand-over whichever listener
+comes first). `hostfailure` ends with the library failing in the middle of a view. The variant `edges` plays only these, with the
+failure.
+
+## Current 1.3.2 validation status (Diegesis beta.15 to beta.19.3)
+
+Recorded in [`docs/reports/1.3.2-diegesis-beta19.md`](reports/1.3.2-diegesis-beta19.md), with every command, its result and
+where its evidence is kept, the negative control of the edge checks, and what was not run (the dedicated-server cases need the
+Minecraft EULA accepted: `--accept-eula`).
+
+## Historical 1.3.1 validation status (Diegesis beta.13 and the dependency contract)
 
 Recorded in [`docs/reports/1.3.1-dependency-compatibility.md`](reports/1.3.1-dependency-compatibility.md): the 38
 dependency-contract tests, the packaged-jar audit, the fixture and linkage checks, and the 23-case dependency matrix on one
@@ -450,6 +477,11 @@ These are explicitly **PENDING**, not passed:
 - Moving-video review of apparatus/reaction animation, reduced motion and fast camera movement, plus maintained
   resource-pack/rendering combinations before any shader-compatibility claim. The recorded journeys in `run/footage`
   are material for that review; nobody has reviewed them yet.
+- 1.3.2: the dedicated-server cases of the dependency matrix (servers, loader refusals, two clients on a server, client and server
+  with different Diegesis files): they start a Minecraft server, so they need its EULA accepted (`--accept-eula`). Two production
+  clients, and clients with another Diegesis file than their host, ran on an integrated server instead (1.3.2 report). A real
+  controller mod closing screens over a view (the checks close them in the tick, as such a mod does). Other Diegesis add-ons than
+  Hands-On Vanilla 1.2.5 and the sister mods.
 - 1.3.0: two real clients with Diegesis sessions and body poses (poses are only visible to another player), Ponder with
   a real Create 6 installation, playerAnimator beside other animation mods, a production client and dedicated server
   with the published library jars, and client frame time with rigs and poses at 0/1/8/32 Kettles.

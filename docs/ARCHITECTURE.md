@@ -175,12 +175,23 @@ automation score or new progression rewards.
 working view lets the player pick the station's parts and sends intents, and the block entity owns the work. The
 quality formula, recipes, adapters, potion data, items, carriers, racks and recovery are unchanged.
 
-**Diegesis.** The pinned Diegesis source (commit `c60c89b`) was evaluated as the handoff asks. It has no keyboard target
-navigation, always moves the camera, ticks station logic only while a station is in use, and had no published artifact
-this toolchain could resolve. Following the handoff's fallback, Brewing owns a small local substitute: server-defined
-part volumes per facing (`WorkshopParts`, `WorkshopGeometry`) and the client picking, keyboard cycling and camera in
-`client.workshop`. There is no runtime or build dependency. The second evaluation, and the close-up camera that
-replaced the original framing, are ADR-6.
+**Diegesis (superseded by ADR-6, the 1.3.0 and 1.3.2 updates).** For 1.2 the pinned Diegesis source (commit `c60c89b`)
+was evaluated as the handoff asks and not used: it had no keyboard target navigation, always moved the camera, ticked
+station logic only while a station is in use, and had no published artifact this toolchain could resolve. Following the
+handoff's fallback, Brewing owned a small local substitute: server-defined part volumes per facing (`WorkshopParts`,
+`WorkshopGeometry`) and the client picking, keyboard cycling and camera in `client.workshop`, with no runtime or build
+dependency. *That decision no longer stands:* since 1.3.0 Diegesis is a required dependency and presents the close-up view.
+Its four reasons, checked again against Diegesis 1.0.0-beta.19.3 (1.3.2):
+
+- *No artifact:* gone. Every release is published on CurseForge and Modrinth and resolved by exact file (ADR-7).
+- *No keyboard navigation between targets:* still so. The library's screen knows Escape, the inventory key, Tab for its
+  inventory, a menu's own keys and the neighbour keys, so Brewing's own screen takes every input over the session (ADR-6,
+  *Screens and input*).
+- *Always moves the camera:* still so. The shortest flight is 0.01 s, not none; `INSTANT` and `EYE` keep the native camera.
+- *Ticks logic only while in use:* still so (`idleLogic` runs a copy on clients and is no authority). The block entities stay
+  the only process tick.
+
+The substitute is therefore not retired but shared: both hosts work through the same parts, picking and keys.
 
 **Single tick owner.** Each process is advanced exactly once per server tick by its block entity
 (`StationBlockEntity.workshopTick`), never by packet arrival. Input only moves a held tool's track or sets a control;
@@ -293,7 +304,8 @@ above (two authorities for one click) is answered by keeping the library to pres
   who holds what) and with a generous reach (Brewing's presence enforces the configured station distance and closes the
   session). `BrewingStationLogic` refuses every slot, pour, output, control, button and custom action, and its `tick` is
   empty: `StationBlockEntity.workshopTick` stays the only process tick, and attendance stays Brewing's.
-- *Admission.* Diegesis begins a session from the client's block-use hook and the server confirms it through `openWhen`.
+- *Admission.* Diegesis begins a session from the client's block-use hook (since beta.14 its last listener of Forge's
+  block-use event; *Starting a session* below) and the server confirms it through `openWhen`.
   The condition is false everywhere except for one single-use ticket that `DiegesisHost.viewOpened` issues only after
   Brewing's ordinary validated use (reach, protection, Forge's right-click event) opened the working view
   (`WorkshopPresence.enter`): one player, one station, the view's epoch, 100 ticks. The library's open consumes it, so it
@@ -311,7 +323,8 @@ above (two authorities for one click) is answered by keeping the library to pres
   station's scene, in station pixels, with the inspect shot as a key-only glance, the player's flight time, and Brewing's
   invariants (`workshop/StationSceneOptions`): the survival HUD and chat stay, no clear view (walls are never made
   see-through), the library's neighbour flights and keys off (the validated Next station action is the only switch), no
-  library drawer or inventory panel, nothing idle-visible. The authored scenes live in
+  library inventory of any kind (drawer, panel, laid out or placed), no feedback reactions, nothing idle-visible. The
+  authored scenes live in
   `assets/immersive_brewing/diegesis/stations/`; a resource pack can still put a complete scene in `diegesis/scenes/`.
 - *Screens and input.* The library opens its own screen; Brewing's `WorkshopScreen` replaces it at once and is a
   registered child screen, so every input path (mouse picking through `WorkshopProjector`, keyboard cycling, toggles,
@@ -326,6 +339,66 @@ above (two authorities for one click) is answered by keeping the library to pres
   client lets the previous session fly back and begins the next one.
 
 The `CameraMixin` adapted under MIT stays for the native host, and the Diegesis notice stays with it.
+
+**1.3.2: Diegesis 1.0.0-beta.15 to beta.19.3.** Everything the library added or changed since beta.13 was audited item by
+item (`docs/reports/1.3.2-diegesis-beta19.md` lists each with its verdict). The boundary above is unchanged: an empty
+schema, a logic that refuses everything, one ticket per view. What changed around it:
+
+- *Starting a session.* Beta.14 moved the library's hook from the head of `MultiPlayerGameMode.useItemOn` to its last
+  listener of Forge's client `RightClickBlock` event, and drops the use packet only when it took the event. The game sends
+  that packet whatever the event's result, so the synthetic use of 1.3.0 would become a real right-click with whatever is
+  in hand whenever another mod takes the event first: on a Rack it could insert the held potion, and at any station it
+  opened the view again, which asked for the next session. `DiegesisClientHost.begin` therefore posts the event alone
+  (`ForgeHooks.onRightClickBlock`) and never sends a use; if the library did not take it the native host presents the view.
+  `Diegesis.open` from the server would be the natural call, but a server-side open does not start a client's focus. One trace
+  stays in the library: having taken the event, it drops the next use packet, which the game's own use resets before it sends
+  one; only a mod that sends such a packet itself, without the game's use, would lose that one.
+- *The player's own body.* The library draws it once its camera is 0.75 blocks from the eyes. At the Rack the close-up is where
+  the player's head is, and it filled the view. `interface.hide_player` is now an invariant, as the native camera always did;
+  others still see the player, and the local arm stays the working view's own.
+- *Framing in shared company.* The library binds a scene when a station appears on a client, not when the local player's
+  session begins, so at a station another player already works at its camera flew to whatever shot had been registered.
+  The shot each shown station is bound to is remembered (`onSceneReady`); the local session moves the library's camera onto
+  the fit (`StationView.moveCamera`) when both look the same way and the bound one is at least as wide, and is left to the
+  native host when they do not. When a session ends the authored shot is registered again for the stations that appear next.
+- *Cuts.* Where the way to the shot is not clear the native camera cuts; the Diegesis host flew through the block. Its
+  session is now registered with the shortest flight, and the way is checked along the library's own bow
+  (`WorkshopCamera.Flight`). The inspect glance keeps its time.
+- *Coming back while leaving.* A station used again while its camera was still flying back was taken for a view that never
+  left, and opened without a camera. The session is begun again; the library turns its camera round.
+- *What opens over a view.* The working screen used to come back through a task queued when the child screen closed. Closed in
+  the client tick, as a controller mod's button does, the library looked for its screen in the same frame first, found none and
+  ended the session and the view. The working screen now returns at `RenderTickEvent` START, before the library's own step of
+  that frame (`DiegesisClientHost.resume`), or in the tick if that comes first; the native host returns the same way, at once and
+  without its camera leaving first. The planner opened over a view no longer keeps the old working screen as its parent, so its
+  return is validated like the drawer's (a FOCUS that asks reach and permission again). A search sends its results in parts, and
+  each part used to open a planner: one that came after the planner was closed opened it again, over the view, where the library
+  took it for a foreign screen. Results now open the planner only for a player who asked for it and is still on that screen
+  (`ClientPacketHandler.planList`; a route chosen elsewhere always opens it); later parts go to the planner that is open or covered.
+- *A failure in the middle of a view* used to end it, and a session the server never confirmed could leave the view with the
+  library's camera and no HUD. Both now go one way (`giveUp`): the host tells the server it presents natively
+  (`WorkshopHostC2S`) before the library lets go, and keeps saying so until that view closes; `closedByLibrary` ends a view only
+  while the client still asks for the library, so the view, its epoch, what is held and the batch go on under the native camera.
+  A library too broken to let go of the session keeps the native camera waiting for two seconds at most.
+- *Notices at other mods' stations.* A Diegesis station hides the HUD unless its scene keeps it, and Brewing's notices with it:
+  a batch that sealed itself, or why a brewing stand another mod hosts (Hands-On Vanilla does) will not brew a covered potion.
+  `NoticeCaptions`, added with `DiegesisClient.addBehavior` beside every station's own behaviour, shows the newest unseen
+  notice as that station's caption. It takes no input, sends nothing and does nothing at Brewing's stations, whose HUD stays.
+- *Ghosts of missing supplies* are drawn through `DiegesisClient.tinted` (`SeeThroughItems`) instead of one fixed
+  see-through type, which gave a shield or a skull the block atlas for a texture and drew a glint as solid colour.
+- *Being watched.* `Diegesis.addListener` lets any mod watch any station. A listener runs after the station's own logic and
+  can only refuse more: at Brewing's stations it hears who comes and goes (and custom actions, which do nothing there), is
+  never asked anything, and changes nothing; one that throws is logged by the library (`DiegesisSessionGameTests`,
+  `docs/API.md`). Brewing registers none: its own logic is the authority, and nothing in it depends on another mod's station.
+- *What the library relays without asking.* Two look-only messages reach nearby clients past the station's logic: a player's
+  presence (cursor and carried item, checked against what they really hold) and, since beta.15, shared effects
+  (`StationAction.Effect`: an existing effect id, at most ten a second and 256 bytes). Neither changes any state. A modified
+  client can make an installed pack's particles or sound play at a station someone is working at; it can not touch the work.
+- *Not used:* effect files, particle styles and reactions. Scenes are drawn before the block entities and their particles write
+  no depth, so Brewing's liquid and apparatus, which the block entities draw, would paint over them, and Brewing's accepted
+  effects already reach every watcher in both hosts under the player's accessibility options. Slots, placing and its physics, ghosts in slots, tanks and
+  masses, seats, `PLAYER_FREE`, block sets and menu stations have nothing to attach to (no library slots, tanks or controls by
+  design). Clear view stays off: its blocks fade more gently since beta.18, but a wall is still never made see-through.
 
 **Direct setup.** `KettleSetupService` (server) keeps a pure, bounded, debounced preview of the batch the Kettle's
 staged bottles and tray would make: the supported routes ranked by how much of the staged ingredients they use, the
@@ -424,8 +497,10 @@ the brewers' bodies, Patchouli is the Notebook's reference, and Ponder plays dem
 none is an alternate crafting engine: no clip end, rendered frame, page read or demonstration ever moves an item, claims a
 part, ticks a job, records history or awards anything.
 
-**Dependencies.** Diegesis (`[1.0.0-beta.10,1.0.0-beta.13]` since 1.3.1; 1.3.0 accepted beta.10 to beta.12), compiled
-against beta.10 and certified file by file with the release jar (`docs/RELEASING.md`), Patchouli (`1.20.1-85`) and GeckoLib
+**Dependencies.** Diegesis (`[1.0.0-beta.15,1.0.0-beta.19.3]` since 1.3.2; 1.3.0 accepted beta.10 to beta.12, and 1.3.1,
+never published, beta.10 to beta.13), compiled against beta.15 and certified file by file with the release jar
+(`docs/RELEASING.md`). The floor is real: `DiegesisClient.addBehavior` and the library's network protocol 3 begin there. The
+ceiling is the last tested beta. Patchouli (`1.20.1-85`) and GeckoLib
 (`4.8.4`) are required on both sides. Ponder (`1.0.91`, with the Flywheel it needs) and playerAnimator (`1.0.2-rc1`) are
 optional client libraries, range-checked when present, the same ranges as the sister mods so one pack resolves one copy;
 Create is not required. Brewing needs nothing of Ponder on a server, but Ponder 1.0.91's own network channel refuses a
@@ -508,10 +583,10 @@ reads the local hand or practice state.
 | 16.1 brew profiles | A profile sets phases, bands, disturbances and inertia; phase timing comes from the plan's difficulty tier (spec 8.3), not the profile. `presentation.accent` and the bounded `steam`/`foam`/`bubble`/`glint`/`mote` vocabulary are synced and rendered | Packs tune a reaction's feel and safe presentation, not its length; accessible palettes and particle/reduced-motion settings remain authoritative | One timing rule for every plan keeps durations within the spec's caps while presentation stays cosmetic |
 | 17 Smithing durability | No durability multiplier of our own: Smithing's `ItemStack.hurt` hook scales paddle wear from its quality data | Tested: a masterwork smithed paddle wears less | The spec forbids a second, conflicting multiplier |
 | Plan file names | `ControllerLock`, `InputValidator`, `GraceWindow` live in `SessionManager`/`ActiveSession`; `StationItemHandler`/`StationFluidHandler` are `AutomationHandler` and the Kettle's `WaterHandler`; `integration/tanning` is data only | None | Fewer, smaller classes with the same responsibilities |
-| Handoff 12 Diegesis | A local part-volume and working-view substitute instead of the Diegesis library | Same interaction model; keyboard navigation and a no-camera mode are available | Diegesis lacks both and had no resolvable artifact (ADR-5) |
+| Handoff 12 Diegesis | A local part-volume and working-view substitute instead of the Diegesis library | Same interaction model; keyboard navigation and a no-camera mode are available | Diegesis lacks both and had no resolvable artifact (ADR-5). Superseded in 1.3.0: the library presents the view, over the same parts and keys |
 | Cinematic handoff, Diegesis | Not adopted in 1.2.0; its camera hook is adapted under MIT | Brewing kept one authority for parts, intents and jobs | Superseded in 1.3.0: Diegesis is the presentation host with an empty schema and no authority (ADR-6, 1.3.0 update) |
 | Library handoff, Ponder and playerAnimator | Optional client dependencies instead of required ones | Without them: Watch buttons disabled with a reason, no body poses; everything else unchanged | One pack resolves one copy with Create's bundled Ponder and the sister mods' ranges; servers never need them (ADR-7) |
-| Library handoff, Diegesis camera modes | INSTANT and EYE keep the native camera | The same domain, input and geometry in both hosts | The public API has no stationary-camera guarantee (ADR-6, 1.3.0 update) |
+| Library handoff, Diegesis camera modes | INSTANT and EYE keep the native camera | The same domain, input and geometry in both hosts | The public API has no stationary-camera guarantee, as of beta.19.3 too (ADR-6, 1.3.0 and 1.3.2 updates) |
 | Handoff, keyboard tool work | Holding the Work key moves the held tool in a steady circle around the work point at a speed set by the effort (gentle, normal, firm); the arrow and page keys move the work point | Keyboard play reaches the same work rates as the mouse with single keys | No key chords, and the server's bounds apply to both |
 | Handoff, datapack reload | `/reload` does not seal hands-on batches; their setup is in the payload and completion revalidates the recipe | A reload mid-batch changes nothing; unresolvable work is held | The handoff's "invalidate only what can no longer be validated" |
 | Assistance | The time multiplier has no hands-on counterpart; the band multiplier widens the Kettle's ideal heat band | Assistance keeps the full scoring range | Hands-on work has no cue clock to slow down |

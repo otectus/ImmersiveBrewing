@@ -1,6 +1,48 @@
 # Changelog
 
-## 1.3.1
+## 1.3.2
+
+Moves to the current Diegesis for Minecraft 1.20.1 Forge, 1.0.0-beta.19.3, and reworks the edges of the close-up view with it.
+No world migration is required. Includes everything in 1.3.1, which was never published.
+
+- Accepted Diegesis: `[1.0.0-beta.15,1.0.0-beta.19.3]`, both ends included; recommended: Diegesis 1.0.0-beta.19.3 for Forge
+  1.20.1 (CurseForge file 9806962). Beta.10 to beta.14 are no longer accepted: beta.15 changed Diegesis's own network format
+  and added the API Immersive Brewing now uses. Update Diegesis and Immersive Brewing together, with the same Diegesis file on
+  the server and every client. The upper end is the last tested beta, not a known incompatibility.
+- The close-up view no longer sends a block use of its own when it opens. Since Diegesis beta.14 another mod that takes the
+  click first (a wrench, a glue, a selection tool) would have turned it into a second, real right-click on the station with
+  whatever was in hand. Now the built-in camera simply presents the view.
+- Your own body no longer stands in the close-up (at the Rack it could fill the view).
+- Opening a station again while its camera is still flying back returns to the close-up (the view opened without a camera).
+- At a station another player already works at, the close-up uses the same framing as anywhere else (it flew to a default
+  shot). Where the Diegesis camera can not be brought to that framing, the built-in camera shows it.
+- Where something stands between you and the close-up, the Diegesis camera cuts to it as the built-in camera always did (it
+  flew through the block).
+- Closing the drawer, the planner, a recipe page or the Notebook always returns to the close-up, also when another mod closes
+  it for you (a controller's button ended the view). With the built-in camera the view returns at once, without leaving first,
+  and returning from the planner asks for your permission to use the block again, as returning from the drawer does.
+- A planner closed while it was still filling no longer opens itself again, and a recipe page opened over it stays in front.
+- If Diegesis fails while you work, the built-in camera takes over and everything goes on: the view stays open, what you hold
+  stays in your hand and the batch is not touched (the view used to close). A message says so once. A close-up the server never
+  answers goes to the built-in camera too.
+- Brewing's messages stay readable at other mods' Diegesis stations that hide the HUD: the newest one appears as that
+  station's caption. With `brewingMode = REPLACE_COVERED`, a brewing stand worked through such a mod now says why it will not start.
+- The see-through hints for missing supplies draw every item as it is: items with their own model (shields, heads) no longer
+  show a wrong texture, and enchanted ones show their glint.
+- From Diegesis itself, also at other mods' stations: zoom and field-of-view mods no longer show a station from far away, frost
+  and the vignette stay visible, and a crash with other mods' HUDs and a lock-in after another mod's screen are gone. Walls
+  still never become see-through at Brewing's stations: that Diegesis feature stays off here.
+- Other mods may watch Brewing's stations with Diegesis's new listeners: they hear players come and go, and can change nothing
+  (`docs/API.md`).
+- Saves and Immersive Brewing's network protocol (7) are unchanged.
+- Tests: the GameTests run in a fresh flat world of their own. They ran in an ordinary overworld with a random seed, where
+  gravel could fall into a running test. The release checks' linkage checker reports missing Diegesis methods (it took every one
+  for inherited). The real-input journeys no longer count Diegesis's own screen, which gives way before it is drawn, as a menu
+  (they could not pass since 1.3.0). The smoke test's world spawns no animals: one pushed the player out of a station's range and
+  sealed a batch. Details, the item-by-item audit of Diegesis beta.14 to beta.19.3 and the validation record:
+  `docs/reports/1.3.2-diegesis-beta19.md`.
+
+## 1.3.1 — never published; included in 1.3.2
 
 Adds support for Diegesis 1.0.0-beta.13 on Minecraft 1.20.1 Forge and retains support for beta.10–beta.12. Adds packaged
 dependency checks and version-matrix validation. No world migration is required.
