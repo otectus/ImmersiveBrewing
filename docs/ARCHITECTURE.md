@@ -430,8 +430,9 @@ either side, presents every view with the native host, for every camera style, w
 - *Tests.* The GameTests that name library types are registered only when it is loaded (`DiegesisGameTests`; Forge reads every
   declared method of a `@GameTestHolder` class), and `HostBoundaryGameTests` runs either way. `-PnoDiegesis` leaves the library
   out of every development runtime (`verifyDependencyGraph` then proves there is none); the dependency matrix adds
-  `gametest-without-diegesis`, `server-without-diegesis` (a start, where it used to be a loader refusal) and
-  `client-without-diegesis`.
+  `gametest-without-diegesis`, `server-without-diegesis` (a start, where it used to be a loader refusal),
+  `client-without-diegesis` and, on dedicated servers, two players without it anywhere (`multiplayer-without-diegesis`), one with
+  it beside one without (`multiplayer-mixed-<v>`) and a client with it on a server without it (`optional-client-<v>-server-none`).
 
 **Direct setup.** `KettleSetupService` (server) keeps a pure, bounded, debounced preview of the batch the Kettle's
 staged bottles and tray would make: the supported routes ranked by how much of the staged ingredients they use, the

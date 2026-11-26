@@ -31,7 +31,8 @@ $Q $P build                                  # JUnit + mod jar (build/libs)
 python3 -I /home/otectus/Projects/.mcmod-tools/check_mod.py $P
 python3 tools/generate_data.py --check
 python3 tools/generate_textures.py --check && python3 tools/generate_textures.py --project-icon --check
-python3 tools/generate_sounds.py --check
+python3 tools/generate_sounds.py --check       # every shipped sound is the recorded file and its source still synthesizes what was encoded
+                                              # (art/brewing_audio.lock.json; never re-encodes: Vorbis bytes differ between ffmpeg builds)
 python3 tools/generate_rigs.py --check        # GeckoLib rigs, clips, rig textures and body clips against art/brewing_{rigs,poses}.py
 python3 tools/generate_book.py --check        # the Patchouli book and its lang keys against tools/notebook/; links, captions, placeholders
 python3 tools/generate_ponder.py --check      # the Ponder structures, read back and compared
@@ -220,11 +221,17 @@ answer run out (twice, so that the regular check of the host preference falls in
 comes first). `hostfailure` ends with the library failing in the middle of a view. The variant `edges` plays only these, with the
 failure.
 
-## Current 1.3.2 validation status (Diegesis beta.15 to beta.19.3)
+## Current 1.3.2 validation status (Diegesis optional; beta.15 to beta.19.4)
 
 Recorded in [`docs/reports/1.3.2-diegesis-beta19.md`](reports/1.3.2-diegesis-beta19.md), with every command, its result and
-where its evidence is kept, the negative control of the edge checks, and what was not run (the dedicated-server cases need the
-Minecraft EULA accepted: `--accept-eula`).
+where its evidence is kept. On the final candidate (SHA-256 `af60ec17…`, commit `ed23845`, clean) the whole dependency matrix
+passed, 47 cases with the dedicated-server ones (the user accepted the Minecraft EULA for them): the GameTests with each of the ten
+supported Diegesis files and without Diegesis, production dedicated servers with each and without, the loader's refusal of beta.14,
+production clients with each and without, the four host variants, two players on a dedicated server with Diegesis everywhere,
+nowhere and on one of them, a client with Diegesis on a server without it, the mismatch and Ponder probes, the pack and upstream
+checks and the injected host failure. The release record approves that candidate. Beside it: the host's edges with Hands-On
+Vanilla and the sister mods on beta.19.4 (411 PASS), and the first round's record on beta.19.3 with the negative control of the
+edge checks.
 
 ## Historical 1.3.1 validation status (Diegesis beta.13 and the dependency contract)
 
@@ -482,11 +489,9 @@ These are explicitly **PENDING**, not passed:
 - Moving-video review of apparatus/reaction animation, reduced motion and fast camera movement, plus maintained
   resource-pack/rendering combinations before any shader-compatibility claim. The recorded journeys in `run/footage`
   are material for that review; nobody has reviewed them yet.
-- 1.3.2: the dedicated-server cases of the dependency matrix (servers, loader refusals, two clients on a server, client and server
-  with different Diegesis files): they start a Minecraft server, so they need its EULA accepted (`--accept-eula`). Two production
-  clients, and clients with another Diegesis file than their host, ran on an integrated server instead (1.3.2 report). A real
-  controller mod closing screens over a view (the checks close them in the tick, as such a mod does). Other Diegesis add-ons than
-  Hands-On Vanilla 1.2.5 and the sister mods.
+- 1.3.2: a real controller mod closing screens over a view (the checks close them in the tick, as such a mod does). Spatial GUI
+  with either host (Diegesis beta.19.4 keeps screens flat in its own host only). Other Diegesis add-ons than Hands-On Vanilla 1.2.5
+  and the sister mods. The dedicated-server cases ran on the final candidate (1.3.2 report).
 - 1.3.0: two real clients with Diegesis sessions and body poses (poses are only visible to another player), Ponder with
   a real Create 6 installation, playerAnimator beside other animation mods, a production client and dedicated server
   with the published library jars, and client frame time with rigs and poses at 0/1/8/32 Kettles.

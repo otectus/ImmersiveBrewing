@@ -49,7 +49,9 @@ and makes Diegesis optional. No world migration is required. Includes everything
   gravel could fall into a running test. The release checks' linkage checker reports missing Diegesis methods (it took every one
   for inherited). The real-input journeys no longer count Diegesis's own screen, which gives way before it is drawn, as a menu
   (they could not pass since 1.3.0). The smoke test's world spawns no animals: one pushed the player out of a station's range and
-  sealed a batch. Details, the item-by-item audit of Diegesis beta.14 to beta.19.4 and the validation record:
+  sealed a batch. The GameTests, the walkthrough and the dependency matrix also run without Diegesis: production dedicated servers
+  and clients without it, two players without it, one player with it beside one without, and a client with it on a server without
+  it. Details, the item-by-item audit of Diegesis beta.14 to beta.19.4 and the validation record:
   `docs/reports/1.3.2-diegesis-beta19.md`.
 
 ## 1.3.1 — never published; included in 1.3.2

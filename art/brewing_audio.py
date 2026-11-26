@@ -1,7 +1,8 @@
 """Immersive Brewing's original sound palette, synthesised from code (spec 24.4). GPL-3.0 with the mod.
 
 Each function returns mono float samples in [-1, 1] at RATE. Loops wrap their events around the end so they repeat
-seamlessly. Deterministic (fixed seeds), so tools/generate_sounds.py --check can compare encoded bytes.
+seamlessly. Deterministic (fixed seeds): tools/generate_sounds.py --check compares what each sound synthesizes with what its shipped
+file was encoded from (art/brewing_audio.lock.json), never the encoder's bytes, which differ between ffmpeg builds.
 """
 import numpy as np
 

@@ -85,6 +85,11 @@ RUN (skipped: never a pass) or BLOCKED (an unavailable fixture or environment). 
   see-through hints of every kind of item are Brewing's own.
 - `multiplayer-<v>`: a dedicated server and two production clients: an operator brewer and a late-joining observer who is
   not one; spawn protection, shared stations, contention for one rack position and the paddle, observer updates.
+- `multiplayer-without-diegesis`, `multiplayer-mixed-<v>`, `optional-client-<v>-server-none`: Diegesis is optional on both sides.
+  The same two-player script with Diegesis nowhere, then on the server and the brewer but not the observer, and a client with it
+  joining a server without it. Each client's views must be the Diegesis host's exactly when it and the server have it (the runner
+  tells the agent when the server has none), the native host's otherwise, with no fallback taken; the server without it must say
+  that it presents every view natively, and every client must have loaded exactly the Diegesis (or none) the case gave it.
 - `mismatch-...`: client and server with different Diegesis files; the connection outcome is recorded (the mods.toml
   interval says nothing about network compatibility).
 - `ponder-client-only-<v>`: a client with the optional Ponder against a server without it; the outcome is recorded (Ponder
