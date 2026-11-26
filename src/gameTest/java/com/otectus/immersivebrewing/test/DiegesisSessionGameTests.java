@@ -28,7 +28,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraftforge.common.util.FakePlayer;
-import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 
 import java.util.List;
@@ -45,8 +44,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
  * <p>As in {@link DiegesisAdmissionGameTests}, fake players have no network channel: sessions open through the library's own test
  * seam, and a client's message is handed to the library where its channel would deliver it ({@code StationManager.handle}).
  * Library internals ({@code com.pockyl.diegesis.impl}) are used by test code only.</p>
+ *
+ * <p>Registered only when Diegesis is loaded ({@link DiegesisGameTests}).</p>
  */
-@GameTestHolder(ImmersiveBrewing.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class DiegesisSessionGameTests {
     private static final String FAILING = "FailedWatch";
@@ -134,7 +134,7 @@ public final class DiegesisSessionGameTests {
         StationManager.get(player.server).handle(player, packet);
     }
 
-    @GameTest(template = "empty")
+    @GameTest(templateNamespace = ImmersiveBrewing.MOD_ID, template = "empty")
     public static void theLibraryEndingASessionEndsTheViewItPresents(GameTestHelper h) {
         BrewersKettleBlockEntity kettle = TestSupport.kettle(h);
         FakePlayer player = presented(h, kettle, "Escaper");
@@ -149,7 +149,7 @@ public final class DiegesisSessionGameTests {
      * A client whose library failed in the middle of a view hands it to its native host (it says so with its host preference)
      * before its library session ends: the view, what is held and the batch go on under Brewing's own checks.
      */
-    @GameTest(template = "empty")
+    @GameTest(templateNamespace = ImmersiveBrewing.MOD_ID, template = "empty")
     public static void aViewHandedToTheNativeHostOutlivesItsSession(GameTestHelper h) {
         BrewersKettleBlockEntity kettle = TestSupport.kettle(h);
         TestSupport.load(kettle, 3, 1, new ItemStack(Items.NETHER_WART), new ItemStack(Items.SUGAR));
@@ -177,7 +177,7 @@ public final class DiegesisSessionGameTests {
     }
 
     /** Everything a client can send through the library at an open Brewing station, honest or not, changes nothing there. */
-    @GameTest(template = "empty")
+    @GameTest(templateNamespace = ImmersiveBrewing.MOD_ID, template = "empty")
     public static void nothingAClientSaysThroughTheLibraryChangesTheStation(GameTestHelper h) {
         BrewersKettleBlockEntity kettle = TestSupport.kettle(h);
         TestSupport.load(kettle, 3, 1, new ItemStack(Items.NETHER_WART), new ItemStack(Items.SUGAR));
@@ -209,7 +209,7 @@ public final class DiegesisSessionGameTests {
      * A mod that watches a Brewing station with {@code Diegesis.addListener} hears players come and go. It is asked nothing
      * (Brewing refuses first, and a listener can only refuse more), and what it allows opens nothing.
      */
-    @GameTest(template = "empty")
+    @GameTest(templateNamespace = ImmersiveBrewing.MOD_ID, template = "empty")
     public static void aWatchingModHearsSessionsAndIsNeverAsked(GameTestHelper h) {
         BrewersKettleBlockEntity kettle = TestSupport.kettle(h);
         FakePlayer player = presented(h, kettle, "Watched");
@@ -230,7 +230,7 @@ public final class DiegesisSessionGameTests {
         h.succeed();
     }
 
-    @GameTest(template = "empty")
+    @GameTest(templateNamespace = ImmersiveBrewing.MOD_ID, template = "empty")
     public static void aWatchingModThatFailsDoesNoHarm(GameTestHelper h) {
         BrewersKettleBlockEntity kettle = TestSupport.kettle(h);
         FakePlayer player = presented(h, kettle, FAILING);

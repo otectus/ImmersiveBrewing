@@ -102,10 +102,19 @@ public final class WorkshopPresence {
         if (p != null) releaseAt(player, p);
     }
 
+    /**
+     * How far a player's eyes may be from the centre of the station they work at before the working view ends: the server's
+     * {@code maxStationDistance} and a margin. The client ends its view at the same distance (the server's config is synced to
+     * it), so a server that allows more or less reach is followed exactly.
+     */
+    public static double viewReach() {
+        return ServerConfig.get(ServerConfig.MAX_STATION_DISTANCE) + 1.5;
+    }
+
     /** Ends presences that are no longer valid. Called every few server ticks. */
     public static void tick(MinecraftServer server) {
         if (BY_PLAYER.isEmpty() || server.getTickCount() % 5 != 0) return;
-        double reach = ServerConfig.get(ServerConfig.MAX_STATION_DISTANCE) + 1.5;
+        double reach = viewReach();
         for (Map.Entry<UUID, Presence> e : new ArrayList<>(BY_PLAYER.entrySet())) {
             ServerPlayer player = player(server, e.getKey());
             Presence p = e.getValue();

@@ -4,11 +4,14 @@ import com.otectus.immersivebrewing.ImmersiveBrewing;
 import com.otectus.immersivebrewing.client.workshop.ClientWorkshop;
 import com.otectus.immersivebrewing.client.workshop.WorkshopCamera;
 import com.otectus.immersivebrewing.config.ClientConfig;
+import com.otectus.immersivebrewing.integration.diegesis.DiegesisPresence;
 import com.otectus.immersivebrewing.integration.diegesis.HostPreference;
 import com.otectus.immersivebrewing.network.ModNetwork;
 import com.otectus.immersivebrewing.network.packet.WorkshopHostC2S;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.Connection;
+import net.minecraftforge.network.NetworkHooks;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -24,15 +27,40 @@ import org.jetbrains.annotations.Nullable;
  * ({@code WorkshopProjector} reads the camera the world was drawn with, whoever placed it), accessibility path and rule.
  * Exactly one camera provider is active per frame: the native camera only runs when this class did not start a Diegesis
  * session for the view, and the native camera hook checks {@link WorkshopCamera#active()}.
+ *
+ * <p>Diegesis is optional on both sides. This class names no library type, and it reaches {@link DiegesisClientHost} only when
+ * the library is installed here ({@link DiegesisPresence}); the Diegesis host is wanted only when the server has it too. Without
+ * it on either side the native host presents every view, for every camera style, with the same work and results.</p>
  */
 public final class WorkshopHosts {
     @Nullable
     private static HostPreference.Host sent;
     private static int recheck;
+    /** Whether this connection's log already says that its server can not host library sessions. */
+    private static boolean notedServerWithoutLibrary;
+
+    /** Whether the Diegesis host exists in this game: the library is installed here (its classes load only after this). */
+    private static boolean library() {
+        return DiegesisPresence.loaded();
+    }
+
+    /**
+     * Whether the server this client plays on runs Diegesis too, so that it can admit a library session: the integrated server
+     * runs this game's own mods; a remote one names its mods in Forge's handshake. A server without it hosts no sessions (the
+     * library would not even begin one), so the native host presents its views from the start.
+     */
+    private static boolean serverHasLibrary() {
+        var listener = Minecraft.getInstance().getConnection();
+        if (listener == null) return false;
+        Connection connection = listener.getConnection();
+        if (connection.isMemoryConnection()) return library();
+        var data = NetworkHooks.getConnectionData(connection);
+        return data != null && data.getModList().contains(DiegesisPresence.MOD_ID);
+    }
 
     /** The host this client wants for its next working view. */
     public static HostPreference.Host desired() {
-        if (!DiegesisClientHost.available()) return HostPreference.Host.NATIVE;
+        if (!library() || !DiegesisClientHost.available() || !serverHasLibrary()) return HostPreference.Host.NATIVE;
         if (ClientConfig.get(ClientConfig.CINEMATIC_HOST) == ClientConfig.CinematicHost.NATIVE) return HostPreference.Host.NATIVE;
         return ClientConfig.cameraStyle() == ClientConfig.CameraStyle.CLOSE_UP ? HostPreference.Host.DIEGESIS : HostPreference.Host.NATIVE;
     }
@@ -43,8 +71,17 @@ public final class WorkshopHosts {
      * from the next one.
      */
     public static void sync(boolean force) {
-        HostPreference.Host host = DiegesisClientHost.gaveUp(ClientWorkshop.focus()) ? HostPreference.Host.NATIVE : desired();
+        HostPreference.Host host = library() && DiegesisClientHost.gaveUp(ClientWorkshop.focus()) ? HostPreference.Host.NATIVE : desired();
         if (force || host != sent) tell(host);
+        if (force) noteServerWithoutLibrary();
+    }
+
+    /** One line in the log per connection when this client has Diegesis and the server does not (diagnostics). */
+    private static void noteServerWithoutLibrary() {
+        if (!library() || notedServerWithoutLibrary || Minecraft.getInstance().getConnection() == null || serverHasLibrary()) return;
+        notedServerWithoutLibrary = true;
+        ImmersiveBrewing.LOGGER.info("Immersive Brewing: this server does not run Diegesis; Brewing's own close-up camera presents every "
+                + "working view here");
     }
 
     /**
@@ -78,6 +115,7 @@ public final class WorkshopHosts {
     /** Leaving a world: the next connection is told again. */
     public static void reset() {
         sent = null;
+        notedServerWithoutLibrary = false;
     }
 
     /**
@@ -86,14 +124,14 @@ public final class WorkshopHosts {
      */
     public static boolean present(BlockPos pos, com.otectus.immersivebrewing.workshop.WorkshopKind kind) {
         // A server that was last told "native" issued no ticket for this view (a view that went over to the native host is left
-        // for a neighbour, or the option changed a moment ago).
+        // for a neighbour, or the option changed a moment ago). Without the library here or there, desired() is NATIVE.
         if (desired() != HostPreference.Host.DIEGESIS || sent == HostPreference.Host.NATIVE) return false;
         return DiegesisClientHost.start(pos, kind);
     }
 
     /** Whether the Diegesis host presents the view at {@code pos} now (a session asked for, or confirmed). */
     public static boolean cinematic(@Nullable BlockPos pos) {
-        return pos != null && DiegesisClientHost.presenting(pos);
+        return pos != null && library() && DiegesisClientHost.presenting(pos);
     }
 
     /**
@@ -102,13 +140,16 @@ public final class WorkshopHosts {
      * working integration.
      */
     public static boolean libraryOwns(@Nullable BlockPos pos) {
-        return pos != null && DiegesisClientHost.owns(pos);
+        return pos != null && library() && DiegesisClientHost.owns(pos);
     }
 
-    /** Why the native host took the last view the Diegesis host was asked to present at {@code pos}, or null (diagnostics). */
+    /**
+     * Why the native host took the last view the Diegesis host was asked to present at {@code pos}, or null (diagnostics). Null
+     * in a game without the library, where the native host is simply the host, not a fallback.
+     */
     @Nullable
     public static String fallbackReason(@Nullable BlockPos pos) {
-        return pos == null ? null : DiegesisClientHost.fallback(pos);
+        return pos == null || !library() ? null : DiegesisClientHost.fallback(pos);
     }
 
     /** The deliberate inspect action in whichever host presents the view. */
@@ -139,22 +180,22 @@ public final class WorkshopHosts {
 
     /** Whether a library session (any station's, any mod's) is still running or flying away: the native camera waits. */
     public static boolean libraryBusy() {
-        return DiegesisClientHost.busy();
+        return library() && DiegesisClientHost.busy();
     }
 
     /** A screen over a cinematic view closed: the working screen takes its place at once. False when there is no such view to return to. */
     public static boolean resumeCinematic() {
-        return DiegesisClientHost.resume();
+        return library() && DiegesisClientHost.resume();
     }
 
     /** Ends a cinematic view from the client (the player walked off while a child screen was open). */
     public static void endCinematic() {
-        DiegesisClientHost.end();
+        if (library()) DiegesisClientHost.end();
     }
 
     /** The Notebook opens over the view (deliberate reading): the cinematic session keeps the camera on the station. */
     public static void readingOver() {
-        DiegesisClientHost.readingOver();
+        if (library()) DiegesisClientHost.readingOver();
     }
 
     private WorkshopHosts() {}

@@ -79,5 +79,40 @@ class LinkageTest(unittest.TestCase):
         self.assertIn('is missing', linkage.check({}, use, library(), None)[0])
 
 
+class IsolationTest(unittest.TestCase):
+    """Diegesis is optional: only the isolated classes may name its types (1.3.2)."""
+    HOST = 'com/otectus/immersivebrewing/client/workshop/host/DiegesisClientHost'
+
+    def test_the_isolated_classes_and_their_nested_ones_may_name_the_library(self):
+        use = linkage.Usage()
+        use.classes = {CLIENT: {self.HOST, self.HOST + '$1'}}
+        use.members = {('Method', CLIENT, 'isFocused', '()Z', True): {self.HOST}}
+        use.implementors = {'com/otectus/immersivebrewing/client/workshop/host/BrewingStationBehavior': [CLIENT]}
+        self.assertEqual([], linkage.check_isolation(use))
+
+    def test_any_other_class_naming_the_library_is_reported(self):
+        for table in ('classes', 'members', 'sams', 'instantiated'):
+            with self.subTest(table):
+                use = linkage.Usage()
+                setattr(use, table, {('Method', CLIENT, 'x', '()V', True) if table == 'members' else CLIENT:
+                                     {'com/otectus/immersivebrewing/client/workshop/host/WorkshopHosts'}})
+                found = linkage.check_isolation(use)
+                self.assertEqual(1, len(found))
+                self.assertIn('WorkshopHosts names Diegesis types', found[0])
+        use = linkage.Usage()
+        use.implementors = {'com/otectus/immersivebrewing/client/render/Ghost': [CLIENT]}
+        self.assertIn('Ghost names Diegesis types', linkage.check_isolation(use)[0])
+
+    def test_the_shipped_classes_keep_to_the_isolated_set(self):
+        classes = Path(__file__).resolve().parents[2] / 'build/classes/java/main'
+        if not classes.is_dir():
+            self.skipTest('compile the main classes first (build/classes/java/main)')
+        own = {}
+        for path in classes.rglob('*.class'):
+            info = linkage.parse_class(path.read_bytes())
+            own[info.name] = info
+        self.assertEqual([], linkage.check_isolation(linkage.collect(own)))
+
+
 if __name__ == '__main__':
     unittest.main()

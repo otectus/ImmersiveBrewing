@@ -35,7 +35,6 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.fml.ModList;
-import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 
 import java.util.List;
@@ -53,8 +52,9 @@ import static com.otectus.immersivebrewing.test.TestSupport.STATION;
  * {@code StationManager.openWithoutChannelCheck} (public, documented by Diegesis for game tests and mock players), which runs
  * the same checks as a client's open request minus the channel test. Nothing about the client, the camera or the network is
  * certified here; the packaged client, dedicated-server and two-client runs (tools/run_dependency_matrix.py) cover those.</p>
+ *
+ * <p>Registered only when Diegesis is loaded ({@link DiegesisGameTests}).</p>
  */
-@GameTestHolder(ImmersiveBrewing.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class DiegesisAdmissionGameTests {
 
@@ -81,7 +81,7 @@ public final class DiegesisAdmissionGameTests {
         return ModList.get().getModContainerById("diegesis").map(c -> c.getModInfo().getVersion().toString()).orElse("none");
     }
 
-    @GameTest(template = "empty")
+    @GameTest(templateNamespace = ImmersiveBrewing.MOD_ID, template = "empty")
     public static void everyStationOpensThroughTheLibraryOnATicket(GameTestHelper h) {
         record Case(BlockPos at, Supplier<? extends Block> block, WorkshopKind kind) {}
         List<Case> cases = List.of(new Case(STATION, ModBlocks.BREWERS_KETTLE, WorkshopKind.KETTLE),
@@ -107,12 +107,12 @@ public final class DiegesisAdmissionGameTests {
         h.succeed();
     }
 
-    @GameTest(template = "empty")
+    @GameTest(templateNamespace = ImmersiveBrewing.MOD_ID, template = "empty")
     public static void aClaimThatCancelsUseEndsTheViewInsteadOfOpening(GameTestHelper h) {
         deniedBeforeTheLibraryOpens(h, ClaimFixture.Mode.CANCEL, "Cancelled");
     }
 
-    @GameTest(template = "empty")
+    @GameTest(templateNamespace = ImmersiveBrewing.MOD_ID, template = "empty")
     public static void aClaimThatDeniesBlockUseEndsTheViewToo(GameTestHelper h) {
         // The library's own check reads only cancellation; Brewing's revalidation also honours useBlock = DENY.
         deniedBeforeTheLibraryOpens(h, ClaimFixture.Mode.DENY_BLOCK, "Denied");
@@ -155,7 +155,7 @@ public final class DiegesisAdmissionGameTests {
         h.succeed();
     }
 
-    @GameTest(template = "empty")
+    @GameTest(templateNamespace = ImmersiveBrewing.MOD_ID, template = "empty")
     public static void theLibrarysOwnCheckComesAfterBrewingsAndTheTicketIsAlreadySpent(GameTestHelper h) {
         BrewersKettleBlockEntity kettle = TestSupport.kettle(h);
         FakePlayer player = TestSupport.player(h, "Ordered");
@@ -184,7 +184,7 @@ public final class DiegesisAdmissionGameTests {
         h.succeed();
     }
 
-    @GameTest(template = "empty", timeoutTicks = 200)
+    @GameTest(templateNamespace = ImmersiveBrewing.MOD_ID, template = "empty", timeoutTicks = 200)
     public static void usedExpiredAndEarlierViewTicketsAreRefusedByTheLibrary(GameTestHelper h) {
         BrewersKettleBlockEntity kettle = TestSupport.kettle(h);
         FakePlayer player = TestSupport.player(h, "Replayer");
@@ -211,7 +211,7 @@ public final class DiegesisAdmissionGameTests {
         });
     }
 
-    @GameTest(template = "empty")
+    @GameTest(templateNamespace = ImmersiveBrewing.MOD_ID, template = "empty")
     public static void intentsFromAnEarlierViewOrAnotherDimensionChangeNothing(GameTestHelper h) {
         BrewersKettleBlockEntity kettle = TestSupport.kettle(h);
         TestSupport.load(kettle, 3, 2);
@@ -235,7 +235,7 @@ public final class DiegesisAdmissionGameTests {
         h.succeed();
     }
 
-    @GameTest(template = "empty")
+    @GameTest(templateNamespace = ImmersiveBrewing.MOD_ID, template = "empty")
     public static void aResumedViewAsksPermissionAgain(GameTestHelper h) {
         BrewersKettleBlockEntity kettle = TestSupport.kettle(h);
         BlockPos pos = kettle.getBlockPos();
@@ -257,7 +257,7 @@ public final class DiegesisAdmissionGameTests {
         h.succeed();
     }
 
-    @GameTest(template = "empty")
+    @GameTest(templateNamespace = ImmersiveBrewing.MOD_ID, template = "empty")
     public static void neighbourSwitchingHonoursBothKindsOfRefusal(GameTestHelper h) {
         BrewersKettleBlockEntity kettle = TestSupport.kettle(h);
         BlockPos mortar = TestSupport.mortar(h, STATION.east()).getBlockPos();
@@ -278,7 +278,7 @@ public final class DiegesisAdmissionGameTests {
         h.succeed();
     }
 
-    @GameTest(template = "empty", timeoutTicks = 100)
+    @GameTest(templateNamespace = ImmersiveBrewing.MOD_ID, template = "empty", timeoutTicks = 100)
     public static void interruptionsEndTheLibrarySessionWithTheView(GameTestHelper h) {
         BrewersKettleBlockEntity kettle = TestSupport.kettle(h);
         BlockPos kettlePos = kettle.getBlockPos();
@@ -304,7 +304,7 @@ public final class DiegesisAdmissionGameTests {
         });
     }
 
-    @GameTest(template = "empty")
+    @GameTest(templateNamespace = ImmersiveBrewing.MOD_ID, template = "empty")
     public static void noStationsLibraryLogicCanChangeAnything(GameTestHelper h) {
         FakePlayer player = TestSupport.player(h, "Inert");
         record Case(BlockPos at, Supplier<? extends Block> block) {}
@@ -333,7 +333,7 @@ public final class DiegesisAdmissionGameTests {
      * The Rack's pack and unpack through its working view while the library presents it (handoff 5.2): exact counts both
      * ways, a full position refuses a second bottle, and the bottles are only ever in the Rack or the carrier.
      */
-    @GameTest(template = "empty")
+    @GameTest(templateNamespace = ImmersiveBrewing.MOD_ID, template = "empty")
     public static void theRacksPackAndUnpackStayExactInTheLibrarySession(GameTestHelper h) {
         h.setBlock(STATION, ModBlocks.APOTHECARY_RACK.get());
         BlockPos pos = h.absolutePos(STATION);
@@ -379,7 +379,7 @@ public final class DiegesisAdmissionGameTests {
      * A logout, posted as the server posts it, ends the view, its library session and an unused ticket, and the same player
      * reconnecting starts clean (handoff 5.2 interruptions). Fake players: there is no channel to close.
      */
-    @GameTest(template = "empty")
+    @GameTest(templateNamespace = ImmersiveBrewing.MOD_ID, template = "empty")
     public static void aLogoutEndsTheViewSessionAndTicketAndAReconnectStartsClean(GameTestHelper h) {
         BrewersKettleBlockEntity kettle = TestSupport.kettle(h);
         BlockPos kettlePos = kettle.getBlockPos();

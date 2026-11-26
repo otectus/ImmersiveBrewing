@@ -634,7 +634,7 @@ def install_manifest(props: dict[str, str], manifest: dict, oracle: RangeOracle)
             'curseforgeRelations': [{'slug': e['curseforgeSlug'], 'type': 'requiredDependency'} for e in required if e['curseforgeSlug']]
             + [{'slug': e['curseforgeSlug'], 'type': 'optionalDependency'} for e in optional if e['curseforgeSlug']],
             'notes': ['CurseForge relations name projects, not versions: install the exact recommended files (or any file inside '
-                      'the accepted range) and use the same Diegesis file on clients and the server.']}
+                      'the accepted range). Diegesis is optional; where the server and clients both have it, they use the same file.']}
 
 
 def check_install_manifest(data: dict, manifest: dict) -> Report:
@@ -681,7 +681,7 @@ def readme_table(data: dict) -> str:
              '| --- | --- | --- | --- | --- |']
     lines += [row(e, 'required') for e in data['required']]
     lines += [row(e, 'optional') for e in data['optional']]
-    lines += ['', 'Use the same Diegesis file on the server and every client, never a Fabric or NeoForge build, and only one copy.']
+    lines += ['', 'Wherever Diegesis is installed, use the Forge build (never a Fabric or NeoForge one), and only one copy.']
     lines += [f'{e["name"]}: {e["note"]}' for e in data['required'] + data['optional'] if e.get('note')]
     lines.append(README_END)
     return '\n'.join(lines)

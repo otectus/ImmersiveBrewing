@@ -2,17 +2,26 @@
 
 ## 1.3.2
 
-Moves to the current Diegesis for Minecraft 1.20.1 Forge, 1.0.0-beta.19.3, and reworks the edges of the close-up view with it.
-No world migration is required. Includes everything in 1.3.1, which was never published.
+Moves to the current Diegesis for Minecraft 1.20.1 Forge, 1.0.0-beta.19.4, reworks the edges of the close-up view with it,
+and makes Diegesis optional. No world migration is required. Includes everything in 1.3.1, which was never published.
 
-- Accepted Diegesis: `[1.0.0-beta.15,1.0.0-beta.19.3]`, both ends included; recommended: Diegesis 1.0.0-beta.19.3 for Forge
-  1.20.1 (CurseForge file 9806962). Beta.10 to beta.14 are no longer accepted: beta.15 changed Diegesis's own network format
-  and added the API Immersive Brewing now uses. Update Diegesis and Immersive Brewing together, with the same Diegesis file on
-  the server and every client. The upper end is the last tested beta, not a known incompatibility.
+- Diegesis is optional on both sides. Without it, on a client or on the server, Brewing's own close-up camera presents every
+  working view, in every camera style, and nothing about the work, the items or the results changes; the Diegesis close-up
+  needs it on the client and the server. A client with Diegesis on a server without it uses the built-in camera from the start
+  instead of trying a close-up the server can not confirm. The see-through hints for missing supplies look the same without it.
+- Accepted Diegesis: `[1.0.0-beta.15,1.0.0-beta.19.4]`, both ends included; recommended: Diegesis 1.0.0-beta.19.4 for Forge
+  1.20.1 (CurseForge file 9823842). Beta.10 to beta.14 are no longer accepted: beta.15 changed Diegesis's own network format
+  and added the API Immersive Brewing now uses. Wherever it is installed, update it together with Immersive Brewing, and use
+  the same Diegesis file on the server and every client that has it. The upper end is the last tested beta, not a known
+  incompatibility.
 - The close-up view no longer sends a block use of its own when it opens. Since Diegesis beta.14 another mod that takes the
   click first (a wrench, a glue, a selection tool) would have turned it into a second, real right-click on the station with
   whatever was in hand. Now the built-in camera simply presents the view.
 - Your own body no longer stands in the close-up (at the Rack it could fill the view).
+- A server's `maxStationDistance` also decides when your own client ends a working view: the client closed it at 7.5 blocks
+  whatever the server allowed, so a larger distance never took effect.
+- On a server with `maxBatchServings` below 6, the planner's servings button cycles within that limit and shows the number the
+  server uses; it showed numbers above the limit and, once at the limit, could not be cycled back down to one.
 - Opening a station again while its camera is still flying back returns to the close-up (the view opened without a camera).
 - At a station another player already works at, the close-up uses the same framing as anywhere else (it flew to a default
   shot). Where the Diegesis camera can not be brought to that framing, the built-in camera shows it.
@@ -30,8 +39,9 @@ No world migration is required. Includes everything in 1.3.1, which was never pu
 - The see-through hints for missing supplies draw every item as it is: items with their own model (shields, heads) no longer
   show a wrong texture, and enchanted ones show their glint.
 - From Diegesis itself, also at other mods' stations: zoom and field-of-view mods no longer show a station from far away, frost
-  and the vignette stay visible, and a crash with other mods' HUDs and a lock-in after another mod's screen are gone. Walls
-  still never become see-through at Brewing's stations: that Diegesis feature stays off here.
+  and the vignette stay visible, and a crash with other mods' HUDs and a lock-in after another mod's screen are gone; since
+  1.0.0-beta.19.4, with Spatial GUI, the working screen and a recipe page opened over the Diegesis close-up stay flat in front of
+  you (not tested here). Walls still never become see-through at Brewing's stations: that Diegesis feature stays off here.
 - Other mods may watch Brewing's stations with Diegesis's new listeners: they hear players come and go, and can change nothing
   (`docs/API.md`).
 - Saves and Immersive Brewing's network protocol (7) are unchanged.
@@ -39,7 +49,7 @@ No world migration is required. Includes everything in 1.3.1, which was never pu
   gravel could fall into a running test. The release checks' linkage checker reports missing Diegesis methods (it took every one
   for inherited). The real-input journeys no longer count Diegesis's own screen, which gives way before it is drawn, as a menu
   (they could not pass since 1.3.0). The smoke test's world spawns no animals: one pushed the player out of a station's range and
-  sealed a batch. Details, the item-by-item audit of Diegesis beta.14 to beta.19.3 and the validation record:
+  sealed a batch. Details, the item-by-item audit of Diegesis beta.14 to beta.19.4 and the validation record:
   `docs/reports/1.3.2-diegesis-beta19.md`.
 
 ## 1.3.1 — never published; included in 1.3.2

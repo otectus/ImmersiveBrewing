@@ -119,7 +119,7 @@ public class WorkshopScreen extends Screen {
             leave(Component.translatable("workshop.immersive_brewing.focus.end.gone"));
             return;
         }
-        if (mc.player.getEyePosition().distanceTo(Vec3.atCenterOf(pos)) > 7.5) {
+        if (mc.player.getEyePosition().distanceTo(Vec3.atCenterOf(pos)) > com.otectus.immersivebrewing.interaction.WorkshopPresence.viewReach()) {
             leave(Component.translatable("workshop.immersive_brewing.focus.end.range"));
             return;
         }

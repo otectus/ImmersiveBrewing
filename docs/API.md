@@ -133,7 +133,7 @@ Other mods, modpacks and resource packs may refer to these ids; they are stable 
 
 | What | Ids |
 | --- | --- |
-| Diegesis stations | `immersive_brewing:brewers_kettle`, `apothecary_mortar`, `alembic`, `apothecary_rack`. Their schema is empty and their logic refuses every library action; a session opens only on Brewing's own ticket, so Diegesis queries see a focused player but no slots, controls or outputs. Do not open them through the library. Watching them is described below. |
+| Diegesis stations | `immersive_brewing:brewers_kettle`, `apothecary_mortar`, `alembic`, `apothecary_rack`, registered only where Diegesis is installed (it is optional). Their schema is empty and their logic refuses every library action; a session opens only on Brewing's own ticket, so Diegesis queries see a focused player but no slots, controls or outputs. Do not open them through the library. Watching them is described below. |
 | Patchouli book | `immersive_brewing:brewers_notebook` (`custom_book_item`: the mod's `brewers_notebook` item; no generated book item). Entries are `immersive_brewing:<category>/<entry>` with the categories `start`, `stations`, `controls`, `preparation`, `brewing`, `alembic`, `storage`, `quality`, `cooperation`, `recovery`, `workspace`, `world`, for example `immersive_brewing:stations/kettle`. `PatchouliAPI.get().openBookEntry(...)` with these ids is supported. |
 | Ponder scenes | `immersive_brewing:<lesson>` for the 20 lessons: `first_brew`, `choosing_route`, `prepared_reagents`, `preparation_materials`, `heat_and_settling`, `reaction_families`, `paddle_posture`, `controlled_transfers`, `container_finishing`, `purification`, `reclamation`, `rack_and_carrier`, `quality_in_practice`, `cooperative_brewing`, `seal_and_recover`, `blocked_output`, `stand_modes`, `automation`, `optional_integrations`, `access_and_controls`. Each also has a hidden tag `immersive_brewing:lesson/<lesson>`. |
 | Ponder topics | `immersive_brewing:brewing`, `preparation`, `distillation`, `storage`, `workshop` (in Ponder's index). |
@@ -146,13 +146,15 @@ The presentation never posts or fires an API event: the events above stay the on
 ### Watching Brewing's stations through Diegesis (1.3.2)
 
 Another mod may register a Diegesis listener (`Diegesis.addListener`, server) or behaviour (`DiegesisClient.addBehavior`,
-client) for the station ids above. Brewing's own logic runs first and refuses everything, and a listener can only refuse more:
+client) for the station ids above. Diegesis is optional: the stations exist only where it is installed, so a mod that watches
+them should treat it as optional too. Brewing's own logic runs first and refuses everything, and a listener can only refuse more:
 
 - A listener hears `onOpen` and `onClose` when a player's close-up view begins and ends in the library, `onCustomAction` and
   `onEffect` when a client sends one (Brewing ignores both), and nothing else. `mayPlace`, `mayTake`, `mayPour`, outputs,
   controls and buttons are never reached: the stations have none. An exception it throws is logged by Diegesis and changes nothing.
-- It does not hear every player at work: the instant and eye-level views, `cinematicHost = NATIVE` and any fallback use the
-  built-in host and have no library session. For the work itself use the events above, which do not depend on the host.
+- It does not hear every player at work: the instant and eye-level views, `cinematicHost = NATIVE`, clients without Diegesis
+  and any fallback use the built-in host and have no library session. For the work itself use the events above, which do not
+  depend on the host.
 - A behaviour sees the session of the local player and of players near them. Input hooks never run at these stations (Brewing's
   own screen takes every input), captions are drawn by the library's screen and so stay hidden behind Brewing's, and a moved or
   mirrored camera fights Brewing's framing: leave the camera alone.

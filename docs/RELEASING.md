@@ -29,7 +29,7 @@ case). The selection replaces the runtime jar; `verifyDependencyGraph` fails if 
 For the Diegesis prerelease series the release accepts an explicit, tested window: every supported file has been run
 with the release jar, and nothing newer is accepted until it has been. There is no metadata that is safe for all future
 betas: an open range trades a clear loader refusal for linkage failures or broken stations. Every ceiling in the policy
-says why it is there, such as a known incompatibility, a validation boundary (Diegesis: "tested through 1.0.0-beta.19.3";
+says why it is there, such as a known incompatibility, a validation boundary (Diegesis: "tested through 1.0.0-beta.19.4";
 nothing is known to break later), a tested release line, the game version or an API-major boundary. "Tested through" and
 "known broken from" are kept apart. When
 upstream offers a stable compatibility series, the policy can move to that series once it is tested.
@@ -58,17 +58,20 @@ TOML is parsed structurally with `tomllib`. Every check reports explicit failure
 ### The runtime matrix
 
 `tools/run_dependency_matrix.py --list` shows the cases. A case that starts the game gets its own directory under
-`build/dependency-matrix/`, with exactly one Diegesis in each game instance (none in `server-missing-diegesis`). Every
+`build/dependency-matrix/`, with exactly one Diegesis in each game instance (none in the `-without-diegesis` cases). Every
 case records the candidate's SHA-256 (and, when its clients play the smoke agent, the agent's), and ends PASS, FAIL, NOT
 RUN (skipped: never a pass) or BLOCKED (an unavailable fixture or environment). Results for other bytes are discarded.
 
 - `gametest-<v>`: the GameTests with Diegesis `<v>`; the inventory GameTest fails unless the loader really loaded `<v>`.
   These run the development classes (compiled once against the floor), not the packaged jar, in a fresh flat world
-  (`prepareGameTestWorld`).
+  (`prepareGameTestWorld`). `gametest-without-diegesis` runs them with `-PnoDiegesis`: Diegesis is optional, the GameTests that
+  need it are not registered (`DiegesisGameTests`), and the inventory GameTest fails if any Diegesis was loaded.
 - `server-<v>`: a production Forge server (from the pinned installer) with the packaged jar, Diegesis `<v>`, Patchouli and
   GeckoLib only; `/forge mods` must list exactly those versions, the server-side report must run, no linkage error.
-- `server-reject-<negative>`, `server-missing-diegesis`: the loader must refuse with FML's own dependency report naming
-  diegesis, the packaged range and the version it found; a crash is not the expected refusal.
+- `server-without-diegesis`: the same production server without Diegesis must start with exactly the packaged jar, Patchouli
+  and GeckoLib (Diegesis is optional on both sides since 1.3.2; before, this case expected the loader to refuse).
+- `server-reject-<negative>`: the loader must refuse with FML's own dependency report naming diegesis, the packaged range and
+  the version it found; a crash is not the expected refusal. An optional dependency's range still holds when it is installed.
 - `client-<v>`, `client-nativehost-<v>`, `client-keyboard-<v>`, `client-accessible-<v>`, `client-keyboard-closeup-<v>`: a
   production client (the packaged jar and the reobfuscated smoke agent) plays the walkthrough. In `client-<v>` Diegesis must
   own the Mortar, Kettle, Alembic and Rack views (confirmed by the server, no fallback taken), so the native fallback can not
@@ -77,7 +80,9 @@ RUN (skipped: never a pass) or BLOCKED (an unavailable fixture or environment). 
   another mod taking the use event, no clear way to the shot); the next three are the built-in host chosen explicitly, eye
   level with keyboard-only play, and reduced motion, where the native host must present every station; the last is
   keyboard-only play in the Diegesis host. Each station records the requested and effective host, the station id, the loaded
-  library version and any fallback reason.
+  library version and any fallback reason. `client-without-diegesis` plays the same walkthrough on a production client without
+  Diegesis: the native host must present every station as the host (nothing asked for the library, no fallback taken), and the
+  see-through hints of every kind of item are Brewing's own.
 - `multiplayer-<v>`: a dedicated server and two production clients: an operator brewer and a late-joining observer who is
   not one; spawn protection, shared stations, contention for one rack position and the paddle, observer updates.
 - `mismatch-...`: client and server with different Diegesis files; the connection outcome is recorded (the mods.toml
@@ -129,17 +134,19 @@ nothing on the desktop and a steady frame rate. Each client case records which d
    installation.
 5. Run `release.yml` with `publish` on. The protected job checks the bytes against the record (`verify-release`), uploads
    them with the CHANGELOG section as notes and the relations from the install manifest, then downloads the published file
-   through the distribution and compares its SHA-256 and manifest. CurseForge relations can say only "requires Diegesis",
-   so the notes list the exact accepted ranges and recommended files; packs should pin exact files.
+   through the distribution and compares its SHA-256 and manifest. CurseForge relations can say only "requires Patchouli" or
+   "Diegesis is optional", so the notes list the exact accepted ranges and recommended files; packs should pin exact files.
 6. Check a clean installation through the distribution's own dependency resolution on a client and a server. If a launcher
    picks a version outside the accepted range, fix the guidance or the selection before recommending that path.
 
 ## When Forge refuses a Diegesis
 
-"Mod immersive_brewing requires diegesis …" is a dependency refusal before the game starts, not a crash or damaged world.
-Install the recommended Diegesis from the README table, the same file on the server and every client, one copy, the Forge
-1.20.1 build (never Fabric or NeoForge). For Immersive Brewing 1.3.2 that is Diegesis 1.0.0-beta.19.3
-([file 9806962](https://www.curseforge.com/minecraft/mc-mods/diegesis/files/9806962)), for 1.3.0 Diegesis 1.0.0-beta.12
+"Mod immersive_brewing only supports diegesis …" (1.3.2; Diegesis is optional, so its range is checked only where it is
+installed, and FML logs "Unsupported installed optional dependencies") or, from 1.3.0, "Mod immersive_brewing requires diegesis
+…" is a dependency refusal before the game starts, not a crash or damaged world. Install the recommended Diegesis from the
+README table, the same file on the server and every client that has it, one copy, the Forge 1.20.1 build (never Fabric or
+NeoForge), or, from 1.3.2, leave Diegesis out. For Immersive Brewing 1.3.2 that is Diegesis 1.0.0-beta.19.4
+([file 9823842](https://www.curseforge.com/minecraft/mc-mods/diegesis/files/9823842)), for 1.3.0 Diegesis 1.0.0-beta.12
 ([file 9658942](https://www.curseforge.com/minecraft/mc-mods/diegesis/files/9658942)); check the whole pack first, as another
 mod may need a newer Diegesis, in which case update Immersive Brewing instead. Never delete worlds or bypass dependency
 checks.

@@ -58,7 +58,13 @@ if (candidateFile != null) {
 ext.diegesisRuntimeFile = String.valueOf(runtimeDiegesis.source.curseforge.file).replaceFirst('^modrinth:', '')
 ext.diegesisRuntimeCoordinate = candidateFile?.startsWith('modrinth:') ? "maven.modrinth:diegesis-api:${diegesisRuntimeFile}"
         : "curse.maven:diegesis-1790227:${diegesisRuntimeFile}"
-ext.diegesisRuntimeVersion = runtimeDiegesis.version
+// Diegesis is optional (ADR-6): -PnoDiegesis leaves it out of every development runtime (it is still compiled against), as a
+// game without it runs; the runs then expect no Diegesis at all ("none") and verifyDependencyGraph proves there is none.
+def noDiegesis = project.hasProperty('noDiegesis')
+if (noDiegesis && (candidateFile != null || project.hasProperty('diegesisRuntime'))) {
+    throw new GradleException('-PnoDiegesis runs without Diegesis; it can not be combined with -PdiegesisRuntime or -PdiegesisCandidate')
+}
+ext.diegesisRuntimeVersion = noDiegesis ? 'none' : runtimeDiegesis.version
 ext.diegesisDeclaredRange = candidateFile != null ? "${diegesis_version_range},[${candidateVersion}]" : diegesis_version_range
 
 // Provenance for the jar manifest: the commit, and whether any build input differs from it (tracked or untracked files under
@@ -126,10 +132,11 @@ minecraft {
         gameTestServer {
             workingDirectory gameTestDir
             if (project.hasProperty('apothecaryConfigFixture')) property 'immersive_brewing.apothecaryConfigFixture', 'true'
-            // The coverage report GameTest writes its output here (docs/reports).
-            property 'immersive_brewing.reportDir', file('docs/reports').absolutePath
+            // The coverage report GameTest writes its output here (docs/reports); a run without Diegesis keeps its own beside its
+            // world, so the committed report stays the default configuration's.
+            property 'immersive_brewing.reportDir', noDiegesis ? new File(gameTestDir, 'reports').absolutePath : file('docs/reports').absolutePath
             // DependencyInventoryGameTests records the mods this server really loaded and fails unless the Diegesis it loaded is
-            // the one this run selected (the Gradle property alone proves nothing).
+            // the one this run selected, or none with -PnoDiegesis (the Gradle property alone proves nothing).
             property 'immersive_brewing.inventoryOut', new File(gameTestDir, 'mod-inventory.json').absolutePath
             property 'immersive_brewing.expectDiegesis', diegesisRuntimeVersion
             mods { immersive_brewing { source sourceSets.gameTest } }
@@ -183,13 +190,16 @@ dependencies {
     compileOnly fg.deobf("mezz.jei:jei-${minecraft_version}-forge-api:${jei_version}")
     runtimeOnly fg.deobf("mezz.jei:jei-${minecraft_version}-forge:${jei_version}")
 
-    // Presentation libraries (1.3.0, gradle.properties). Diegesis hosts the close-up working view (integration/diegesis and
-    // client/workshop/host); required on both sides. Compiled against the API floor, run against one certified fixture (above).
+    // Presentation libraries (1.3.0, gradle.properties). Diegesis hosts the close-up working view when installed (integration/diegesis
+    // and client/workshop/host, reached only after DiegesisPresence); optional on both sides. Compiled against the API floor, run
+    // against one certified fixture (above), or left out of the runtime with -PnoDiegesis.
     // ForgeGradle resolves every fg.deobf original in one configuration, where two files of one module would conflict down to
     // one; Curse Maven ignores the descriptor before the project id, so the compile file is named as a module of its own. Both
     // coordinates fetch the same CurseForge files (verifyDependencyGraph checks the result).
     compileOnly fg.deobf("curse.maven:diegesis-api-1790227:${diegesis_compile_curse_file}")
-    runtimeOnly fg.deobf(diegesisRuntimeCoordinate)
+    if (!noDiegesis) {
+        runtimeOnly fg.deobf(diegesisRuntimeCoordinate)
+    }
     // The Brewer's Notebook reference (client/guide): the documented compile-against-API arrangement.
     compileOnly fg.deobf("vazkii.patchouli:Patchouli:${patchouli_version}:api")
     runtimeOnly fg.deobf("vazkii.patchouli:Patchouli:${patchouli_version}")
@@ -352,7 +362,7 @@ def modsOf = { File f ->
 
 tasks.register('verifyDependencyGraph') {
     group = 'verification'
-    description = 'Exactly one Diegesis on each class path: the API floor to compile, the selected fixture at run time; no duplicated library.'
+    description = 'Exactly one Diegesis on each class path: the API floor to compile, the selected fixture at run time (none with -PnoDiegesis); no duplicated library.'
     def report = layout.buildDirectory.file('dependency-contract/graph.json')
     outputs.file(report)
     outputs.upToDateWhen { false }
@@ -360,7 +370,7 @@ tasks.register('verifyDependencyGraph') {
         def policyMods = compatFixtures.dependencies*.modId as Set
         // The source sets' own class paths: the GameTest and smoke-test sets add main's to theirs, and their runs use these.
         def compile = [file: diegesis_compile_curse_file.toString(), version: compileDiegesis.version]
-        def runtime = [file: diegesisRuntimeFile, version: diegesisRuntimeVersion]
+        def runtime = noDiegesis ? null : [file: diegesisRuntimeFile, version: diegesisRuntimeVersion]
         def expected = [:]
         ['main', 'gameTest', 'smokeTest'].each { set ->
             expected["${set}.compileClasspath".toString()] = [files: sourceSets.getByName(set).compileClasspath, want: compile]
@@ -376,7 +386,9 @@ tasks.register('verifyDependencyGraph') {
             }
             graph[name] = providers
             def diegesis = providers['diegesis']
-            if (diegesis.size() != 1) {
+            if (want == null) {
+                if (!diegesis.isEmpty()) problems << "${name}: ${diegesis*.file.join(', ')} on a run without Diegesis (-PnoDiegesis)"
+            } else if (diegesis.size() != 1) {
                 problems << "${name}: ${diegesis.size()} Diegesis jars (${diegesis*.file.join(', ')}); exactly one is allowed"
             } else if (!diegesis[0].file.contains("-${want.file}") || diegesis[0].version != want.version) {
                 problems << "${name}: Diegesis ${diegesis[0].file} (${diegesis[0].version}) is not the selected file ${want.file} (${want.version})"
@@ -388,7 +400,8 @@ tasks.register('verifyDependencyGraph') {
         out.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(
                 [diegesisCompile: compile, diegesisRuntime: runtime, classpaths: graph, problems: problems]))
         if (!problems.isEmpty()) throw new GradleException('Dependency graph:\n  ' + problems.join('\n  '))
-        logger.lifecycle("Dependency graph: Diegesis ${compileDiegesis.version} to compile, ${diegesisRuntimeVersion} (file ${diegesisRuntimeFile}) at run time; one copy each")
+        logger.lifecycle(noDiegesis ? "Dependency graph: Diegesis ${compileDiegesis.version} to compile, none at run time (-PnoDiegesis)"
+                : "Dependency graph: Diegesis ${compileDiegesis.version} to compile, ${diegesisRuntimeVersion} (file ${diegesisRuntimeFile}) at run time; one copy each")
     }
 }
 

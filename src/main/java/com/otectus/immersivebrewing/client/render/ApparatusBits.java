@@ -117,7 +117,6 @@ public final class ApparatusBits {
         double motion = com.otectus.immersivebrewing.client.presentation.PresentationPolicy.current().decorativeMotion();
         float pulse = 0.35F + 0.1F * (float) (Math.sin(time * 0.12) * motion);
         MultiBufferSource faint = SeeThroughItems.faded(buffers, pulse);
-        if (faint == null) return;
         pose.pushPose();
         pose.translate(x * PX, y * PX, z * PX);
         if (pitch != 0) pose.mulPose(Axis.XP.rotationDegrees(pitch));

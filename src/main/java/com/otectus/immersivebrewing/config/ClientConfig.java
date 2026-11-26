@@ -74,7 +74,7 @@ public final class ClientConfig {
 
     /** Which host presents the CLOSE_UP working view (ADR-6). */
     public enum CinematicHost {
-        /** The Diegesis station host: the library's session, scene and camera flight (the default). */
+        /** The Diegesis station host: the library's session, scene and camera flight (the default; needs Diegesis on both sides). */
         DIEGESIS,
         /** Brewing's own camera and screen, as in 1.2 (for camera-mod combinations that need it). */
         NATIVE
@@ -144,6 +144,7 @@ public final class ClientConfig {
         CINEMATIC_HOST = b.comment("Which host presents the CLOSE_UP view. DIEGESIS (the default): the Diegesis station host flies the camera",
                 "and keeps the view while the drawer, planner, recipe viewer or Notebook is open over it.",
                 "NATIVE: Brewing's own camera, as in 1.2. INSTANT and EYE always use the native host (they need a cut or no movement).",
+                "DIEGESIS needs Diegesis on this client and on the server; without it on either side the native host presents every view.",
                 "Presentation only: what the server accepts, the work and the results are the same with either host.")
                 .defineEnum("cinematicHost", CinematicHost.DIEGESIS);
         BODY_ANIMATION = b.comment("Body poses of players working at stations, as you see them (needs playerAnimator; client only).",

@@ -238,10 +238,10 @@ OUTLINE = {
           "(client options): $(thing)CLOSE_UP$() glides in and out, $(thing)INSTANT$() cuts, $(thing)EYE$() never moves "
           "the camera. Reduced motion makes the close-up a cut. Where there is no room for a close-up (a low ceiling, a "
           "wall behind the station) the view works from your eyes and says so; walls are never made see-through."),
-        T("The close-up is presented by Diegesis, which keeps the camera on the station while the drawer, the recipe "
-          "search, a recipe viewer or this Notebook is open over it. The $(thing)cinematicHost$() option can switch back to "
-          "the older built-in camera; nothing about the work changes with it.$(br2)Your health, food, armour, air and "
-          "hotbar stay visible in every style."),
+        T("With Diegesis on your client and the server, it presents the close-up and keeps the camera on the station while "
+          "the drawer, the recipe search or this Notebook is open over it. Without it, or with $(thing)cinematicHost$() at "
+          "NATIVE, the built-in camera does; the work is the same.$(br2)Your health, food, armour, air and hotbar stay "
+          "visible in every style."),
     ]),
     'controls/leaving': ('controls', 'minecraft:oak_door', 3, 'Leaving Safely', [
         T("Escape, the inventory key, or a movement key with empty hands leaves the working view. Leaving puts your tools "

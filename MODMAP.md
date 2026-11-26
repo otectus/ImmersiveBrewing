@@ -180,7 +180,16 @@ Run `check_mod.py` for a full consistency check (missing models, lang keys, text
 
 ## Current focus
 
-1.3.2 Diegesis 1.0.0-beta.19.3 (accepted: beta.15 to beta.19.3): the audit of everything added since beta.13, what was adopted
+1.3.2 Diegesis is optional on both sides (ADR-6, "1.3.2: Diegesis is optional on both sides"): `mods.toml` `mandatory=false`;
+`integration/diegesis/DiegesisPresence` (library-free) gates every path into the library classes (`BrewingStations`,
+`BrewingStationLogic`; client `DiegesisClientHost`, `BrewingStationBehavior`, `NoticeCaptions`, `StationScenes`, `LibraryTint`),
+enforced by `tools/check_linkage.py` (`ISOLATED`). `WorkshopHosts.desired` also needs the server to have Diegesis (Forge's
+connection data). `SeeThroughItems` draws Brewing's own see-through twin without the library. `-PnoDiegesis` (dev runtime without
+it); Diegesis GameTests registered by `DiegesisGameTests` only when loaded; `HostBoundaryGameTests` either way; matrix cases
+`gametest-`, `server-`, `client-without-diegesis`. Also: the client ends a view at `WorkshopPresence.viewReach()` (the server's
+synced `maxStationDistance` + 1.5), not a fixed 7.5.
+
+1.3.2 Diegesis 1.0.0-beta.19.4 (accepted: beta.15 to beta.19.4): the audit of everything added since beta.13, what was adopted
 and what was not, results and open gates in `docs/reports/1.3.2-diegesis-beta19.md`; decisions in ADR-5 (superseded parts
 marked) and ADR-6's 1.3.2 update.
 
@@ -264,7 +273,7 @@ combinations, audio listening and native-language review remain.
 
 ## Presentation libraries map (1.3.0)
 
-- Diegesis (common): `integration/diegesis/` `BrewingStations` (empty-schema stations, single-use tickets),
+- Diegesis (optional since 1.3.2; common): `integration/diegesis/` `DiegesisPresence` (the gate), `BrewingStations` (empty-schema stations, single-use tickets),
   `BrewingStationLogic` (refuses everything), `DiegesisHost` (server half: ticket on `WorkshopPresence.enter`, close both
   ways), `HostPreference` (per-player host, `WorkshopHostC2S`). Client: `client/workshop/host/` `WorkshopHosts` (which host,
   inspect, settled), `DiegesisClientHost` (gate, use event, shared stations, child screens, HUD), `StationScenes` (reload listener over

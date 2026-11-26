@@ -3,7 +3,6 @@ package com.otectus.immersivebrewing.integration.diegesis;
 import com.otectus.immersivebrewing.ImmersiveBrewing;
 import com.otectus.immersivebrewing.interaction.WorkshopPresence;
 import com.otectus.immersivebrewing.workshop.WorkshopKind;
-import com.pockyl.diegesis.api.Diegesis;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.common.util.FakePlayer;
@@ -23,6 +22,10 @@ import java.util.UUID;
  * Closing goes both ways without loops: Brewing ending a view closes the session ({@link #viewClosed}), the library ending a
  * session ends the view ({@link #closedByLibrary}, unless the client presents natively by then); a guard set stops each from
  * echoing the other.</p>
+ *
+ * <p>Diegesis is optional. This class names no library type: {@code WorkshopPresence} calls it for every view, and without the
+ * library (on this server) it does nothing at all, so every view is the native host's. Only behind
+ * {@link DiegesisPresence#loaded()} does it reach {@link BrewingStations}, which talks to the library.</p>
  */
 public final class DiegesisHost {
     private static final Set<UUID> CLOSING = new HashSet<>();
@@ -33,27 +36,34 @@ public final class DiegesisHost {
      * the cinematic host. A session already open at the same station (returning from the drawer) is kept.
      */
     public static void viewOpened(ServerPlayer player, BlockPos pos, WorkshopKind kind, int epoch) {
-        if (failed || player instanceof FakePlayer || HostPreference.of(player.getUUID()) != HostPreference.Host.DIEGESIS) return;
-        if (BrewingStations.type(kind) == null) return;
+        if (!DiegesisPresence.loaded() || failed || player instanceof FakePlayer
+                || HostPreference.of(player.getUUID()) != HostPreference.Host.DIEGESIS) return;
+        if (!BrewingStations.registered(kind)) return;
         BrewingStations.issue(player, pos, epoch);
     }
 
     /** Brewing ended a working view (leave, damage, death, range, station removed, logout): ends the matching session. */
     public static void viewClosed(ServerPlayer player, BlockPos pos) {
+        if (!DiegesisPresence.loaded()) return;
         BrewingStations.withdraw(player.getUUID());
         if (failed || CLOSING.contains(player.getUUID())) return;
         closeSession(player, pos);
     }
 
-    /** Ends this player's Diegesis session at {@code pos}, if they have one there. */
+    /** The server stopped: unused tickets are forgotten (there are none without the library). */
+    public static void serverStopped() {
+        CLOSING.clear();
+        if (DiegesisPresence.loaded()) BrewingStations.clearTickets();
+    }
+
+    /** Ends this player's Diegesis session at {@code pos}, if they have one there. Only with the library installed. */
     static void closeSession(ServerPlayer player, BlockPos pos) {
         if (failed) return;
         UUID id = player.getUUID();
         try {
-            boolean there = Diegesis.activeStation(player.serverLevel(), pos).map(station -> station.users().contains(player)).orElse(false);
-            if (!there) return;
+            if (!BrewingStations.inSession(player, pos)) return;
             CLOSING.add(id);
-            Diegesis.close(player);
+            BrewingStations.close(player);
         } catch (RuntimeException | LinkageError e) {
             failed = true;
             ImmersiveBrewing.LOGGER.error("Immersive Brewing: Diegesis could not close a station; cinematic views are off until restart", e);

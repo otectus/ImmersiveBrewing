@@ -178,7 +178,7 @@ public final class ClientWorkshop {
         BlockPos back = returnTo;
         WorkshopKind k = returnKind;
         returnTo = null;
-        if (mc.player.getEyePosition().distanceTo(Vec3.atCenterOf(back)) >= 7.5) {
+        if (mc.player.getEyePosition().distanceTo(Vec3.atCenterOf(back)) > com.otectus.immersivebrewing.interaction.WorkshopPresence.viewReach()) {
             com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.endCinematic();
             WorkshopCamera.end();
             return;

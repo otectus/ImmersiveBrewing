@@ -182,8 +182,14 @@ class PresentationResourcesTest {
         for (String file : importing("software.bernie.geckolib")) {
             assertTrue(file.startsWith("client/presentation/geo/"), "GeckoLib reached from " + file);
         }
+        // Diegesis is optional (1.3.2): only these classes may name it, each reached behind DiegesisPresence (tools/check_linkage.py
+        // holds the same list against the packaged classes).
+        java.util.Set<String> isolated = java.util.Set.of("integration/diegesis/BrewingStations.java",
+                "integration/diegesis/BrewingStationLogic.java", "client/workshop/host/DiegesisClientHost.java",
+                "client/workshop/host/BrewingStationBehavior.java", "client/workshop/host/NoticeCaptions.java",
+                "client/workshop/host/StationScenes.java", "client/workshop/host/LibraryTint.java");
         for (String file : importing("com.pockyl.diegesis")) {
-            assertTrue(file.startsWith("integration/diegesis/") || file.startsWith("client/workshop/host/"), "Diegesis reached from " + file);
+            assertTrue(isolated.contains(file), "Diegesis reached from " + file);
         }
     }
 
@@ -209,5 +215,10 @@ class PresentationResourcesTest {
         assertTrue(presentation.contains("OptionalLibraries.bodyPoses()"), "body poses must start only with playerAnimator");
         String actor = Files.readString(JAVA.resolve("client/compat/ponder/BrewerActor.java"));
         assertTrue(actor.contains("OptionalLibraries.bodyPoses()"), "a demonstration's brewer may pose only with playerAnimator");
+        // Diegesis (optional since 1.3.2): the stations, the client host and the see-through helper start only with it installed.
+        for (String file : List.of("ImmersiveBrewing.java", "client/ClientSetup.java", "client/workshop/host/WorkshopHosts.java",
+                "integration/diegesis/DiegesisHost.java", "integration/diegesis/HostPreference.java", "client/workshop/host/SeeThroughItems.java")) {
+            assertTrue(Files.readString(JAVA.resolve(file)).contains("DiegesisPresence.loaded()"), file + " must ask DiegesisPresence first");
+        }
     }
 }

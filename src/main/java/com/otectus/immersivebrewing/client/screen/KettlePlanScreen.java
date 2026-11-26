@@ -125,7 +125,10 @@ public class KettlePlanScreen extends Screen {
         previous=addRenderableWidget(Button.builder(Component.literal("<"),b->{page=Math.max(0,page-1);query();}).bounds(px+6,py+ph-24,22,18).build());
         next=addRenderableWidget(Button.builder(Component.literal(">"),b->{page++;query();}).bounds(px+listW-30,py+ph-24,22,18).build());
         servingsButton = addRenderableWidget(Button.builder(Component.translatable("notebook.immersive_brewing.servings",quantity),b->{
-            quantity=quantity%6+1;b.setMessage(Component.translatable("notebook.immersive_brewing.servings",quantity));
+            // Within the server's own limit (its config is synced here): the server would clamp anything above it back, and the
+            // cycle would never reach one again.
+            quantity=quantity%com.otectus.immersivebrewing.config.ServerConfig.maxBatchServings()+1;
+            b.setMessage(Component.translatable("notebook.immersive_brewing.servings",quantity));
             ModNetwork.sendToServer(new NotebookPrefsC2S(NotebookPrefsC2S.Action.SET_SERVINGS,"",ItemStack.EMPTY,quantity));query();
         }).bounds(px+30,py+ph-24,listW-62,18).build());
         carrierButton=addRenderableWidget(Button.builder(Component.translatable("staging.immersive_brewing.carrier"),b->{
@@ -283,8 +286,12 @@ public class KettlePlanScreen extends Screen {
         if(!message.pos().equals(plans.pos())||message.request()>0&&message.request()<request) return;
         String selectedKey=current()==null?"":current().key().serialize();
         plans=message;page=message.page();preview=null;refilter();
-        // A rack with a problem answers with no servings; the next search still asks for a number of them.
-        if(message.servings()>0) quantity=message.servings();
+        // A rack with a problem answers with no servings; the next search still asks for a number of them. The server's answer is
+        // the number it really uses (clamped to its limit and the rack), and the button says so.
+        if(message.servings()>0) {
+            quantity=message.servings();
+            if(servingsButton!=null) servingsButton.setMessage(Component.translatable("notebook.immersive_brewing.servings",quantity));
+        }
         if (message.request() == PlanListS2C.SELECTED_ROUTE) {
             debounce = -1; flags = 0; search = null; rebuildWidgets(); return;
         }

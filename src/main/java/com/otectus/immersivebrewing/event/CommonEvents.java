@@ -76,7 +76,7 @@ public final class CommonEvents {
         SessionManager.clear();
         com.otectus.immersivebrewing.interaction.WorkshopPresence.clear();
         com.otectus.immersivebrewing.integration.diegesis.HostPreference.clear();
-        com.otectus.immersivebrewing.integration.diegesis.BrewingStations.clearTickets();
+        com.otectus.immersivebrewing.integration.diegesis.DiegesisHost.serverStopped();
         com.otectus.immersivebrewing.interaction.WorkshopIntents.clear();
         com.otectus.immersivebrewing.recipe.CatalogSearch.clear();
         PlanIndex.invalidate();

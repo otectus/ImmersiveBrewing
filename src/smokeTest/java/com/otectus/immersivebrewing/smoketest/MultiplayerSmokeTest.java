@@ -52,15 +52,17 @@ import java.util.function.BooleanSupplier;
  * stations by console and moves players on request (a chat line {@code smoketest:tp:x,y,z}). Roles, from
  * {@code -Dimmersive_brewing.smoketest.multiplayer}:
  * <ul>
- * <li><b>brewer</b> (an operator): opens the spawn-protected Kettle (operators may), then each of the four workshop stations
- * through Diegesis with the real network channel, takes a rack bottle, sets out a batch at the shared Kettle and works it
- * to the end with the reference driver.</li>
+ * <li><b>brewer</b> (an operator): opens the spawn-protected Kettle (operators may), then each of the four workshop stations,
+ * takes a rack bottle, sets out a batch at the shared Kettle and works it to the end with the reference driver.</li>
  * <li><b>observer</b> (not an operator, joins late): is refused at the spawn-protected Kettle without any view, session, HUD or
  * camera left behind; at the rack sees the brewer's take, gets nothing from the same position and its own bottle from the
- * next; at the shared Kettle sees the running batch, opens its own Diegesis view of it and can not take the paddle the brewer
- * holds.</li>
- * <li><b>probe</b>: records the connection outcome (mismatched library versions) and whether a session opens.</li>
+ * next; at the shared Kettle sees the running batch, opens its own view of it and can not take the paddle the brewer holds.</li>
+ * <li><b>probe</b>: records the connection outcome (mismatched library versions, a library on one side only) and which host
+ * presents a view.</li>
  * </ul>
+ * Diegesis is optional on both sides: each client's views are the Diegesis host's exactly when that client and the server have
+ * it ({@link ClientSmokeTest#libraryHosts}; the runner says {@code -Dimmersive_brewing.smoketest.serverDiegesis=none} for a server
+ * without it), and the native host's otherwise, with the same work.
  * Writes {@code smoketest-result.json} like {@link ClientSmokeTest}. Test-only, never shipped.
  */
 @Mod.EventBusSubscriber(modid = SmokeTestAgent.MOD_ID, value = Dist.CLIENT)
@@ -236,7 +238,7 @@ public final class MultiplayerSmokeTest {
         });
         add("batch_view", () -> mc.screen instanceof WorkshopScreen && workshop(mc, KETTLE).contains("kettle")
                 && (WorkshopHosts.settled(KETTLE) || stepTicks > 100), () -> {
-            ClientSmokeTest.recordHost(checks, "batch", KETTLE, true);
+            ClientSmokeTest.recordHost(checks, "batch", KETTLE, ClientSmokeTest.libraryHosts());
             DRIVER.enable();
         });
         add("batch_done", () -> !workshop(mc, KETTLE).contains("state") && filled(mc, KETTLE) == 3, () -> {
@@ -274,7 +276,7 @@ public final class MultiplayerSmokeTest {
         // The shared Kettle: this player's own Diegesis view of it first, then the brewer's batch arrives in that view.
         open(mc, "shared", KETTLE);
         add("shared_view", () -> WorkshopHosts.settled(KETTLE) || stepTicks > 100, () -> {
-            ClientSmokeTest.recordHost(checks, "shared_kettle", KETTLE, true);
+            ClientSmokeTest.recordHost(checks, "shared_kettle", KETTLE, ClientSmokeTest.libraryHosts());
             sampled = workshop(mc, KETTLE).copy();
             checks.put("shared_kettle_idle_before", !sampled.contains("state"));
             say(mc, "smoketest:observer:ready-shared");
@@ -298,11 +300,17 @@ public final class MultiplayerSmokeTest {
         teleport(mc, "workshop", 25, -60, 27);
         open(mc, "probe", KETTLE);
         add("probe_view", () -> WorkshopHosts.settled(KETTLE) || stepTicks > 100, () -> {
+            boolean owns = WorkshopHosts.libraryOwns(KETTLE);
+            String fallback = WorkshopHosts.fallbackReason(KETTLE);
             checks.put("probe_view_opened", mc.screen instanceof WorkshopScreen);
-            checks.put("probe_diegesis_owns", WorkshopHosts.libraryOwns(KETTLE));
-            checks.put("probe_fallback_reason", String.valueOf(WorkshopHosts.fallbackReason(KETTLE)));
-            checks.put("connection_outcome", "connected; " + (WorkshopHosts.libraryOwns(KETTLE) ? "Diegesis session confirmed"
-                    : "no confirmed Diegesis session (" + WorkshopHosts.fallbackReason(KETTLE) + ")"));
+            checks.put("probe_host", owns ? "DIEGESIS" : "NATIVE");
+            // Diegesis presents the view exactly when this client and the server have it; nothing falls back either way.
+            checks.put("probe_host_expected", owns == ClientSmokeTest.libraryHosts() && fallback == null);
+            checks.put("probe_fallback_reason", String.valueOf(fallback));
+            checks.put("connection_outcome", "connected; " + (owns ? "Diegesis session confirmed"
+                    : ClientSmokeTest.libraryHosts() ? "no confirmed Diegesis session (" + fallback + ")"
+                    : "the native host presents the view (Diegesis is not on " + (com.otectus.immersivebrewing.integration.diegesis.DiegesisPresence.loaded()
+                    ? "the server" : "this client") + ")"));
         });
         close(mc, "probe");
     }
@@ -331,16 +339,18 @@ public final class MultiplayerSmokeTest {
         add(name + "_close", ticks(5), () -> {
             if (mc.screen != null) mc.screen.onClose();
         });
-        add(name + "_closed", () -> !WorkshopHosts.libraryBusy() && ClientWorkshop.focus() == null, () -> {
+        // The native host's camera glides back after the view ends (the library's leaves with its session), as in ClientSmokeTest.
+        add(name + "_closed", () -> !WorkshopHosts.libraryBusy() && ClientWorkshop.focus() == null
+                && (!com.otectus.immersivebrewing.client.workshop.WorkshopCamera.active() || stepTicks > 100), () -> {
             checks.put(name + "_hud_restored", !mc.options.hideGui);
             checks.put(name + "_camera_returned", !com.otectus.immersivebrewing.client.workshop.WorkshopCamera.active());
         });
     }
 
-    /** Opens a station, records which host presents it (Diegesis must own it), and closes it again. */
+    /** Opens a station, records which host presents it (Diegesis must own it when both sides have it), and closes it again. */
     private static void openAndCheck(Minecraft mc, String name, BlockPos pos) {
         open(mc, name, pos);
-        add(name + "_host", () -> WorkshopHosts.settled(pos) || stepTicks > 100, () -> ClientSmokeTest.recordHost(checks, name, pos, true));
+        add(name + "_host", () -> WorkshopHosts.settled(pos) || stepTicks > 100, () -> ClientSmokeTest.recordHost(checks, name, pos, ClientSmokeTest.libraryHosts()));
         close(mc, name);
     }
 

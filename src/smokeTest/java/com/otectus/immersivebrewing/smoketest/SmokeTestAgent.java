@@ -14,6 +14,9 @@ public class SmokeTestAgent {
     public static final String OUTPUT_PROPERTY = "immersive_brewing.smoketest.output";
 
     public SmokeTestAgent() {
-        if (System.getProperty(OUTPUT_PROPERTY) != null) DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> HostEdgeChecks::registerStand);
+        // Another mod's Diegesis station exists only with Diegesis (it is optional; HostEdgeChecks skips its checks without it).
+        if (System.getProperty(OUTPUT_PROPERTY) != null && com.otectus.immersivebrewing.integration.diegesis.DiegesisPresence.loaded()) {
+            DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> HostEdgeChecks::registerStand);
+        }
     }
 }

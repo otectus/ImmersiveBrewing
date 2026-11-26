@@ -25,6 +25,7 @@ tools/run_smoke_matrix.sh journey            # real mouse/keyboard journeys only
 tools/run_smoke_matrix.sh nativehost         # the default walkthrough with cinematicHost = NATIVE
 tools/run_smoke_matrix.sh edges              # only the presentation host's edges (about a minute)
 SMOKE_GRADLE_ARGS="-PnoPonder -PnoPlayerAnimator" tools/run_smoke_matrix.sh default  # without the optional client libraries
+SMOKE_GRADLE_ARGS=-PnoDiegesis tools/run_smoke_matrix.sh default   # without Diegesis: the native host presents every view
 SMOKE_GRADLE_ARGS=-PwithPotionMods tools/run_smoke_matrix.sh default        # the client with the four potion mods
 $Q $P build                                  # JUnit + mod jar (build/libs)
 python3 -I /home/otectus/Projects/.mcmod-tools/check_mod.py $P
@@ -38,15 +39,16 @@ python3 tools/check_release.py                # source-locale key/placeholder pa
 python3 tools/check_release.py --fixtures     # separately provisioned optional-jar checksums
 python3 tools/check_release.py --jar build/libs/immersive-brewing-1.3.2.jar   # with --release: clean provenance, release notes
 # The dependency contract (docs/RELEASING.md)
-$Q $P verifyDependencyGraph                   # one Diegesis per class path: beta.15 to compile, the selected fixture at run time
+$Q $P verifyDependencyGraph                   # one Diegesis per class path: beta.15 to compile, the selected fixture at run time (none with -PnoDiegesis)
 $Q $P testDependencyContract                  # the checker's own regression and mutation tests (python3 -m unittest discover -s tools/tests)
 $Q $P runGameTestServer -PdiegesisRuntime=1.0.0-beta.16 -PgameTestDirectory=$P/run-gametest/diegesis/1.0.0-beta.16
+$Q $P runGameTestServer -PnoDiegesis -PgameTestDirectory=$P/run-gametest/diegesis/none   # Diegesis is optional: its GameTests are not registered
 python3 tools/dependency_contract.py audit --jar build/libs/immersive-brewing-1.3.2.jar
 python3 tools/dependency_contract.py fixtures --fetch       # every downloadable fixture is exactly the recorded file
-python3 tools/dependency_contract.py range '[1.0.0-beta.15,1.0.0-beta.19.3]' 1.0.0-beta.19.3 1.0.0-beta.20
+python3 tools/dependency_contract.py range '[1.0.0-beta.15,1.0.0-beta.19.4]' 1.0.0-beta.19.4 1.0.0-beta.20
 python3 tools/check_linkage.py --jar build/libs/immersive-brewing-1.3.2.jar --fixtures supported negative
 python3 tools/run_dependency_matrix.py --list                # every runtime case; --accept-eula for dedicated servers
-python3 tools/run_dependency_matrix.py --accept-eula server-1.0.0-beta.19.3 client-1.0.0-beta.19.3
+python3 tools/run_dependency_matrix.py --accept-eula server-1.0.0-beta.19.4 client-1.0.0-beta.19.4
 python3 tools/dependency_canary.py                         # unseen upstream Diegesis files (exit 3), discovery failure (exit 2)
 ```
 
@@ -110,8 +112,10 @@ Jar SHA-256: `21a7f550b009c7338961988a556dfdf87cf8f0e968e3a8c25107433454c45912`.
 | `DistillationSimulationTest` | (1.1 simulation) Competent routing scores high and finishes in time; sloppy and idle score lower |
 | `GuidedPracticeTest` | (1.1 lessons; the 1.2 Notebook lessons run in the working view) Staged heat/circulation/addition/recovery practice parameters, progression and non-productive result contract |
 
-### GameTests (202 tests declared in the current source, `src/gameTest`)
+### GameTests (203 tests declared in the current source, `src/gameTest`)
 
+181 of them run in every game; the 22 that name Diegesis types (`LibraryIntegrationGameTests`, `DiegesisAdmissionGameTests`,
+`DiegesisSessionGameTests`) are registered only when Diegesis is loaded (`DiegesisGameTests`), since it is optional.
 They run in a fresh flat world (`prepareGameTestWorld` in `build.gradle`). Until 1.3.1 Forge's GameTest server built its
 default world, an ordinary overworld with a random seed, around the test cells; in a new directory (CI, every matrix case)
 gravel could fall into a running test, stand between a player and a station and fail it with "obstructed", more often under
@@ -122,8 +126,9 @@ load (1.3.2 report). Hands-on stations are driven by the reference tenders in `s
 | --- | --- | --- |
 | `DiegesisAdmissionGameTests` | 12 | (1.3.1) Through the library's real server open path (its documented test seam, without a network channel): all four stations open on a ticket and never without one; a claim that cancels, or one that denies block use, issued after the ticket ends the view, spends the ticket, releases the carry lease and changes nothing, and nothing can be replayed or worked after it; the library's own check comes after Brewing's (two hook calls) and a refusal there keeps a view Brewing allowed; used, expired and earlier-view tickets; intents from an earlier view or another dimension; a resumed view (FOCUS) asks permission again; neighbour switching honours both kinds of refusal; walking out of reach and breaking the station end the library session with the view; no station's library logic changes anything; the Rack's pack and unpack through its view stay exact while the library presents it, and a full position refuses a second bottle; a logout (the server's own event) ends the view, the library session and an unused ticket, and the same player reconnecting starts clean |
 | `DiegesisSessionGameTests` | 5 | (1.3.2) What an open library session can do: the library ending it ends the view it presents; a view handed to the native host outlives its session with its epoch, the bottle in hand and the batch; nothing a client can send through the library (item clicks on the station, the inventory and outputs, a spill, controls, buttons, pours, custom actions, shared effects) changes the kettle or the inventory; a mod that watches the station hears it open and close, is never asked and opens nothing; a watcher that throws does no harm |
-| `DependencyInventoryGameTests` | 1 | (1.3.1) Writes the mods the server really loaded (`-Dimmersive_brewing.inventoryOut`) and fails unless the Diegesis the loader chose is the one the run selected |
-| `LibraryIntegrationGameTests` | 7 | (1.3.0) The Diegesis stations are registered, shared and empty; the library admits exactly one ticketed session (no other player, position or replay); tickets expire; the host preference defaults to native until a client reports one; the library's logic never mutates work or ticks a job; every authored scene parses through the library's codec with Brewing's invariants; protocol 7 and effect actors (the acting player, none for the station's own tick, rack effects) |
+| `DependencyInventoryGameTests` | 1 | (1.3.1) Writes the mods the server really loaded (`-Dimmersive_brewing.inventoryOut`) and fails unless the Diegesis the loader chose is the one the run selected, or (`-PnoDiegesis`) unless none was loaded |
+| `LibraryIntegrationGameTests` | 5 | (1.3.0) The Diegesis stations are registered, shared and empty; the library admits exactly one ticketed session (no other player, position or replay); tickets expire; the library's logic never mutates work or ticks a job; every authored scene parses through the library's codec with Brewing's invariants |
+| `HostBoundaryGameTests` | 3 | (1.3.2) With or without Diegesis: the host preference defaults to native and is kept only by a server that has the library (until logout); a view opens and closes whichever host its client asks for, and the boundary's own entry points never end it; protocol 7 and effect actors (the acting player, none for the station's own tick) |
 | `PotionPathGameTests` | 13 | Every quality application path, once: drinking (untagged potions unchanged), use time, instant effects, bundles, idempotence, custom effects, splash attenuation and instant damage, lingering clouds, tipped-arrow crafting, arrow impact, dispensers; each of the five mixins has a test here or in replacement mode (12) |
 | `KettleGameTests` | 5 | Three-serving Swiftness by hand with exact reagent and fuel accounting, prepared kits, seal and reopen with the state unchanged, withdrawing an untouched batch, a dose making the batch irreversible |
 | `LifecycleGameTests` | 14 | A running ledger reloads sealed; a reservation that never started reloads released; an untouched batch reloads sealed and can be withdrawn; break while running drops one Recovery Batch that installs once and finishes; a completion issues once; disconnect, death, walking away and dimension change seal after the grace with progress kept; a helper keeps a batch attended, a passer-by does not; six inputs, two bottled, then broken keeps four portions owned once; an occupied position pauses bottling without a debit (handoff 14, 16) |

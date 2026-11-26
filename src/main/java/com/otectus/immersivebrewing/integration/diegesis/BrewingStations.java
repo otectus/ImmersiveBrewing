@@ -46,6 +46,10 @@ import java.util.function.Supplier;
  * closes the session through {@link DiegesisHost}; the library must never refuse or end a view Brewing allows.</li>
  * </ul>
  * Only public {@code com.pockyl.diegesis.api} types are used. Block entities and saved data never refer to the library.
+ *
+ * <p>Diegesis is optional: this class (with {@link BrewingStationLogic}) is the only common code that names library types, and it
+ * is reached only once {@link DiegesisPresence#loaded()} said the library is installed: from the mod constructor, through
+ * {@link DiegesisHost}, and on the client from the Diegesis host ({@code client/workshop/host}).</p>
  */
 public final class BrewingStations {
     public static final double REACH = 17.5;
@@ -142,10 +146,25 @@ public final class BrewingStations {
         TICKETS.clear();
     }
 
+    /** Whether this player is a user of the library session at {@code pos} (server). */
+    static boolean inSession(ServerPlayer player, BlockPos pos) {
+        return Diegesis.activeStation(player.serverLevel(), pos).map(station -> station.users().contains(player)).orElse(false);
+    }
+
+    /** Ends this player's library session, wherever it is (server). */
+    static void close(ServerPlayer player) {
+        Diegesis.close(player);
+    }
+
     /** The Diegesis station type of a kind of station; null before {@link #register}. */
     @Nullable
     public static StationType type(WorkshopKind kind) {
         return TYPES.get(kind);
+    }
+
+    /** Whether this kind of station is registered with the library (naming no library type, for {@link DiegesisHost}). */
+    static boolean registered(WorkshopKind kind) {
+        return TYPES.containsKey(kind);
     }
 
     /** Which Brewing station a Diegesis station id is, or null for another mod's station. */

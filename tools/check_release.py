@@ -88,7 +88,8 @@ def check_jar(jar_path, failures, release=False):
                        'Apothecary classes bundled')
         check_presentation(jar, set(names), failures)
     print(f'Release jar: {jar_path.name}, version {version}; no test code, tooling or third-party jars/classes')
-    print('Presentation: every source rig, body clip, station scene, Ponder structure and book file ships; library dependencies declared')
+    print('Presentation: every source rig, body clip, station scene, Ponder structure and book file ships; library dependencies '
+          'declared (Diegesis optional on both sides)')
     manifest, props = contract.load_manifest(), contract.load_properties()
     oracle = contract.RangeOracle(manifest)
     reports = [contract.audit_jar(jar_path, props=props, manifest=manifest, oracle=oracle, release=release)]
@@ -119,9 +120,12 @@ def check_presentation(jar, names, failures):
     toml = jar.read('META-INF/mods.toml').decode()
     blocks = re.findall(r'\[\[dependencies\.immersive_brewing\]\](.*?)(?=\n\[\[|\Z)', toml, re.S)
     declared = {re.search(r'modId="([^"]+)"', b)[1]: b for b in blocks if re.search(r'modId="([^"]+)"', b)}
-    for mod in ('diegesis', 'patchouli', 'geckolib'):
+    for mod in ('patchouli', 'geckolib'):
         failures.check(mod in declared and re.search(r'mandatory=true|type="required"', declared[mod]), f'{mod} must be required')
         failures.check(mod in declared and 'side="BOTH"' in declared[mod], f'{mod} must be declared on both sides')
+    # Diegesis is optional on both sides (ADR-6): its range still holds wherever it is installed.
+    failures.check('diegesis' in declared and re.search(r'mandatory=false|type="optional"', declared['diegesis']), 'diegesis must be optional')
+    failures.check('diegesis' in declared and 'side="BOTH"' in declared['diegesis'], 'diegesis must be declared on both sides')
     for mod in ('ponder', 'flywheel', 'playeranimator'):
         failures.check(mod in declared and re.search(r'mandatory=false|type="optional"', declared[mod]), f'{mod} must be optional')
         failures.check(mod in declared and 'side="CLIENT"' in declared[mod], f'{mod} is a client library')

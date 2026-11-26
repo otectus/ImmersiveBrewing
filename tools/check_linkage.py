@@ -10,6 +10,10 @@ be implemented; and every callback Brewing implemented against the API floor mus
 never be called. References outside com.pockyl.diegesis.api (impl, platform, mixin) and dotted Diegesis class names in
 string constants (reflection) are refused.
 
+Diegesis is optional (ADR-6), so library types may appear only in the classes listed in ISOLATED, which are reached only after
+DiegesisPresence said the library is installed; any other class naming one is refused. That gate itself is proven by the runs
+without Diegesis (GameTests and a client with -PnoDiegesis), not here.
+
 This is evidence against missing or changed members, not a launch: it proves nothing about callbacks' behaviour, scene
 parsing, protection checks or multiplayer. Usage:
 
@@ -34,6 +38,12 @@ API = 'com/pockyl/diegesis/api/'
 OWN = 'com/otectus/immersivebrewing/'
 ACC_PUBLIC, ACC_PRIVATE, ACC_PROTECTED, ACC_STATIC, ACC_INTERFACE, ACC_ABSTRACT = 0x0001, 0x0002, 0x0004, 0x0008, 0x0200, 0x0400
 LAMBDA_METAFACTORY = 'java/lang/invoke/LambdaMetafactory'
+# The only classes (with their nested and lambda classes) that may name Diegesis types: every path into them asks
+# integration/diegesis/DiegesisPresence first, so a game without the library never loads them.
+ISOLATED = frozenset(OWN + name for name in (
+    'integration/diegesis/BrewingStations', 'integration/diegesis/BrewingStationLogic',
+    'client/workshop/host/DiegesisClientHost', 'client/workshop/host/BrewingStationBehavior', 'client/workshop/host/NoticeCaptions',
+    'client/workshop/host/StationScenes', 'client/workshop/host/LibraryTint'))
 # Platform supertypes a library type can inherit members from: resolution leaves the jar there and the reference is taken on trust.
 PLATFORM_ROOTS = ('java/', 'javax/', 'net/minecraft/', 'com/mojang/', 'net/minecraftforge/', 'org/')
 # Except for the roots every class ends in. What they declare is known, so a member found nowhere else is missing.
@@ -339,6 +349,16 @@ class Library:
         return out
 
 
+def check_isolation(use: Usage) -> list[str]:
+    """Every Brewing class that names a Diegesis type is one of ISOLATED (or nested in one): the library is optional."""
+    users = set(use.implementors)
+    for table in (use.classes, use.members, use.sams, use.instantiated):
+        for callers in table.values():
+            users |= callers
+    return [f'{name} names Diegesis types but is not one of the isolated library classes (Diegesis is optional: a game without '
+            f'it would fail to load this class)' for name in sorted(users) if name.split('$', 1)[0] not in ISOLATED]
+
+
 def check(own: dict[str, ClassInfo], use: Usage, library: Library, floor: Library | None) -> list[str]:
     problems = []
     for cls, callers in sorted(use.classes.items()):
@@ -424,7 +444,11 @@ def main(argv=None):
     print(f'{args.jar.name}: {len(use.members)} distinct field/method references to Diegesis from {len(callers)} classes, '
           f'{len(use.sams)} functional interfaces implemented by lambdas, {len(use.implementors)} classes implementing library types, '
           f'{len(use.classes)} library classes in all')
-    results, failed = {}, False
+    isolation = check_isolation(use)
+    print('  isolation: ' + ('OK, library types only in the isolated classes' if not isolation else f'{len(isolation)} problem(s)'))
+    for p in isolation:
+        print(f'    {p}')
+    results, failed = {}, bool(isolation)
     for path in jars:
         library = Library(path)
         problems = check(own, use, library, floor)
@@ -442,7 +466,7 @@ def main(argv=None):
             'jar': args.jar.name, 'jarSha256': contract.sha256_file(args.jar), 'floor': floor.version,
             'references': sorted(f'{k[0]} {k[1]}.{k[2]}{k[3]}{" static" if k[4] else ""}' for k in use.members),
             'callers': sorted(callers), 'functionalInterfaces': sorted(f'{k[0]}.{k[1]}{k[2]}' for k in use.sams),
-            'implementors': use.implementors, 'results': results}, indent=2) + '\n')
+            'implementors': use.implementors, 'isolation': isolation, 'results': results}, indent=2) + '\n')
     return 1 if failed else 0
 
 

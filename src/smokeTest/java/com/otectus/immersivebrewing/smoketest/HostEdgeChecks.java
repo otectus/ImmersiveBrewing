@@ -162,7 +162,8 @@ final class HostEdgeChecks {
         overlays(mc, "kettle", kettle, WorkshopKind.KETTLE, library.test(WorkshopKind.KETTLE));
         overlays(mc, "alembic", kettle.offset(2, 0, 0), WorkshopKind.ALEMBIC, library.test(WorkshopKind.ALEMBIC));
         overlays(mc, "rack", rack, WorkshopKind.RACK, library.test(WorkshopKind.RACK));
-        otherModsStation(mc, kettle);
+        // Another mod's Diegesis station needs Diegesis; the see-through hints are drawn with or without it (Brewing's own twin).
+        if (ClientSmokeTest.libraryHosts()) otherModsStation(mc, kettle);
         add("edge_ghosts", ticks(2), () -> seeThrough(mc));
     }
 

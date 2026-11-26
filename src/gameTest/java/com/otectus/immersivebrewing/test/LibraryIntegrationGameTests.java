@@ -6,10 +6,7 @@ import com.mojang.serialization.JsonOps;
 import com.otectus.immersivebrewing.ImmersiveBrewing;
 import com.otectus.immersivebrewing.blockentity.BrewersKettleBlockEntity;
 import com.otectus.immersivebrewing.integration.diegesis.BrewingStations;
-import com.otectus.immersivebrewing.integration.diegesis.HostPreference;
-import com.otectus.immersivebrewing.interaction.EffectActor;
 import com.otectus.immersivebrewing.interaction.WorkshopPresence;
-import com.otectus.immersivebrewing.network.ModNetwork;
 import com.otectus.immersivebrewing.registry.ModBlocks;
 import com.otectus.immersivebrewing.workshop.StationSceneOptions;
 import com.otectus.immersivebrewing.workshop.WorkshopKind;
@@ -33,7 +30,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.common.util.FakePlayer;
-import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 
 import java.io.InputStreamReader;
@@ -41,19 +37,18 @@ import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.List;
-import java.util.UUID;
 
 /**
  * The 1.3.0 presentation-library boundary on the server (ADR-6, ADR-7): the four stations are Diegesis stations that the
  * library can never open on its own, that admit a session only through a single-use ticket issued for a validated working
  * view, that refuse every library-side mutation and never tick a process; the authored scenes parse with Brewing's
- * presentation invariants; the protocol is 7 and accepted effects can name their actor.
+ * presentation invariants. Registered only when Diegesis is loaded ({@link DiegesisGameTests}); the library-free part of the
+ * boundary (host preference, protocol 7, effect actors) is {@link HostBoundaryGameTests}, which runs with or without it.
  */
-@GameTestHolder(ImmersiveBrewing.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class LibraryIntegrationGameTests {
 
-    @GameTest(template = "empty")
+    @GameTest(templateNamespace = ImmersiveBrewing.MOD_ID, template = "empty")
     public static void diegesisStationsAreRegisteredSharedAndEmpty(GameTestHelper h) {
         BlockState[] states = {ModBlocks.BREWERS_KETTLE.get().defaultBlockState(), ModBlocks.APOTHECARY_MORTAR.get().defaultBlockState(),
                 ModBlocks.ALEMBIC.get().defaultBlockState(), ModBlocks.APOTHECARY_RACK.get().defaultBlockState()};
@@ -72,7 +67,7 @@ public final class LibraryIntegrationGameTests {
         h.succeed();
     }
 
-    @GameTest(template = "empty")
+    @GameTest(templateNamespace = ImmersiveBrewing.MOD_ID, template = "empty")
     public static void theLibraryAdmitsOnlyOneTicketedSession(GameTestHelper h) {
         BrewersKettleBlockEntity kettle = TestSupport.kettle(h);
         FakePlayer player = TestSupport.player(h, "Viewer");
@@ -101,7 +96,7 @@ public final class LibraryIntegrationGameTests {
         h.succeed();
     }
 
-    @GameTest(template = "empty", timeoutTicks = 200)
+    @GameTest(templateNamespace = ImmersiveBrewing.MOD_ID, template = "empty", timeoutTicks = 200)
     public static void ticketsExpire(GameTestHelper h) {
         BrewersKettleBlockEntity kettle = TestSupport.kettle(h);
         FakePlayer player = TestSupport.player(h, "Late");
@@ -114,18 +109,7 @@ public final class LibraryIntegrationGameTests {
         });
     }
 
-    @GameTest(template = "empty")
-    public static void hostPreferenceDefaultsToNative(GameTestHelper h) {
-        UUID someone = UUID.randomUUID();
-        h.assertTrue(HostPreference.of(someone) == HostPreference.Host.NATIVE, "an unknown client must get the native host");
-        HostPreference.set(someone, HostPreference.Host.DIEGESIS);
-        h.assertTrue(HostPreference.of(someone) == HostPreference.Host.DIEGESIS, "the preference was not kept");
-        HostPreference.forget(someone);
-        h.assertTrue(HostPreference.of(someone) == HostPreference.Host.NATIVE, "a logout must forget the preference");
-        h.succeed();
-    }
-
-    @GameTest(template = "empty")
+    @GameTest(templateNamespace = ImmersiveBrewing.MOD_ID, template = "empty")
     public static void theLibraryNeverMutatesWorkOrTicks(GameTestHelper h) {
         BrewersKettleBlockEntity kettle = TestSupport.kettle(h);
         TestSupport.load(kettle, 3, 1);
@@ -146,7 +130,7 @@ public final class LibraryIntegrationGameTests {
         h.succeed();
     }
 
-    @GameTest(template = "empty")
+    @GameTest(templateNamespace = ImmersiveBrewing.MOD_ID, template = "empty")
     public static void authoredScenesParseWithBrewingsInvariants(GameTestHelper h) {
         StationSceneOptions.Shot shot = new StationSceneOptions.Shot(new double[] {8, 26, -6}, new double[] {8, 7, 6.5}, 44);
         for (String station : List.of("brewers_kettle", "apothecary_mortar", "alembic", "apothecary_rack")) {
@@ -173,19 +157,6 @@ public final class LibraryIntegrationGameTests {
                 h.assertTrue(scene.camera().glances().stream().anyMatch(g -> g.id().equals(StationSceneOptions.INSPECT)), station + " has no inspect glance");
             }
         }
-        h.succeed();
-    }
-
-    @GameTest(template = "empty")
-    public static void protocolSevenAndEffectActors(GameTestHelper h) {
-        h.assertTrue("7".equals(ModNetwork.VERSION), "the 1.3.0 wire changes need protocol 7");
-        UUID actor = UUID.randomUUID();
-        h.assertTrue(EffectActor.current().equals(EffectActor.NONE), "an actor leaked outside an action");
-        UUID seen = EffectActor.as(actor, EffectActor::current);
-        h.assertTrue(actor.equals(seen), "the actor was not current during the action");
-        h.assertTrue(EffectActor.current().equals(EffectActor.NONE), "the actor outlived the action");
-        UUID nested = EffectActor.as(actor, () -> EffectActor.as(null, EffectActor::current));
-        h.assertTrue(EffectActor.NONE.equals(nested), "a nested tick-driven effect must not borrow an actor");
         h.succeed();
     }
 

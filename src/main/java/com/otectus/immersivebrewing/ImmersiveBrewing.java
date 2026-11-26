@@ -49,12 +49,29 @@ public class ImmersiveBrewing {
         ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, ServerConfig.SPEC);
         ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
         modBus.addListener(com.otectus.immersivebrewing.recipe.ModConditions::onRegister);
-        // The close-up working view's Diegesis stations (ADR-6), registered the same on both sides.
-        com.otectus.immersivebrewing.integration.diegesis.BrewingStations.register();
+        registerDiegesisStations();
         modBus.addListener(this::commonSetup);
         modBus.addListener(this::enqueueIMC);
         modBus.addListener(this::processIMC);
         DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientSetup.init(modBus));
+    }
+
+    /**
+     * The close-up working view's Diegesis stations (ADR-6), registered the same on both sides, only when Diegesis is installed
+     * (it is optional). Stations that could not be registered are simply not hosted by the library: Brewing's own close-up camera
+     * presents those views, as it presents every view in a game without Diegesis.
+     */
+    private static void registerDiegesisStations() {
+        if (!com.otectus.immersivebrewing.integration.diegesis.DiegesisPresence.loaded()) {
+            LOGGER.info("Immersive Brewing: Diegesis is not installed; Brewing's own close-up camera presents every working view");
+            return;
+        }
+        try {
+            com.otectus.immersivebrewing.integration.diegesis.BrewingStations.register();
+        } catch (RuntimeException | LinkageError e) {
+            LOGGER.error("Immersive Brewing: the stations could not be registered with Diegesis; Brewing's own close-up camera presents "
+                    + "every working view (nothing about any work changes)", e);
+        }
     }
 
     private void commonSetup(final FMLCommonSetupEvent event) {

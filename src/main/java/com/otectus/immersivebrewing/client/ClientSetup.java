@@ -37,8 +37,11 @@ public final class ClientSetup {
         });
         MinecraftForge.EVENT_BUS.addListener(com.otectus.immersivebrewing.client.render.WorkshopArmRenderer::renderStage);
         modBus.addListener(Keys::register);
-        // The presentation host of the CLOSE_UP view (ADR-6) and the client's host preference.
-        com.otectus.immersivebrewing.client.workshop.host.DiegesisClientHost.init(modBus);
+        // The Diegesis presentation host of the CLOSE_UP view (ADR-6), only with Diegesis installed: its classes load behind this
+        // check. Without it the native host presents every view (WorkshopHosts); the host preference is sent either way.
+        if (com.otectus.immersivebrewing.integration.diegesis.DiegesisPresence.loaded()) {
+            com.otectus.immersivebrewing.client.workshop.host.DiegesisClientHost.init(modBus);
+        }
         // GeckoLib rigs and the brewer's body poses (ADR-7).
         com.otectus.immersivebrewing.client.presentation.Presentation.init(modBus);
         MinecraftForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingIn event) ->

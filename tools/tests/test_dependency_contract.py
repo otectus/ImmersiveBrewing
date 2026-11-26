@@ -32,8 +32,8 @@ SHIPPED_130 = {
 CERTIFIED = {
     '1.0.0-beta.9': False, '1.0.0-beta.10': False, '1.0.0-beta.13': False, '1.0.0-beta.14': False, '1.0.0-beta.15': True,
     '1.0.0-beta.16': True, '1.0.0-beta.17': True, '1.0.0-beta.17.1': True, '1.0.0-beta.18': True, '1.0.0-beta.19': True,
-    '1.0.0-beta.19.1': True, '1.0.0-beta.19.2': True, '1.0.0-beta.19.3': True, '1.0.0-beta.19.4': False, '1.0.0-beta.20': False,
-    '1.0.0-beta.100': False, '1.0.0-rc.1': False, '1.0.0': False, '1.1.0': False, '2.0.0': False,
+    '1.0.0-beta.19.1': True, '1.0.0-beta.19.2': True, '1.0.0-beta.19.3': True, '1.0.0-beta.19.4': True, '1.0.0-beta.19.5': False,
+    '1.0.0-beta.20': False, '1.0.0-beta.100': False, '1.0.0-rc.1': False, '1.0.0': False, '1.1.0': False, '2.0.0': False,
 }
 
 
@@ -147,7 +147,7 @@ class MutationTest(ContractTestBase):
 
     def test_the_original_exclusive_boundary(self):
         """1.3.0's mistake (a ceiling that shut out the recommended file), as shipped and at the window packaged now."""
-        for mistake in ('[1.0.0-beta.10,1.0.0-beta.13)', '[1.0.0-beta.15,1.0.0-beta.19.3)'):
+        for mistake in ('[1.0.0-beta.10,1.0.0-beta.13)', '[1.0.0-beta.15,1.0.0-beta.19.4)'):
             with self.subTest(mistake):
                 report = self.audit(self.mutate_row('diegesis', 'versionRange', f'"{mistake}"'))
                 self.assertCaught(report, 'expected-membership')
@@ -155,14 +155,14 @@ class MutationTest(ContractTestBase):
 
     def test_an_open_ceiling_and_a_lower_floor(self):
         """Betas nobody has certified, and betas without the API the floor exists for, must not slip in."""
-        for mistake in ('[1.0.0-beta.15,)', '[1.0.0-beta.14,1.0.0-beta.19.3]'):
+        for mistake in ('[1.0.0-beta.15,)', '[1.0.0-beta.14,1.0.0-beta.19.4]'):
             with self.subTest(mistake):
                 self.assertCaught(self.audit(self.mutate_row('diegesis', 'versionRange', f'"{mistake}"')), 'expected-membership')
 
     def test_a_recommended_fixture_beyond_the_range(self):
         manifest = copy.deepcopy(self.manifest)
         for f in manifest['fixtures']:
-            if f['id'] == 'diegesis-1.0.0-beta.19.3':
+            if f['modId'] == 'diegesis' and 'recommended' in f['roles']:
                 f['roles'] = ['supported']
         manifest['fixtures'].append({'id': 'diegesis-1.0.0-beta.20', 'modId': 'diegesis', 'version': '1.0.0-beta.20',
                                      'roles': ['supported', 'recommended', 'runtime'], 'file': 'x.jar', 'sha256': '0' * 64,
@@ -187,7 +187,9 @@ class MutationTest(ContractTestBase):
         self.assertCaught(self.audit(self.mutate_row('diegesis', 'side', '"CLIENT"')), 'side')
 
     def test_wrong_mandatory(self):
-        self.assertCaught(self.audit(self.mutate_row('diegesis', 'mandatory', 'false')), 'mandatory')
+        # Diegesis is optional on both sides (1.3.2): a jar that requires it again is refused, as is one that drops a requirement.
+        self.assertCaught(self.audit(self.mutate_row('diegesis', 'mandatory', 'true')), 'mandatory')
+        self.assertCaught(self.audit(self.mutate_row('patchouli', 'mandatory', 'false')), 'mandatory')
 
     def test_an_optional_client_library_made_a_requirement(self):
         report = self.audit(self.mutate_row('ponder', 'mandatory', 'true'))
@@ -199,7 +201,7 @@ class MutationTest(ContractTestBase):
         self.assertCaught(self.audit(self.mutate_row('diegesis', 'ordering', '"BEFORE"')), 'ordering')
 
     def test_a_duplicate_row(self):
-        row = '\n[[dependencies.immersive_brewing]]\n    modId="diegesis"\n    mandatory=true\n' \
+        row = '\n[[dependencies.immersive_brewing]]\n    modId="diegesis"\n    mandatory=false\n' \
               '    versionRange="[1.0.0-beta.15,1.0.0-beta.19.3]"\n    ordering="AFTER"\n    side="BOTH"\n'
         self.assertCaught(self.audit(self.toml + row), 'duplicate-dependency')
 
@@ -313,14 +315,19 @@ class InventoryAndReleaseTest(ContractTestBase):
     def test_the_install_manifest_lists_required_and_optional_libraries_correctly(self):
         data = contract.install_manifest(self.props, self.manifest, self.oracle)
         self.assertTrue(contract.check_install_manifest(data, self.manifest).ok)
-        self.assertEqual({'diegesis', 'patchouli', 'geckolib'}, {e['modId'] for e in data['required']})
-        moved = copy.deepcopy(data)
-        ponder = next(e for e in moved['optional'] if e['modId'] == 'ponder')
-        moved['optional'].remove(ponder)
-        moved['required'].append(ponder)
-        self.assertCaught(contract.check_install_manifest(moved, self.manifest), 'install-optional')
+        self.assertEqual({'patchouli', 'geckolib'}, {e['modId'] for e in data['required']})
+        diegesis = next(e for e in data['optional'] if e['modId'] == 'diegesis')
+        self.assertEqual('BOTH', diegesis['side'], 'Diegesis is optional on both sides, not a client library')
+        self.assertIn({'slug': 'diegesis', 'type': 'optionalDependency'}, data['curseforgeRelations'])
+        for mod in ('ponder', 'diegesis'):
+            with self.subTest(mod):
+                moved = copy.deepcopy(data)
+                entry = next(e for e in moved['optional'] if e['modId'] == mod)
+                moved['optional'].remove(entry)
+                moved['required'].append(entry)
+                self.assertCaught(contract.check_install_manifest(moved, self.manifest), 'install-optional')
         dropped = copy.deepcopy(data)
-        dropped['required'] = [e for e in dropped['required'] if e['modId'] != 'diegesis']
+        dropped['required'] = [e for e in dropped['required'] if e['modId'] != 'geckolib']
         self.assertCaught(contract.check_install_manifest(dropped, self.manifest), 'install-required')
 
     def test_publishing_other_bytes_or_an_unapproved_candidate(self):

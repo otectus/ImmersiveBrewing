@@ -27,11 +27,13 @@ Brew by hand. Prepare reagents in the Apothecary's Mortar, tend a living reactio
     ordering="NONE"
     side="BOTH"
 
-# The close-up working view is a Diegesis station (scenes, camera, session lifecycle); Brewing keeps every item, lease, tick
-# and result. Required on both sides: the server opens the station after its own validation.
+# With Diegesis, the close-up working view is a Diegesis station session (scene, camera flight); Brewing keeps every item,
+# lease, tick and result. Optional on both sides: without it on the client or the server, Brewing's own close-up camera
+# presents every view and nothing about the work changes. The library session needs it on both. When present, the tested
+# range holds.
 [[dependencies.${mod_id}]]
     modId="diegesis"
-    mandatory=true
+    mandatory=false
     versionRange="${diegesis_version_range}"
     ordering="AFTER"
     side="BOTH"

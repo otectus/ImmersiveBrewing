@@ -28,7 +28,7 @@ Baseline: Minecraft 1.20.1, Forge 47.4.23, Java 17, ForgeGradle 6.0.54, official
 | `block`, `blockentity`, `menu`, `item` | Stations and their bounded inventories, capabilities, persistence and synced views |
 | `network` | Versioned, bounded packets: intent from clients, state and results from the server |
 | `client` | Screens, renderers, particles, sounds, key mappings, the synced server catalog and JEI plugin (everything client-only). `client.workshop` is the working view: part picking and keyboard cycling, the local hand, camera framing, first-use teaching and the client-only practice bench |
-| `integration.diegesis` | The Diegesis stations (common, ADR-6 1.3.0): registration with an empty schema, the single-use session ticket, the logic that refuses every library mutation, the server half of the host boundary and each client's host preference |
+| `integration.diegesis` | The Diegesis stations (common, ADR-6 1.3.0): registration with an empty schema, the single-use session ticket, the logic that refuses every library mutation, the server half of the host boundary and each client's host preference; `DiegesisPresence`, the library-free check every path into the library asks first (Diegesis is optional, ADR-6 1.3.2) |
 | `client.workshop.host` | The client half of the host boundary: which host presents a view, the Diegesis behaviour, scene loading with Brewing's framing, child screens and HUD handling |
 | `client.presentation.{geo,anim}` | GeckoLib rigs (`BrewingRigs`, `RigRenderer`, `RigClip`) and the brewer's body poses on playerAnimator (`BrewerPoses`, `BrewerLayer`, pure `PoseRules`); `PresentationClock` and `PresentationScope` keep demonstrations on their own clock and caches (ADR-7) |
 | `client.guide`, `client.compat.ponder` | The Patchouli Notebook (opener, navigator, live cards, Watch and workspace buttons) and the Ponder demonstrations (plugin, scene kit, storyboards, process drivers) (ADR-7) |
@@ -180,8 +180,9 @@ was evaluated as the handoff asks and not used: it had no keyboard target naviga
 station logic only while a station is in use, and had no published artifact this toolchain could resolve. Following the
 handoff's fallback, Brewing owned a small local substitute: server-defined part volumes per facing (`WorkshopParts`,
 `WorkshopGeometry`) and the client picking, keyboard cycling and camera in `client.workshop`, with no runtime or build
-dependency. *That decision no longer stands:* since 1.3.0 Diegesis is a required dependency and presents the close-up view.
-Its four reasons, checked again against Diegesis 1.0.0-beta.19.3 (1.3.2):
+dependency. *That decision no longer stands:* since 1.3.0 Diegesis presents the close-up view (a required dependency in 1.3.0,
+optional on both sides since 1.3.2, when the native host presents every view without it).
+Its four reasons, checked again against Diegesis 1.0.0-beta.19.3 and beta.19.4 (1.3.2):
 
 - *No artifact:* gone. Every release is published on CurseForge and Modrinth and resolved by exact file (ADR-7).
 - *No keyboard navigation between targets:* still so. The library's screen knows Escape, the inventory key, Tab for its
@@ -340,9 +341,16 @@ above (two authorities for one click) is answered by keeping the library to pres
 
 The `CameraMixin` adapted under MIT stays for the native host, and the Diegesis notice stays with it.
 
-**1.3.2: Diegesis 1.0.0-beta.15 to beta.19.3.** Everything the library added or changed since beta.13 was audited item by
+**1.3.2: Diegesis 1.0.0-beta.15 to beta.19.4.** Everything the library added or changed since beta.13 was audited item by
 item (`docs/reports/1.3.2-diegesis-beta19.md` lists each with its verdict). The boundary above is unchanged: an empty
 schema, a logic that refuses everything, one ticket per view. What changed around it:
+
+- *Beta.19.4* (26 November 2026, after the first matrix): four fixes, and no file of `com.pockyl.diegesis.api` changed. None
+  needs Brewing code. Its inventory rows over the hotbar start over at each open (Brewing's scenes have none); blocks it hides are
+  read as air only while a chunk's mesh is built (Brewing hides none, and clear view stays off); with Spatial GUI it tells that
+  mod to leave every screen flat while a library session holds the camera, which keeps the working screen, the drawer and JEI's
+  pages flat in the Diegesis host (the native host has no such hook, and Spatial GUI is not tested here); and its own liquids no
+  longer show through their vessel (Brewing draws its own). Certified as the recommended file.
 
 - *Starting a session.* Beta.14 moved the library's hook from the head of `MultiPlayerGameMode.useItemOn` to its last
   listener of Forge's client `RightClickBlock` event, and drops the use packet only when it took the event. The game sends
@@ -399,6 +407,31 @@ schema, a logic that refuses everything, one ticket per view. What changed aroun
   effects already reach every watcher in both hosts under the player's accessibility options. Slots, placing and its physics, ghosts in slots, tanks and
   masses, seats, `PLAYER_FREE`, block sets and menu stations have nothing to attach to (no library slots, tanks or controls by
   design). Clear view stays off: its blocks fade more gently since beta.18, but a wall is still never made see-through.
+
+**1.3.2: Diegesis is optional on both sides.** The library only ever presents the view, so nothing of the work needs it: its
+`mods.toml` row is `mandatory=false` (the accepted range still holds wherever it is installed), and a game without it, on
+either side, presents every view with the native host, for every camera style, with the same work, items and results.
+
+- *Isolation.* `integration/diegesis/DiegesisPresence` names no library type and says whether the library is installed. Only
+  `BrewingStations` and `BrewingStationLogic` (common) and `DiegesisClientHost`, `BrewingStationBehavior`, `NoticeCaptions`,
+  `StationScenes` and `LibraryTint` (client) name library types, and every path into them asks `DiegesisPresence` first: the mod
+  constructor registers the stations only then (a failed registration is logged and leaves those views native), `DiegesisHost`
+  and `HostPreference` are the server's library-free boundary and `WorkshopHosts` the client's. `tools/check_linkage.py` refuses
+  any other shipped class that names a library type.
+- *One side without it.* A server without Diegesis keeps every player on the native host (`HostPreference`), issues no tickets
+  and never reaches the library. A client asks for the Diegesis host only when it has the library and so does its server (the
+  integrated server runs the client's own mods; a remote one names its mods in Forge's handshake), so it never posts the
+  session's use event to a server that could not confirm the session; the library would not begin a server station's session
+  there anyway. The protocol (7) and saves are unchanged: the server still learns only which host the client asks for.
+- *See-through hints.* `SeeThroughItems` uses `DiegesisClient.tinted` (through `LibraryTint`) when the library is installed, and
+  otherwise Brewing's own twin of it, adapted under MIT: the solid and cutout block sheets drawn through the translucent item
+  sheet (the chunk layers through the translucent layer, keeping their vertex format), opaque entity types through
+  `itemEntityTranslucentCull` of the same texture, the glint as it is, and every vertex at the hint's alpha.
+- *Tests.* The GameTests that name library types are registered only when it is loaded (`DiegesisGameTests`; Forge reads every
+  declared method of a `@GameTestHolder` class), and `HostBoundaryGameTests` runs either way. `-PnoDiegesis` leaves the library
+  out of every development runtime (`verifyDependencyGraph` then proves there is none); the dependency matrix adds
+  `gametest-without-diegesis`, `server-without-diegesis` (a start, where it used to be a loader refusal) and
+  `client-without-diegesis`.
 
 **Direct setup.** `KettleSetupService` (server) keeps a pure, bounded, debounced preview of the batch the Kettle's
 staged bottles and tray would make: the supported routes ranked by how much of the staged ingredients they use, the
@@ -497,9 +530,9 @@ the brewers' bodies, Patchouli is the Notebook's reference, and Ponder plays dem
 none is an alternate crafting engine: no clip end, rendered frame, page read or demonstration ever moves an item, claims a
 part, ticks a job, records history or awards anything.
 
-**Dependencies.** Diegesis (`[1.0.0-beta.15,1.0.0-beta.19.3]` since 1.3.2; 1.3.0 accepted beta.10 to beta.12, and 1.3.1,
-never published, beta.10 to beta.13), compiled against beta.15 and certified file by file with the release jar
-(`docs/RELEASING.md`). The floor is real: `DiegesisClient.addBehavior` and the library's network protocol 3 begin there. The
+**Dependencies.** Diegesis (`[1.0.0-beta.15,1.0.0-beta.19.4]` since 1.3.2; 1.3.0 accepted beta.10 to beta.12, and 1.3.1,
+never published, beta.10 to beta.13), optional on both sides since 1.3.2 (ADR-6, 1.3.2 update; required before), compiled
+against beta.15 and certified file by file with the release jar (`docs/RELEASING.md`). The floor is real: `DiegesisClient.addBehavior` and the library's network protocol 3 begin there. The
 ceiling is the last tested beta. Patchouli (`1.20.1-85`) and GeckoLib
 (`4.8.4`) are required on both sides. Ponder (`1.0.91`, with the Flywheel it needs) and playerAnimator (`1.0.2-rc1`) are
 optional client libraries, range-checked when present, the same ranges as the sister mods so one pack resolves one copy;
@@ -586,7 +619,7 @@ reads the local hand or practice state.
 | Handoff 12 Diegesis | A local part-volume and working-view substitute instead of the Diegesis library | Same interaction model; keyboard navigation and a no-camera mode are available | Diegesis lacks both and had no resolvable artifact (ADR-5). Superseded in 1.3.0: the library presents the view, over the same parts and keys |
 | Cinematic handoff, Diegesis | Not adopted in 1.2.0; its camera hook is adapted under MIT | Brewing kept one authority for parts, intents and jobs | Superseded in 1.3.0: Diegesis is the presentation host with an empty schema and no authority (ADR-6, 1.3.0 update) |
 | Library handoff, Ponder and playerAnimator | Optional client dependencies instead of required ones | Without them: Watch buttons disabled with a reason, no body poses; everything else unchanged | One pack resolves one copy with Create's bundled Ponder and the sister mods' ranges; servers never need them (ADR-7) |
-| Library handoff, Diegesis camera modes | INSTANT and EYE keep the native camera | The same domain, input and geometry in both hosts | The public API has no stationary-camera guarantee, as of beta.19.3 too (ADR-6, 1.3.0 and 1.3.2 updates) |
+| Library handoff, Diegesis camera modes | INSTANT and EYE keep the native camera | The same domain, input and geometry in both hosts | The public API has no stationary-camera guarantee, as of beta.19.4 too (ADR-6, 1.3.0 and 1.3.2 updates) |
 | Handoff, keyboard tool work | Holding the Work key moves the held tool in a steady circle around the work point at a speed set by the effort (gentle, normal, firm); the arrow and page keys move the work point | Keyboard play reaches the same work rates as the mouse with single keys | No key chords, and the server's bounds apply to both |
 | Handoff, datapack reload | `/reload` does not seal hands-on batches; their setup is in the payload and completion revalidates the recipe | A reload mid-batch changes nothing; unresolvable work is held | The handoff's "invalidate only what can no longer be validated" |
 | Assistance | The time multiplier has no hands-on counterpart; the band multiplier widens the Kettle's ideal heat band | Assistance keeps the full scoring range | Hands-on work has no cue clock to slow down |
