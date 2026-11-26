@@ -671,15 +671,20 @@ def run_dev_smoke(m: Matrix, case: Case) -> Result:
     text = log.read_text(errors='replace') if log.exists() else ''
     broken = text.count('the station scene of immersive_brewing:apothecary_mortar is broken')
     fallback = len(re.findall(r'did not present the working view at [-\d, ]+ \(the station scene could not be built\)', text))
-    evidence.update({'scene_errors_logged': broken, 'fallback_lines_logged': fallback})
+    # The library is asked again each time the Mortar's view is presented: the walkthrough's visit, the edge checks' visit and every
+    # return to that view from a screen over it. Each must log one diagnostic and one fallback line, never more.
+    presented = sum(1 for k in checks if k in ('host_mortar', 'overlay_mortar_host') or re.fullmatch(r'overlay_mortar_\w+_returns', k))
+    evidence.update({'scene_errors_logged': broken, 'fallback_lines_logged': fallback, 'mortar_presentations': presented})
     if log.exists():
         shutil.copy2(log, d / 'client.log')
     if not result['pass']:
         return Result('FAIL', f'{result["reason"]}; false checks {evidence["failed_checks"][:8]}', evidence)
-    if broken != 1 or fallback != 1:
-        return Result('FAIL', f'expected one scene error and one fallback line for the Mortar, logged {broken} and {fallback}', evidence)
-    return Result('PASS', 'invalid scene: native fallback for the stated reason, one diagnostic, no session left, the walkthrough\'s outputs exact; '
-                  'library failure in the middle of a view: the view, the bottle in hand and the batch went on natively', evidence)
+    if presented == 0 or broken != presented or fallback != presented:
+        return Result('FAIL', f'expected one scene error and one fallback line each of the {presented} times the Mortar was presented, '
+                              f'logged {broken} and {fallback}', evidence)
+    return Result('PASS', f'invalid scene: native fallback for the stated reason, one diagnostic each of the {presented} times the Mortar '
+                          'was presented, no session left, the walkthrough\'s outputs exact; library failure in the middle of a view: the '
+                          'view, the bottle in hand and the batch went on natively', evidence)
 
 
 def run_canary(m: Matrix, case: Case, decision: str | None) -> Result:
