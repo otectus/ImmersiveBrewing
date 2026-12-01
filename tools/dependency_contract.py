@@ -257,11 +257,9 @@ class RangeOracle:
 # The packaged contract
 # ---------------------------------------------------------------------------------------------------------------------
 
-def expand_template(text: str, props: dict[str, str], declared_range: str | None = None) -> str:
+def expand_template(text: str, props: dict[str, str]) -> str:
     """The source mods.toml as processResources expands it (${name} from gradle.properties)."""
     values = dict(props)
-    if declared_range is not None:
-        values['diegesis_version_range'] = declared_range
 
     def replace(match):
         name = match.group(1)
@@ -291,7 +289,7 @@ def dependency_rows(data: dict, mod_id: str, report: Report) -> dict[str, dict]:
 
 
 def audit_mods_toml(text: str, *, props: dict[str, str], manifest: dict, oracle: RangeOracle, source: str,
-                    declared_range: str | None = None, template: str | None = None) -> Report:
+                    template: str | None = None) -> Report:
     """One mods.toml (packaged or processed) against gradle.properties, the policy and the fixtures."""
     report = Report(f'contract of {source}')
     mod_id, mod_version = props['mod_id'], props['mod_version']
@@ -330,8 +328,6 @@ def audit_mods_toml(text: str, *, props: dict[str, str], manifest: dict, oracle:
         if row.get('ordering') != rule['ordering']:
             report.add('ordering', f'{dep}: ordering={row.get("ordering")!r}, policy says {rule["ordering"]!r}')
         want = props.get(rule['rangeProperty'])
-        if dep == 'diegesis' and declared_range is not None:
-            want = declared_range
         if want is None:
             report.add('range-property', f'{dep}: gradle.properties has no {rule["rangeProperty"]}')
         elif row.get('versionRange') != want:
@@ -362,12 +358,12 @@ def audit_mods_toml(text: str, *, props: dict[str, str], manifest: dict, oracle:
                 report.add('negative-inside-range', f'{dep}: negative fixture {fixture["id"]} ({fixture["version"]}) is inside {spec}')
     audit_policy(props, manifest, report)
     if template is not None:
-        audit_template(template, props, manifest, report, declared_range)
+        audit_template(template, props, manifest, report)
     return report
 
 
 def audit_policy(props: dict[str, str], manifest: dict, report: Report) -> None:
-    """Fixture roles and gradle.properties agree: one compile and one recommended Diegesis, one recommended per required library."""
+    """Fixture roles and the dependency policy agree: one recommended fixture per required library."""
     fixtures = manifest['fixtures']
     for rule in manifest['dependencies']:
         if rule['modId'] in ('forge', 'minecraft'):
@@ -379,22 +375,12 @@ def audit_policy(props: dict[str, str], manifest: dict, report: Report) -> None:
             report.add('recommended', f'{rule["modId"]} has {len(recommended)} recommended fixtures')
         if rule['mandatory'] and 'ceiling' not in rule:
             report.add('ceiling', f'{rule["modId"]}: no ceiling explanation in the policy')
-    by_role = lambda role: [f for f in fixtures if f['modId'] == 'diegesis' and role in f.get('roles', [])]
-    curse = lambda f: str(f.get('source', {}).get('curseforge', {}).get('file'))
-    compile_ = by_role('compile')
-    if len(compile_) != 1 or curse(compile_[0]) != props.get('diegesis_compile_curse_file'):
-        report.add('compile-fixture', f'diegesis_compile_curse_file={props.get("diegesis_compile_curse_file")} must be the one '
-                                      f'Diegesis fixture with the compile role ({[f["id"] for f in compile_]})')
-    recommended = by_role('recommended')
-    if len(recommended) != 1 or curse(recommended[0]) != props.get('diegesis_runtime_curse_file'):
-        report.add('runtime-fixture', f'diegesis_runtime_curse_file={props.get("diegesis_runtime_curse_file")} must be the one '
-                                      f'recommended Diegesis fixture ({[f["id"] for f in recommended]})')
 
 
-def audit_template(template: str, props: dict[str, str], manifest: dict, report: Report, declared_range: str | None) -> None:
+def audit_template(template: str, props: dict[str, str], manifest: dict, report: Report) -> None:
     """The source template, expanded as processResources does, declares the same rows the policy describes."""
     try:
-        data = tomllib.loads(expand_template(template, props, declared_range))
+        data = tomllib.loads(expand_template(template, props))
     except tomllib.TOMLDecodeError as e:
         report.add('template', f'the source mods.toml does not parse once expanded: {e}')
         return
@@ -431,11 +417,7 @@ def audit_jar(jar: Path, *, props: dict[str, str] | None = None, manifest: dict 
         report.add('toml', 'no META-INF/mods.toml')
         return report
     candidate = attributes.get('Candidate-Build')
-    declared = None
-    if candidate and allow_candidate:
-        match = re.search(r'Diegesis (\S+)', candidate)
-        declared = f'{props["diegesis_version_range"]},[{match.group(1)}]' if match else None
-    report = audit_mods_toml(text, props=props, manifest=manifest, oracle=oracle, source=jar.name, declared_range=declared,
+    report = audit_mods_toml(text, props=props, manifest=manifest, oracle=oracle, source=jar.name,
                              template=TEMPLATE.read_text(encoding='utf-8') if TEMPLATE.exists() else None)
     if attributes.get('Implementation-Version') != props['mod_version']:
         report.add('manifest-version', f'MANIFEST.MF Implementation-Version {attributes.get("Implementation-Version")!r} '
@@ -634,7 +616,7 @@ def install_manifest(props: dict[str, str], manifest: dict, oracle: RangeOracle)
             'curseforgeRelations': [{'slug': e['curseforgeSlug'], 'type': 'requiredDependency'} for e in required if e['curseforgeSlug']]
             + [{'slug': e['curseforgeSlug'], 'type': 'optionalDependency'} for e in optional if e['curseforgeSlug']],
             'notes': ['CurseForge relations name projects, not versions: install the exact recommended files (or any file inside '
-                      'the accepted range). Diegesis is optional; where the server and clients both have it, they use the same file.']}
+                      'the accepted range).']}
 
 
 def check_install_manifest(data: dict, manifest: dict) -> Report:
@@ -681,7 +663,7 @@ def readme_table(data: dict) -> str:
              '| --- | --- | --- | --- | --- |']
     lines += [row(e, 'required') for e in data['required']]
     lines += [row(e, 'optional') for e in data['optional']]
-    lines += ['', 'Wherever Diegesis is installed, use the Forge build (never a Fabric or NeoForge one), and only one copy.']
+    lines += ['']
     lines += [f'{e["name"]}: {e["note"]}' for e in data['required'] + data['optional'] if e.get('note')]
     lines.append(README_END)
     return '\n'.join(lines)

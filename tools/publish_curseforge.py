@@ -4,7 +4,7 @@
 Refuses to upload unless the jar's SHA-256 is the one in the release record and the record says approved (every required
 matrix case PASS for those bytes, clean provenance). Release notes are the CHANGELOG section of the version, refused while
 they describe the build as unreleased or in development. Relations come from the install manifest: CurseForge can only say
-"requires Patchouli" or "Diegesis is optional", not which versions, so the notes carry the exact accepted ranges and recommended
+"requires Patchouli", not which versions, so the notes carry the exact accepted ranges and recommended
 files. After the
 upload the file is fetched through the normal distribution path until it is available and its bytes and metadata are
 compared with the record. Needs CURSEFORGE_TOKEN (an upload token). Run only by release.yml's protected publish job.

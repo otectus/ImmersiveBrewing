@@ -1,5 +1,5 @@
-name: Dependency matrix (the certified Diegesis window)
-# The supported Diegesis files against one candidate jar (tools/run_dependency_matrix.py; docs/RELEASING.md). Runs for
+name: Dependency matrix
+# The production matrix for one candidate jar (tools/run_dependency_matrix.py; docs/RELEASING.md). Runs for
 # dependency or integration changes, on demand, and from release.yml before a release. A case that did not run is NOT RUN,
 # never PASS. Dedicated-server cases need the repository variable IB_ACCEPT_MINECRAFT_EULA=true (running a Minecraft server
 # accepts the Minecraft EULA; nothing here does that on its own). Client and two-client cases need a display and run on the
@@ -14,9 +14,6 @@ on:
       - tools/*.py
       - tools/contract/**
       - src/main/resources/META-INF/mods.toml
-      - src/main/resources/assets/immersive_brewing/diegesis/**
-      - src/main/java/com/otectus/immersivebrewing/integration/diegesis/**
-      - src/main/java/com/otectus/immersivebrewing/client/workshop/host/**
       - src/main/java/com/otectus/immersivebrewing/interaction/**
       - src/gameTest/**
       - src/smokeTest/**
@@ -54,8 +51,8 @@ jobs:
           python-version: '3.12'
       - name: Build the candidate once (and the reobfuscated smoke agent)
         run: ./gradlew --no-daemon build smokeTestJar
-      - name: GameTests per Diegesis, production servers, loader refusals, pack intersection, upstream discovery
-        run: python tools/run_dependency_matrix.py --kinds gametest server server-reject pack canary
+      - name: GameTests, production server and pack intersection
+        run: python tools/run_dependency_matrix.py --kinds gametest server pack
       - name: Results
         if: always()
         run: python tools/run_dependency_matrix.py --summary >> "$GITHUB_STEP_SUMMARY"
