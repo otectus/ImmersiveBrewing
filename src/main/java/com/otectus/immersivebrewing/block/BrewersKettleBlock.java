@@ -10,7 +10,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * An open copper cauldron with a lowered near rim over a wrought-iron firebox on a slate base (1.5.0 visual overhaul):
+ * An open copper cauldron with a flat, level rim over a wrought-iron firebox on a slate base (1.5.0 visual overhaul):
  * a bracketed walnut bottle rail in front, the spout carriage along the near rail, dose tray and 22.5-degree walnut
  * lectern on the left, paddle hook and iron by-product drawer on the right.
  */

@@ -35,7 +35,7 @@ Caption: Completed glowing Swiftness potions waiting on the Brewer's Kettle's fr
 
 08-kettle-sealed-linen.png
 Title: Sealed kettle cover
-Caption: Hand-painted woven linen cloth strapped over the kettle rim with a crimson wax seal while the batch pauses safely.
+Caption: The 3D domed copper lid with brass lugs and walnut handle seated flush atop the level cauldron rim, strapped with a woven linen sash and crimson wax seals.
 
 09-lantern-lit-workshop.png
 Title: Brewing at dusk

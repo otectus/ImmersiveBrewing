@@ -143,8 +143,15 @@ public final class BrewingRigs {
             if (settles() && since(fuel, now) < 12) RigClip.apply(model, KETTLE.animations(), "fuel_open", since(fuel, now), 1F, false);
             RigClip.move(model, "carriage", carriageX - 8.0, 0, 0);
             RigClip.applyProgress(model, KETTLE.animations(), "spout_open", (float) shown(spout, now), 1F);
-            if (!lidShown) RigClip.hide(model, "lid");
-            else if (settles() && since(seal, now) < 16) RigClip.apply(model, KETTLE.animations(), "lid_lift", since(seal, now), 1F, false);
+            if (!lidShown) {
+                model.getBone("lid").ifPresent(b -> {
+                    b.setRotX(0F);
+                    b.setRotY(0F);
+                    b.setRotZ(0F);
+                });
+                RigClip.move(model, "lid", 0, 0, -11.0);
+            }
+            if (settles() && since(seal, now) < 16) RigClip.apply(model, KETTLE.animations(), "lid_lift", since(seal, now), 1F, false);
             if (settles() && since(leaf, now) < 12) RigClip.apply(model, KETTLE.animations(), "page_turn", since(leaf, now), 1F, false);
             else RigClip.hide(model, "page");
         });

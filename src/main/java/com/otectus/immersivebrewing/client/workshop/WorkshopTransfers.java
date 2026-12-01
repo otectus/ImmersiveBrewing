@@ -45,8 +45,8 @@ public final class WorkshopTransfers {
     public static final long LIFT_MS = 140, TRAVEL_MS = 240, TIP_MS = 200, POUR_FLOW_MS = 520, DOSE_FLOW_MS = 420, FILL_FLOW_MS = 520,
             RETURN_MS = 260, SETTLE_MS = 120, PLACE_MS = 220, ACK_TIMEOUT_MS = 2500, EFFECT_WAIT_MS = 1500;
     public static final int MAX_PER_STATION = 8;
-    /** Carrying height (model pixels): a bottle's base clears the near rim, the spout pipe and the other bottles. */
-    public static final float CARRY_Y = 11.4F;
+    /** Carrying height (model pixels): a bottle's base clears the level kettle rim, the spout pipe and the other bottles. */
+    public static final float CARRY_Y = 12.6F;
 
     /** One moving object. Positions are model pixels of the north-authored station; tilt is degrees. */
     public static final class Transfer {

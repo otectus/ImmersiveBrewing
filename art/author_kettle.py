@@ -262,27 +262,31 @@ def author_station_kettle() -> None:
     px[113, 1] = PAL["C0"]
     # (120, 0) 8x8: Book dark walnut cover
     paint_rect(px, 120, 0, 8, 8, lambda x, y, w, h: "W3" if x == 0 or y == 0 else ("W0" if x == 7 or y == 7 else "W1"))
-    # (112, 8) 16x8: Sealed linen cover with weave + twine + wax seal
+    # (112, 8) 16x8: Left 12x8 woven linen sash + twine border; Right 4x8 crimson wax seal tile
     def linen_seal(x, y, w, h):
-        if x in (2, 13) or y == 4:
-            return "P0"  # twine cord
-        if 7 <= x <= 8 and 3 <= y <= 4:
-            return "E1" if (x == 7 and y == 3) else "E0"  # crisp 2x2 wax stamp
+        if x >= 12:
+            if x in (12, 15) or y in (0, 7):
+                return "E0"
+            if x == 13 and y in (1, 5):
+                return "E2"
+            return "E1"
+        if x in (0, 11):
+            return "P0"
         return "P3" if (x + y) % 2 == 0 else "P2"
     paint_rect(px, 112, 8, 16, 8, linen_seal)
 
     # ---- Lower Half (y = 32..63): Rig parts, dynamic paddles & small props ----
-    # 14. (0, 32) 16x16: Domed copper lid (top-left highlight + riveted ring + walnut knob at 10,32)
+    # 14. (0, 32) 16x16: Domed copper lid (top-left highlight + riveted copper rim)
     def lid_tex(x, y, w, h):
-        if x >= 10 and y < 6:
-            return "W4" if (x == 10 or y == 0) else ("W0" if x == 15 or y == 5 else "W2")
         if y == 0 or x == 0:
             return "C4"
         if y == h - 1 or x == w - 1:
             return "C0"
         if x == 1 or y == 1:
             return "C3"
-        return "C2" if (x + y) < 14 else "C1"
+        if x in (2, 13) and y in (2, 13):
+            return "C0"
+        return "C2" if (x + y) < 16 else "C1"
     paint_rect(px, 0, 32, 16, 16, lid_tex)
 
     # 15. (16, 32) 16x16: Copper spout pipe & carriage (left 8x16) + Brass tap/nozzle (right 8x16)
@@ -683,13 +687,13 @@ def _kettle_model(lit: bool) -> dict:
         forge_data={"block_light": 15} if lit else None,
     ))
 
-    # M2 Chamfered Copper Cauldron around interior [3..11] x [4..14], near rim y=10, side/back y=12
+    # M2 Chamfered Copper Cauldron around interior [3..11] x [4..14], flat level rim y=12 all around
     elements.append(_box("cauldron_floor", [3, 4, 4], [11, 5, 14], {
         "up": ("#sheet", 32, 16), "down": ("#sheet", v_x, v_y),
     }))
-    elements.append(_box("cauldron_wall_near", [3, 5, 3], [11, 10, 4], {
-        "north": ("#sheet", v_x, v_y + 11), "south": ("#sheet", 32, 8),
-        "east": ("#sheet", v_x, v_y + 11), "west": ("#sheet", v_x, v_y + 11),
+    elements.append(_box("cauldron_wall_near", [3, 5, 3], [11, 12, 4], {
+        "north": ("#sheet", v_x, v_y + 2), "south": ("#sheet", 32, 2),
+        "east": ("#sheet", v_x, v_y + 2), "west": ("#sheet", v_x, v_y + 2),
         "up": ("#sheet", v_x, v_y), "down": ("#sheet", v_x, v_y + 14),
     }))
     elements.append(_box("cauldron_wall_back", [3, 5, 14], [11, 12, 15], {
@@ -865,12 +869,16 @@ def author_kettle_rig() -> None:
                     {
                         "name": "lid",
                         "parent": "root",
-                        "pivot": [-7.0, 12.2, 15.0],
-                        "rotation": [-78.0, 0.0, 0.0],
+                        "pivot": [-7.0, 12.0, 15.0],
+                        "rotation": [-80.0, 0.0, 0.0],
                         "cubes": [
-                            _geo_cube([3.5, 12.2, 14.5], [7.0, 1.0, 7.0], 0, 32),
-                            _geo_cube([4.5, 13.2, 15.5], [5.0, 1.0, 5.0], 1, 33),
-                            _geo_cube([6.5, 14.2, 17.5], [1.0, 1.0, 1.0], 10, 32),
+                            _geo_cube([2.5, 12.0, 15.5], [9.0, 1.0, 9.0], 0, 32),
+                            _geo_cube([3.5, 12.0, 14.5], [7.0, 1.0, 1.0], 1, 32),
+                            _geo_cube([3.5, 12.0, 24.5], [7.0, 1.0, 1.0], 1, 46),
+                            _geo_cube([3.5, 13.0, 16.0], [7.0, 1.0, 8.0], 1, 33),
+                            _geo_cube([5.0, 14.0, 19.5], [1.0, 1.0, 1.0], 80, 0),
+                            _geo_cube([8.0, 14.0, 19.5], [1.0, 1.0, 1.0], 80, 0),
+                            _geo_cube([5.0, 15.0, 19.5], [4.0, 1.0, 1.0], 64, 8),
                         ],
                     },
                     {
