@@ -3,6 +3,7 @@
   "textures": [
     "src/main/resources/assets/immersive_brewing/textures/block/apparatus_common.png",
     "src/main/resources/assets/immersive_brewing/textures/block/station_kettle.png",
+    "src/main/resources/assets/immersive_brewing/textures/block/station_alembic.png",
     "src/main/resources/assets/immersive_brewing/textures/block/ember_bed.png",
     "src/main/resources/assets/immersive_brewing/textures/block/brew_still.png",
     "src/main/resources/assets/immersive_brewing/textures/block/brew_flow.png",
@@ -37,10 +38,13 @@
   ],
   "models": [
     "src/main/resources/assets/immersive_brewing/models/block/brewers_kettle.json",
-    "src/main/resources/assets/immersive_brewing/models/block/brewers_kettle_lit.json"
+    "src/main/resources/assets/immersive_brewing/models/block/brewers_kettle_lit.json",
+    "src/main/resources/assets/immersive_brewing/models/block/alembic.json",
+    "src/main/resources/assets/immersive_brewing/models/block/alembic_glass.json"
   ],
   "rigs": [
-    "src/main/resources/assets/immersive_brewing/geo/kettle_apparatus.geo.json"
+    "src/main/resources/assets/immersive_brewing/geo/kettle_apparatus.geo.json",
+    "src/main/resources/assets/immersive_brewing/geo/alembic_apparatus.geo.json"
   ],
   "particles": [
     "src/main/resources/assets/immersive_brewing/particles/steam.json",
@@ -53,6 +57,7 @@
   ],
   "java": [
     "src/main/java/com/otectus/immersivebrewing/client/render/ApparatusBits.java",
-    "src/main/java/com/otectus/immersivebrewing/client/render/KettleRenderer.java"
+    "src/main/java/com/otectus/immersivebrewing/client/render/KettleRenderer.java",
+    "src/main/java/com/otectus/immersivebrewing/client/render/AlembicRenderer.java"
   ]
 }

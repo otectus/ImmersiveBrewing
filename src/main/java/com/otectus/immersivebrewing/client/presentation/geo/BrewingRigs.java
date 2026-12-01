@@ -37,7 +37,7 @@ public final class BrewingRigs {
     public static final RigRenderer KETTLE = new RigRenderer("kettle_apparatus", ImmersiveBrewing.id("textures/block/station_kettle.png"));
     public static final RigRenderer MORTAR_TOOLS = new RigRenderer("mortar_tools");
     public static final RigRenderer MORTAR_STATION = new RigRenderer("mortar_station");
-    public static final RigRenderer ALEMBIC = new RigRenderer("alembic_apparatus");
+    public static final RigRenderer ALEMBIC = new RigRenderer("alembic_apparatus", ImmersiveBrewing.id("textures/block/station_alembic.png"));
     public static final RigRenderer RACK = new RigRenderer("apothecary_rack");
     static final RigRenderer[] ALL = {KETTLE, MORTAR_TOOLS, MORTAR_STATION, ALEMBIC, RACK};
 
@@ -232,6 +232,7 @@ public final class BrewingRigs {
             RigClip.applyProgress(model, ALEMBIC.animations(), "diverter_swing", (float) shown(route, now), 1F);
             if (settles() && since(route, now) < 10) RigClip.apply(model, ALEMBIC.animations(), "receiver_seat", since(route, now), 1F, false);
             if (flowing && settles()) RigClip.apply(model, ALEMBIC.animations(), "drip_pulse", now, 1F, true);
+            else if (!flowing) RigClip.hide(model, "drip");
         });
     }
 

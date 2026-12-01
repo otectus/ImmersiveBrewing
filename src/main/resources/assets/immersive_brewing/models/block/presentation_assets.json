@@ -2,6 +2,7 @@
   "textures": {
     "apparatus_common": "immersive_brewing:block/apparatus_common",
     "station_kettle": "immersive_brewing:block/station_kettle",
+    "station_alembic": "immersive_brewing:block/station_alembic",
     "ember_bed": "immersive_brewing:block/ember_bed",
     "brew_still": "immersive_brewing:block/brew_still",
     "brew_flow": "immersive_brewing:block/brew_flow",
@@ -57,6 +58,29 @@
       "faces": {
         "north": {
           "texture": "#station_kettle",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        0
+      ],
+      "faces": {
+        "north": {
+          "texture": "#station_alembic",
           "uv": [
             0,
             0,

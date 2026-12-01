@@ -949,7 +949,7 @@ def files():
         out[ASSETS / f'blockstates/{block}.json'] = blockstate(block)
     # Additional model dependency keeps presentation-only materials and cutout effect masks in the block atlas.
     presentation = [
-        'apparatus_common', 'station_kettle', 'ember_bed', 'brew_still', 'brew_flow', 'fx_shadow',
+        'apparatus_common', 'station_kettle', 'station_alembic', 'ember_bed', 'brew_still', 'brew_flow', 'fx_shadow',
         'apparatus_ceramic', 'apparatus_paper', 'apparatus_neutral', 'apparatus_steel', 'apparatus_wood',
     ] + ['fx_' + n for n in ('bubble', 'ripple', 'foam', 'flame', 'shard', 'flake', 'spark')]
     out[ASSETS / 'models/block/presentation_assets.json'] = {

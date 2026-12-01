@@ -2,197 +2,297 @@
   "parent": "block/block",
   "render_type": "minecraft:translucent",
   "textures": {
-    "particle": "immersive_brewing:block/alembic_glass",
-    "glass": "immersive_brewing:block/alembic_glass"
+    "particle": "immersive_brewing:block/station_alembic",
+    "glass": "immersive_brewing:block/station_alembic"
   },
   "elements": [
     {
+      "name": "sight_glass",
       "from": [
-        2.8,
-        4.2,
-        5.05
+        4.5,
+        5.0,
+        4.2
       ],
       "to": [
-        6.8,
-        8.4,
-        5.15
+        5.5,
+        8.6,
+        5.2
       ],
       "faces": {
         "north": {
           "texture": "#glass",
           "uv": [
-            2.8,
-            7.6,
-            6.8,
-            11.8
+            11.25,
+            0.0,
+            11.375,
+            0.9
           ]
         },
         "south": {
           "texture": "#glass",
           "uv": [
-            2.8,
-            7.6,
-            6.8,
-            11.8
-          ]
-        }
-      }
-    },
-    {
-      "from": [
-        10.4,
-        7.4,
-        9.6
-      ],
-      "to": [
-        14.0,
-        12.0,
-        15.0
-      ],
-      "faces": {
-        "north": {
-          "texture": "#glass",
-          "uv": [
-            10.4,
-            4.0,
-            14.0,
-            8.6
-          ]
-        },
-        "south": {
-          "texture": "#glass",
-          "uv": [
-            10.4,
-            4.0,
-            14.0,
-            8.6
+            11.25,
+            0.0,
+            11.375,
+            0.9
           ]
         },
         "east": {
           "texture": "#glass",
           "uv": [
-            9.6,
-            4.0,
-            15.0,
-            8.6
+            11.25,
+            0.0,
+            11.375,
+            0.9
           ]
         },
         "west": {
           "texture": "#glass",
           "uv": [
-            9.6,
-            4.0,
-            15.0,
-            8.6
-          ]
-        }
-      }
-    },
-    {
-      "from": [
-        11.8,
-        3,
-        3.4
-      ],
-      "to": [
-        15.0,
-        5.8,
-        7.2
-      ],
-      "faces": {
-        "north": {
-          "texture": "#glass",
-          "uv": [
-            11.8,
-            10.2,
-            15.0,
-            13
-          ]
-        },
-        "south": {
-          "texture": "#glass",
-          "uv": [
-            11.8,
-            10.2,
-            15.0,
-            13
-          ]
-        },
-        "east": {
-          "texture": "#glass",
-          "uv": [
-            3.4,
-            10.2,
-            7.2,
-            13
-          ]
-        },
-        "west": {
-          "texture": "#glass",
-          "uv": [
-            3.4,
-            10.2,
-            7.2,
-            13
+            11.25,
+            0.0,
+            11.375,
+            0.9
           ]
         },
         "up": {
           "texture": "#glass",
           "uv": [
-            11.8,
-            3.4,
-            15.0,
-            7.2
+            11.25,
+            0.0,
+            11.375,
+            0.25
+          ]
+        },
+        "down": {
+          "texture": "#glass",
+          "uv": [
+            11.25,
+            0.0,
+            11.375,
+            0.25
           ]
         }
       }
     },
     {
+      "name": "cond_glass_core",
       "from": [
-        12.8,
-        5.8,
-        4.6
+        10.4,
+        7.8,
+        10.4
       ],
       "to": [
         14.0,
-        6.6,
-        5.8
+        11.8,
+        14.0
       ],
       "faces": {
-        "north": {
-          "texture": "#glass",
-          "uv": [
-            12.8,
-            9.4,
-            14.0,
-            10.2
-          ]
-        },
-        "south": {
-          "texture": "#glass",
-          "uv": [
-            12.8,
-            9.4,
-            14.0,
-            10.2
-          ]
-        },
         "east": {
           "texture": "#glass",
           "uv": [
-            4.6,
-            9.4,
-            5.8,
-            10.2
+            10.0,
+            0.0,
+            10.45,
+            1.0
           ]
         },
         "west": {
           "texture": "#glass",
           "uv": [
-            4.6,
-            9.4,
-            5.8,
-            10.2
+            10.0,
+            0.0,
+            10.45,
+            1.0
+          ]
+        },
+        "north": {
+          "texture": "#glass",
+          "uv": [
+            10.0,
+            0.0,
+            10.45,
+            1.0
+          ]
+        },
+        "south": {
+          "texture": "#glass",
+          "uv": [
+            10.0,
+            0.0,
+            10.45,
+            1.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "cond_glass_ns",
+      "from": [
+        10.9,
+        7.8,
+        10.0
+      ],
+      "to": [
+        13.5,
+        11.8,
+        14.4
+      ],
+      "faces": {
+        "north": {
+          "texture": "#glass",
+          "uv": [
+            10.0,
+            0.0,
+            10.325,
+            1.0
+          ]
+        },
+        "south": {
+          "texture": "#glass",
+          "uv": [
+            10.0,
+            0.0,
+            10.325,
+            1.0
+          ]
+        },
+        "east": {
+          "texture": "#glass",
+          "uv": [
+            10.5,
+            0.0,
+            11.05,
+            1.0
+          ]
+        },
+        "west": {
+          "texture": "#glass",
+          "uv": [
+            10.5,
+            0.0,
+            11.05,
+            1.0
+          ]
+        }
+      }
+    },
+    {
+      "name": "receiver_glass_body",
+      "from": [
+        11.9,
+        3.0,
+        3.5
+      ],
+      "to": [
+        14.9,
+        5.8,
+        7.1
+      ],
+      "faces": {
+        "north": {
+          "texture": "#glass",
+          "uv": [
+            10.0,
+            2.0,
+            10.375,
+            2.7
+          ]
+        },
+        "south": {
+          "texture": "#glass",
+          "uv": [
+            10.0,
+            2.0,
+            10.375,
+            2.7
+          ]
+        },
+        "east": {
+          "texture": "#glass",
+          "uv": [
+            10.0,
+            2.0,
+            10.45,
+            2.7
+          ]
+        },
+        "west": {
+          "texture": "#glass",
+          "uv": [
+            10.0,
+            2.0,
+            10.45,
+            2.7
+          ]
+        },
+        "up": {
+          "texture": "#glass",
+          "uv": [
+            10.625,
+            2.0,
+            11.0,
+            2.9
+          ]
+        },
+        "down": {
+          "texture": "#glass",
+          "uv": [
+            10.625,
+            2.0,
+            11.0,
+            2.9
+          ]
+        }
+      }
+    },
+    {
+      "name": "receiver_glass_neck",
+      "from": [
+        12.7,
+        5.8,
+        4.5
+      ],
+      "to": [
+        14.1,
+        6.8,
+        5.9
+      ],
+      "faces": {
+        "north": {
+          "texture": "#glass",
+          "uv": [
+            11.25,
+            2.0,
+            11.425,
+            2.25
+          ]
+        },
+        "south": {
+          "texture": "#glass",
+          "uv": [
+            11.25,
+            2.0,
+            11.425,
+            2.25
+          ]
+        },
+        "east": {
+          "texture": "#glass",
+          "uv": [
+            11.25,
+            2.0,
+            11.425,
+            2.25
+          ]
+        },
+        "west": {
+          "texture": "#glass",
+          "uv": [
+            11.25,
+            2.0,
+            11.425,
+            2.25
           ]
         }
       }

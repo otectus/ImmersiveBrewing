@@ -21,6 +21,7 @@ public final class RenderBits {
     private static final ResourceLocation BREW_FLOW = new ResourceLocation("immersive_brewing", "block/brew_flow");
     private static final ResourceLocation EMBER_BED = new ResourceLocation("immersive_brewing", "block/ember_bed");
     private static final ResourceLocation KETTLE_SHEET = new ResourceLocation("immersive_brewing", "block/station_kettle");
+    private static final ResourceLocation ALEMBIC_SHEET = new ResourceLocation("immersive_brewing", "block/station_alembic");
     private static final ResourceLocation FX_SHADOW = new ResourceLocation("immersive_brewing", "block/fx_shadow");
     private static final java.util.Map<String,ResourceLocation> EFFECT_TEXTURES=new java.util.HashMap<>();
     private static final float[] VESSEL_X = {-.55F,.55F,1,1,.55F,-.55F,-1,-1};
@@ -58,6 +59,7 @@ public final class RenderBits {
     public static TextureAtlasSprite brewFlow() { return atlas(BREW_FLOW); }
     public static TextureAtlasSprite emberBed() { return atlas(EMBER_BED); }
     public static TextureAtlasSprite kettleSheet() { return atlas(KETTLE_SHEET); }
+    public static TextureAtlasSprite alembicSheet() { return atlas(ALEMBIC_SHEET); }
     public static TextureAtlasSprite shadow() { return atlas(FX_SHADOW); }
     public static TextureAtlasSprite paleStone() { return MaterialKind.PESTLE.sprite(); }
 
@@ -230,6 +232,19 @@ public final class RenderBits {
                 x-width/2,y+height,z,x-width/2,y,z,x+width/2,y,z,x+width/2,y+height,z);
         spriteQuad(pose,buffers,sprite,argb,light,-1,0,0,true,
                 x,y+height,z-width/2,x,y,z-width/2,x,y,z+width/2,x,y+height,z+width/2);
+    }
+
+    /** Crossed vertical diagonal planes sampling a cutout region on an authored sprite sheet (e.g., helical condenser coil). */
+    public static void crossedSheetPlanes(PoseStack pose, MultiBufferSource buffers, TextureAtlasSprite sprite,
+                                          float x0, float y0, float z0, float x1, float y1, float z1,
+                                          float u0Px, float v0Px, float u1Px, float v1Px, int sheetW, int sheetH,
+                                          int argb, int light) {
+        float u0 = sprite.getU(u0Px * 16F / sheetW), u1 = sprite.getU(u1Px * 16F / sheetW);
+        float v0 = sprite.getV(v0Px * 16F / sheetH), v1 = sprite.getV(v1Px * 16F / sheetH);
+        spriteQuad(pose, buffers, sprite, argb, light, 0.707F, 0F, 0.707F, true,
+                x0, y1, z0, x0, y0, z0, x1, y0, z1, x1, y1, z1, u0, v0, u1, v1);
+        spriteQuad(pose, buffers, sprite, argb, light, -0.707F, 0F, 0.707F, true,
+                x1, y1, z0, x1, y0, z0, x0, y0, z1, x0, y1, z1, u0, v0, u1, v1);
     }
 
     /** A single upright silhouette; callers turn it toward the camera to avoid intersecting flame planes. */

@@ -7,45 +7,51 @@ import com.otectus.immersivebrewing.batch.Operation;
 import com.otectus.immersivebrewing.block.StationBlock;
 import com.otectus.immersivebrewing.blockentity.AlembicBlockEntity;
 import com.otectus.immersivebrewing.blockentity.StationVisual;
+import com.otectus.immersivebrewing.client.presentation.BrewingPalette;
 import com.otectus.immersivebrewing.client.presentation.PresentationPolicy;
+import com.otectus.immersivebrewing.client.presentation.PresentationScope;
 import com.otectus.immersivebrewing.client.presentation.StationAnchors;
+import com.otectus.immersivebrewing.client.presentation.geo.BrewingRigs;
 import com.otectus.immersivebrewing.client.workshop.WorkshopTargets;
+import com.otectus.immersivebrewing.config.ClientConfig;
 import com.otectus.immersivebrewing.registry.ModItems;
 import com.otectus.immersivebrewing.workshop.AlembicProcess;
 import com.otectus.immersivebrewing.workshop.WorkshopKind;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.alchemy.PotionUtils;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.Vec3;
 
 /**
- * The Alembic in the world (handoff 9.2), followed through the machine: the charge boils behind the boiler's sight
- * window; vapour rises through the neck into the glass condenser jacket, where the copper coil runs down through the
- * coolant (its level visible); the condensate reaches the diverter, whose lever sends it to the receiver flask or the
- * separate waste crock. Clarity is told by the drops themselves: cloudy early drops are milky, large and slow; the clear
- * heart falls in small bright drops at a steady rhythm; the late haze is faint and irregular. The coolant handwheel, the
- * burner dial, the clamp lever and the purify / reclaim fitting have different shapes as well as colours.
+ * World renderer for the overhauled Alembic (sections 6.3 & 7.4): vertical cucurbit sight strip with charge fill &
+ * boiling bubbles, firebox embers & flames, crossed-plane helical copper condenser coil in translucent coolant, Section 7.4
+ * fraction clarity drops (cloudy heads, clear bright-glinted heart, hazy tails) + pooled blocked drop, reclamation salt
+ * sieve/crust, contact shadows, 1..5 brass reward pips, and sheet-sampled fallback hardware when rigs are off.
  */
 public class AlembicRenderer implements BlockEntityRenderer<AlembicBlockEntity> {
-    /** Per condensate stage (none, cloudy, clearing, clear, haze rising, hazy): colour and opacity, drop size, period in ticks. */
-    private static final int[] CONDENSATE = {0x00000000, 0xD8D8D0C0, 0xC4E0E8E2, 0xB0E8F6FF, 0xA8D8D0A8, 0x88C8B888};
-    private static final double[] DROP_SIZE = {0, 0.34, 0.26, 0.18, 0.24, 0.22};
+    private static final int SHEET_W = 128;
+    private static final int SHEET_H = 64;
+    private static final float PX = 1F / 16F;
+
+    /** Drop diameter (px) and period (ticks) per Condensate stage: NONE, CLOUDY, CLEARING, CLEAR, HAZE_RISING, HAZY. */
+    private static final double[] DROP_SIZE = {0, 0.36, 0.28, 0.20, 0.25, 0.24};
     private static final double[] DROP_PERIOD = {1, 16, 11, 7, 10, 13};
 
     public AlembicRenderer(BlockEntityRendererProvider.Context context) {}
 
     @Override
     public void render(AlembicBlockEntity be, float partialTick, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
-        net.minecraft.world.level.Level scope = com.otectus.immersivebrewing.client.presentation.PresentationScope.enter(be.getLevel());
+        Level scope = PresentationScope.enter(be.getLevel());
         try {
             renderScoped(be, partialTick, pose, buffers, light, overlay);
         } finally {
-            com.otectus.immersivebrewing.client.presentation.PresentationScope.exit(scope);
+            PresentationScope.exit(scope);
         }
     }
 
@@ -54,226 +60,315 @@ public class AlembicRenderer implements BlockEntityRenderer<AlembicBlockEntity> 
         RenderBits.face(pose, be.getBlockState().getValue(StationBlock.FACING));
         Level level = be.getLevel();
         long time = level == null ? 0 : level.getGameTime();
+        double now = time + partialTick;
         WorkshopTargets.View view = WorkshopTargets.view(be, WorkshopKind.ALEMBIC);
         boolean active = view.state() == JobState.RUNNING && be.visual().active();
         double motion = active ? PresentationPolicy.current().decorativeMotion() : 0;
         boolean animate = motion > 0;
         CompoundTag a = view.alembic();
         CompoundTag snap = view.snapshot();
-        TextureAtlasSprite glass = ApparatusBits.plain();
+        TextureAtlasSprite sheet = RenderBits.alembicSheet();
 
-        // The bottles waiting to be charged, on their stand in front.
+        // Bottles staged on the oiled walnut input tray (front right) with soft contact shadows.
         for (int i = 0; i < AlembicBlockEntity.INPUT_SIZE; i++) {
             ItemStack s = be.inventory().getStackInSlot(AlembicBlockEntity.INPUT + i);
-            ApparatusBits.bottleScaled(pose,buffers,level,s,1.6+(i%3)*2.0,3.4,1.6+(i/3)*2.0,.85F,light);
+            if (s.isEmpty()) continue;
+            double bx = 1.6 + (i % 3) * 2.0;
+            double bz = 1.6 + (i / 3) * 2.0;
+            WorkshopRenderBits.contactShadow(pose, buffers, bx, 3.4, bz, 0.0, 0.95, light);
+            ApparatusBits.bottleScaled(pose, buffers, level, s, bx, 3.4, bz, 0.85F, light);
         }
 
-        // The charge in the boiler, seen through the window: its colour, its level falling as it distils, bubbling with heat.
+        // Burner firebox embers & flames inside the front hearth arch (x=3..7, y=2.1..3.2, z=4.3..5.1).
+        int burner = a.getByte("burner");
+        boolean clamped = a.getBoolean("clamped");
+        if (burner > 0 && (clamped || view.state() == JobState.RUNNING)) {
+            drawFirebox(pose, buffers, burner, time, partialTick, motion);
+        }
+
+        // Boiler charge read through the vertical 1 px front sight strip (x=4.6..5.4, y=5.05..8.5, z=4.35..5.05).
         ItemStack charge = snap.contains("charge") ? ItemStack.of(snap.getCompound("charge")) : ItemStack.EMPTY;
         boolean purifying = view.operation() == Operation.PURIFY && !charge.isEmpty();
         boolean reclaiming = view.operation() == Operation.RECLAIM;
         boolean activeReclaim = reclaiming && active;
         double temp = a.getByte("temp") / 100.0;
         if (purifying || reclaiming) {
-            int color = charge.isEmpty() ? 0x8A6A9A : PotionUtils.getColor(charge);
-            color = RenderBits.darken(color, (float) (0.7 + temp * 0.3));
+            int baseRgb = charge.isEmpty() ? BrewingPalette.COPPER_2 : PotionUtils.getColor(charge);
+            int darkened = RenderBits.darken(baseRgb, (float) (0.72 + temp * 0.28));
             double fraction = a.getByte("fraction") / 100.0;
-            double fill = 1.0 + Math.min(3.8, snap.getInt("chargeCount") * 0.7) * (1 - fraction * 0.6);
-            ApparatusBits.clearBox(pose, buffers, glass, 2.3, 3.6, 5.7, 7.3, 3.6 + fill, 10.9, 0xD0000000 | color, light);
+            float fillTarget = Mth.clamp((float) ((0.28 + Math.min(0.72, snap.getInt("chargeCount") * 0.14)) * (1.0 - fraction * 0.65)), 0.08F, 1.0F);
+            float fill = ApparatusBits.smoothFill(be, fillTarget, now);
+            int fillColor = BrewingPalette.withAlpha(darkened, 218);
+            double topY = 5.05 + fill * 3.45;
+            WorkshopRenderBits.translucentSheetBox(pose, buffers, RenderBits.brewStill(),
+                    4.6, 5.05, 4.35, 5.4, topY, 5.05,
+                    0, 0, 16, 16, 16, 16, fillColor, light);
             if (temp > 0.45 || activeReclaim) {
-                int bubbles = activeReclaim ? 3 : (int) Math.round((temp - 0.45) * 12);
+                int bubbles = activeReclaim ? 2 : (int) Math.round((temp - 0.45) * 6);
                 for (int i = 0; i < bubbles; i++) {
-                    double phase = animate ? ((time + partialTick) * 0.05 * motion + i * 0.29) % 1.0 : 0.5;
-                    double bx = 3 + (i * 1.3) % 4, by = 3.8 + phase * fill;
-                    RenderBits.upright(pose,buffers,"bubble",(float)bx/16,(float)by/16,5.75F/16,.8F/16,.8F/16,0x90E8F4F5,light);
+                    double phase = animate ? ((time + partialTick) * 0.06 * motion + i * 0.37) % 1.0 : 0.5;
+                    double by = 5.2 + phase * Math.max(0.4, (topY - 5.2));
+                    RenderBits.upright(pose, buffers, "bubble", 5.0F * PX, (float) by * PX, 4.30F * PX,
+                            0.65F * PX, 0.65F * PX, BrewingPalette.withAlpha(BrewingPalette.GLASS_GLINT, 175), light);
                 }
             }
-            // Vapour along the neck while it boils.
+            // Vapour wisp rising inside neck into swan bend while boiling.
             if (purifying && temp > 0.55) {
                 for (int i = 0; i < 3; i++) {
-                    // Reduced motion keeps a fixed process-path cue instead of hiding the vapour entirely.
-                    double phase = animate ? ((time + partialTick) * 0.04 * motion + i / 3.0) % 1.0 : (i + 0.5) / 3.0;
-                    double vx = 6.6 + phase * 4.6, vy = phase < 0.2 ? 12 + phase * 10 : 14.0;
-                    ApparatusBits.clearBox(pose, buffers, glass, vx - 0.3, vy - 0.25, 8.1, vx + 0.3, vy + 0.25, 8.7, (int) ((1 - phase) * 90) << 24 | 0xF4F8FF, light);
+                    double phase = animate ? ((time + partialTick) * 0.045 * motion + i / 3.0) % 1.0 : (i + 0.5) / 3.0;
+                    double vx = 6.2 + phase * 4.8;
+                    double vy = 14.5 - phase * 1.4;
+                    int alpha = Math.round((float) ((1.0 - phase) * 95.0));
+                    ApparatusBits.liquidFill(pose, buffers, vx - 0.25, vy - 0.2, 8.2, vx + 0.25, vy + 0.2, 8.8,
+                            1.0F, BrewingPalette.withAlpha(BrewingPalette.GLASS_BODY_RGB, alpha), light);
                 }
             }
         } else if (view.state() != null) {
             renderLegacyCharge(be, pose, buffers, light);
         }
 
-        // The charge funnel, the clamp lever on the hood and the purify / reclaim fitting beside it.
-        WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.COPPER,4.3,12.4,7.7,5.5,13.8,8.9,light);
-        WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.IRON,4.15,13.8,7.55,5.65,13.84,9.05,light);
-        WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.COPPER,3.8,13.8,7.2,6.0,14.6,7.55,light);
-        WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.COPPER,3.8,13.8,9.05,6.0,14.6,9.4,light);
-        WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.COPPER,3.8,13.8,7.55,4.15,14.6,9.05,light);
-        WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.COPPER,5.65,13.8,7.55,6.0,14.6,9.05,light);
-        boolean clamped = a.getBoolean("clamped");
-        // While a job exists its operation is authoritative; reclaimMode is only the idle setup preference.
+        // GeckoLib rig (reworked clamp, mode fitting/pointer, dial knob, plumbed handwheel, diverter, drip).
         boolean reclaimMode = view.state() == null ? snap.getBoolean("reclaimMode") : reclaiming;
         boolean receiver = a.getBoolean("receiver");
-        int condensateNow = Math.max(0, Math.min(CONDENSATE.length - 1, a.getByte("condensate")));
-        boolean condensing = purifying && clamped && a.getByte("burner") > 0 && a.getByte("valve") > 0 && condensateNow > 0 && a.getByte("fraction") < 100;
-        // The clamp lever, the fitting's pointer, the burner knob, the coolant handwheel and the diverter lever are a GeckoLib
-        // rig (ADR-7): they move to each new setting instead of jumping; the plain parts are the fallback.
-        boolean rigged = com.otectus.immersivebrewing.client.presentation.geo.BrewingRigs.alembic(be, pose, buffers, light, clamped, reclaimMode,
-                a.getByte("burner"), AlembicProcess.BURNER_STEPS, a.getByte("valve"), receiver, condensing);
+        int condensate = Math.max(0, Math.min(AlembicProcess.Condensate.values().length - 1, a.getByte("condensate")));
+        boolean blocked = purifying && clamped && burner > 0 && a.getByte("valve") > 0 && condensate > 0
+                && a.getByte("fraction") < 100 && receiver && a.getByte("toReceiver") >= 99;
+        boolean flowing = purifying && clamped && burner > 0 && a.getByte("valve") > 0 && condensate > 0 && a.getByte("fraction") < 100;
+        boolean rigged = BrewingRigs.alembic(be, pose, buffers, light, clamped, reclaimMode, burner,
+                AlembicProcess.BURNER_STEPS, a.getByte("valve"), receiver, flowing);
         if (!rigged) {
-            pose.pushPose();
-            pose.translate(1.8 / 16, 10.4 / 16, 8.3 / 16);
-            pose.mulPose(Axis.ZP.rotationDegrees(clamped ? 0 : 55));
-            WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.STEEL,-0.35,-0.35,-1.2,0.35,2.4,1.2,light);
-            WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.IRON,-0.5,2.0,-0.4,0.5,2.6,0.4,light);
-            pose.popPose();
-            pose.pushPose();
-            pose.translate(7.9 / 16, 11.4 / 16, 8.4 / 16);
-            WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.COPPER,0,-1.1,-1.1,0.4,1.1,1.1,light);
-            pose.mulPose(Axis.XP.rotationDegrees(reclaimMode ? 90 : 0));
-            WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.IRON,0.4,-0.15,-0.15,0.7,1.0,0.15,light);
-            pose.popPose();
+            drawFallbackControls(pose, buffers, sheet, clamped, reclaimMode, a.getByte("valve"), receiver, light);
         }
+
+        // Reclamation sieve in the copper charge funnel + salt crust buildup in funnel and receiver/waste area.
         if (reclaimMode) {
-            // The salt sieve sits in the funnel when the fitting reads "reclaim".
-            WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.CERAMIC,4.0,14.2,7.4,5.8,14.5,9.2,light);
+            WorkshopRenderBits.sheetBox(pose, buffers, sheet, 4.35, 14.2, 7.65, 6.05, 14.6, 9.35,
+                    96, 0, 104, 8, SHEET_W, SHEET_H, BrewingPalette.WHITE, light);
             if (reclaiming) {
                 double grown = snap.getByte("reclaimProgress") / 100.0;
                 for (int i = 0; i < 4; i++) {
-                    double sx = 4.3 + (i % 2) * 0.9, sz = 7.7 + (i / 2) * 0.9, h = 0.15 + grown * 0.45;
-                    WorkshopRenderBits.box(pose, buffers, sx - 0.2, 14.5, sz - 0.2, sx + 0.2, 14.5 + h, sz + 0.2, 0xFFF6F4EE, light);
+                    double sx = 4.65 + (i % 2) * 0.75;
+                    double sz = 7.95 + (i / 2) * 0.75;
+                    double h = 0.2 + grown * 0.55;
+                    WorkshopRenderBits.sheetBox(pose, buffers, sheet, sx - 0.18, 14.6, sz - 0.18, sx + 0.18, 14.6 + h, sz + 0.18,
+                            96, 16, 104, 24, SHEET_W, SHEET_H, BrewingPalette.WHITE, light);
+                }
+                if (grown > 0.15) {
+                    double crustH = 0.15 + grown * 0.55;
+                    WorkshopRenderBits.sheetBox(pose, buffers, sheet, 9.3, 2.5, 7.0, 10.3, 2.5 + crustH, 8.2,
+                            96, 16, 104, 24, SHEET_W, SHEET_H, BrewingPalette.WHITE, light);
                 }
                 if (activeReclaim) renderReclaimFlakes(pose, buffers, grown, time, partialTick, motion, light);
             }
         }
 
-        // The burner dial on the base and the coolant handwheel on the jacket: a knob and a wheel, never confused.
-        dial(pose, buffers, 8.5, 3.0, 2.0, a.getByte("burner"), AlembicProcess.BURNER_STEPS, light, !rigged);
-        if (!rigged) handwheel(pose, buffers, 15.2, 8.7, 12.2, a.getByte("valve"), light);
+        // Burner dial ticks (with guidance highlight at GUIDED/DETAILED) and fallback dial knob.
+        drawDial(pose, buffers, sheet, 8.5, 3.02, 2.0, burner, AlembicProcess.BURNER_STEPS, purifying, light, !rigged);
 
-        // Coolant in the glass jacket, and the copper coil running down through it.
+        // Helical copper condenser coil (2 crossed UV-mapped planes) + translucent coolant jacket level with meniscus.
+        RenderBits.crossedSheetPlanes(pose, buffers, sheet,
+                10.8F * PX, 7.9F * PX, 10.6F * PX,
+                13.6F * PX, 11.7F * PX, 13.8F * PX,
+                0, 32, 8, 40, SHEET_W, SHEET_H, BrewingPalette.WHITE, light);
         int capacity = Math.max(1, snap.getInt("coolantCapacity"));
-        double water = Math.min(1, snap.getInt("coolantMb") / (double) capacity);
-        if (water > 0) {
-            double waterY = 7.45 + water * 4.4;
-            ApparatusBits.clearBox(pose, buffers, glass, 10.6, 7.45, 9.8, 13.8, waterY, 14.8, 0x387BA9BC, light);
-            // The stronger top plane makes the coolant quantity readable through two layers of glass.
-            WorkshopRenderBits.surface(pose, buffers, 10.65, 9.85, 13.75, 14.75, waterY + 0.01, 0x887BA9BC, light);
-        }
-        for(int i=0;i<12;i++) {
-            double t0=i/12.0,t1=(i+1)/12.0;
-            Vec3 from=new Vec3(12.2+Math.cos(t0*Math.PI*6)*1.1,11.6-t0*4,12.3+Math.sin(t0*Math.PI*6)*1.6);
-            Vec3 to=new Vec3(12.2+Math.cos(t1*Math.PI*6)*1.1,11.6-t1*4,12.3+Math.sin(t1*Math.PI*6)*1.6);
-            Vec3 delta=to.subtract(from);
-            pose.pushPose();pose.translate(from.x/16,from.y/16,from.z/16);
-            pose.mulPose(new org.joml.Quaternionf().rotationTo(new org.joml.Vector3f(0,1,0),new org.joml.Vector3f((float)delta.x,(float)delta.y,(float)delta.z).normalize()));
-            WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.COPPER,-.2,0,-.2,.2,delta.length(),.2,light);
-            pose.popPose();
+        float waterTarget = Mth.clamp((float) (snap.getInt("coolantMb") / (double) capacity), 0F, 1F);
+        if (waterTarget > 0.01F) {
+            ApparatusBits.liquidFill(pose, buffers, 10.55, 7.85, 10.15, 13.85, 11.75, 14.25,
+                    waterTarget, BrewingPalette.withAlpha(BrewingPalette.GLASS_EDGE, 104), light);
         }
 
-        // The diverter's lever points at where the condensate goes: forward to the receiver, or to the right to the waste.
-        if (!rigged) {
-            pose.pushPose();
-            pose.translate(12.2 / 16, 7.4 / 16, 8.0 / 16);
-            pose.mulPose(Axis.YP.rotationDegrees(receiver ? 180 : -90));
-            WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.COPPER,-0.2,0,-0.2,0.2,0.3,2.0,light);
-            WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.WOOD,-0.35,0,1.7,0.35,0.6,2.2,light);
-            pose.popPose();
-        }
-
-        // Condensate drops at the active outlet: clarity in their opacity, size and rhythm, not only their colour.
-        int condensate = Math.max(0, Math.min(CONDENSATE.length - 1, a.getByte("condensate")));
-        boolean flowing = purifying && clamped && a.getByte("burner") > 0 && a.getByte("valve") > 0 && condensate > 0 && a.getByte("fraction") < 100;
+        // Section 7.4 condensate droplets (opacity + glint + rhythm) and blocked pooling bead at spout tip.
         if (flowing) {
-            double period = DROP_PERIOD[condensate];
-            // The heart drips at a steady rhythm; the haze comes irregularly.
-            boolean haze = condensate >= AlembicProcess.Condensate.HAZE_RISING.ordinal();
-            double jitter = haze ? Math.sin(time * 1.7 * motion) * 3 : 0;
-            double phase = animate ? ((((time + partialTick) * motion + jitter) % period) + period) % period / period : 0.5;
-            double size = DROP_SIZE[condensate];
-            double fromX = receiver ? 13.3 : 10.4, fromY = receiver ? 6.5 : 6.3, fromZ = receiver ? 5.2 : 7.9;
-            double toY = receiver ? 3.3 + a.getByte("toReceiver") / 100.0 * 2.3 : 3.4 + a.getByte("toWaste") / 100.0 * 1.6;
-            double y = fromY - (fromY - toY) * phase * phase;
-            RenderBits.upright(pose,buffers,"shard",(float)fromX/16,(float)(y-size*1.3)/16,(float)fromZ/16,(float)(size*3.2)/16,(float)(size*4.2)/16,CONDENSATE[condensate],light);
-            if (condensate == AlembicProcess.Condensate.CLEAR.ordinal()) {
-                WorkshopRenderBits.box(pose, buffers, fromX - 0.05, y + size * 0.3, fromZ - size - 0.02, fromX + 0.05, y + size * 0.6, fromZ - size, 0xFFFFFFFF, 0xF000F0);
+            int dropArgb = condensateColor(condensate, charge);
+            boolean clearHeart = condensate == AlembicProcess.Condensate.CLEAR.ordinal();
+            if (blocked) {
+                double swell = 0.28 + 0.08 * Math.sin((time + partialTick) * 0.22 * motion);
+                RenderBits.upright(pose, buffers, "droplet", 13.3F * PX, (float) (6.45 - swell) * PX, 5.2F * PX,
+                        (float) (swell * 3.0) * PX, (float) (swell * 3.0) * PX, dropArgb, light);
+            } else {
+                double period = DROP_PERIOD[condensate];
+                boolean haze = condensate >= AlembicProcess.Condensate.HAZE_RISING.ordinal();
+                double jitter = haze ? Math.sin(time * 1.7 * motion) * 3.0 : 0.0;
+                double phase = animate ? ((((time + partialTick) * motion + jitter) % period) + period) % period / period : 0.5;
+                double size = DROP_SIZE[condensate];
+                double fromX = receiver ? 13.3 : 9.8;
+                double fromY = receiver ? 6.5 : 6.2;
+                double fromZ = receiver ? 5.2 : 7.6;
+                double toY = receiver ? 3.2 + a.getByte("toReceiver") / 100.0 * 2.2 : 2.6 + a.getByte("toWaste") / 100.0 * 1.8;
+                double y = fromY - (fromY - toY) * phase * phase;
+                RenderBits.upright(pose, buffers, "shard", (float) fromX * PX, (float) (y - size * 1.3) * PX, (float) fromZ * PX,
+                        (float) (size * 3.2) * PX, (float) (size * 4.2) * PX,
+                        dropArgb, clearHeart ? BrewingPalette.FULL_BRIGHT : light);
+                if (clearHeart) {
+                    RenderBits.upright(pose, buffers, "spark", (float) fromX * PX, (float) y * PX, (float) (fromZ - size) * PX,
+                            0.65F * PX, 0.65F * PX, BrewingPalette.WHITE, BrewingPalette.FULL_BRIGHT);
+                }
             }
         }
-        // The receiver and the waste fill with what was routed to each, never with the whole run.
-        double toReceiver = a.getByte("toReceiver") / 100.0, toWaste = a.getByte("toWaste") / 100.0;
-        if (toReceiver > 0) {
-            var b = StationAnchors.ALEMBIC_RECEIVER_FILL;
-            int color = charge.isEmpty() ? 0xE8F4FF : WorkshopRenderBits.mix(PotionUtils.getColor(charge), 0xF4FAFF, 0.35);
-            ApparatusBits.clearBox(pose, buffers, glass, b.minX() * 16, b.minY() * 16, b.minZ() * 16, b.maxX() * 16,
-                    (b.minY() + (float) toReceiver * (b.maxY() - b.minY())) * 16, b.maxZ() * 16, 0xB0000000 | color, light);
-        }
-        if (toWaste > 0) ApparatusBits.clearBox(pose, buffers, glass, 9.05, 3.4, 6.65, 10.55, 3.4 + toWaste * 1.7, 8.75, 0xC04A5058, light);
 
-        // Finished output stands in front of the receiver, the reclaimed salt with it.
+        // Collected liquid in receiver flask (smooth fill, blended fraction look) & waste crock.
+        float toReceiver = a.getByte("toReceiver") / 100F;
+        if (toReceiver > 0.01F) {
+            var b = StationAnchors.ALEMBIC_RECEIVER_FILL;
+            int baseRgb = charge.isEmpty() ? BrewingPalette.GLASS_BODY_RGB
+                    : BrewingPalette.mix(PotionUtils.getColor(charge), BrewingPalette.GLASS_GLINT, 0.35F);
+            int rColor = condensate >= AlembicProcess.Condensate.HAZE_RISING.ordinal()
+                    ? BrewingPalette.mix(baseRgb, BrewingPalette.PAPER_1, 0.15F) : baseRgb;
+            ApparatusBits.liquidFill(pose, buffers, b.minX() * 16, b.minY() * 16, b.minZ() * 16,
+                    b.maxX() * 16, b.maxY() * 16, b.maxZ() * 16, toReceiver,
+                    BrewingPalette.withAlpha(rColor, 175), light);
+        }
+        float toWaste = a.getByte("toWaste") / 100F;
+        if (toWaste > 0.01F) {
+            ApparatusBits.liquidFill(pose, buffers, 9.3, 2.5, 6.9, 10.3, 4.9, 8.3,
+                    toWaste, BrewingPalette.withAlpha(BrewingPalette.SLATE_1, 195), light);
+        }
+
+        // Finished output waiting on receiver stand / waste crock, plus 1..5 brass quality reward pips.
         int shown = 0;
+        boolean anyOutputWaiting = false;
         for (int i = 0; i < AlembicBlockEntity.OUTPUT_SIZE && shown < 4; i++) {
             ItemStack s = be.inventory().getStackInSlot(AlembicBlockEntity.OUTPUT + i);
             if (s.isEmpty()) continue;
-            // Collected output waits beside the receiver it came from (the salt by the waste crock).
-            if (s.is(ModItems.SPENT_ALCHEMICAL_SALT.get())) WorkshopRenderBits.item(pose, buffers, level, s, 9.8, 3.05, 10.4, 0.14F, 0, 90, light, 30 + i);
-            else ApparatusBits.bottleScaled(pose,buffers,level,s,12.6+(shown%2)*1.8,3.4,8.4+(shown/2)*1.9,.7F,light);
+            anyOutputWaiting = true;
+            if (s.is(ModItems.SPENT_ALCHEMICAL_SALT.get())) {
+                WorkshopRenderBits.contactShadow(pose, buffers, 9.8, 3.02, 10.4, 0.0, 0.9, light);
+                WorkshopRenderBits.item(pose, buffers, level, s, 9.8, 3.05, 10.4, 0.14F, 0, 90, light, 30 + i);
+            } else {
+                double ox = 12.6 + (shown % 2) * 1.8;
+                double oz = 8.4 + (shown / 2) * 1.9;
+                WorkshopRenderBits.contactShadow(pose, buffers, ox, 3.0, oz, 0.0, 0.8, light);
+                ApparatusBits.bottleScaled(pose, buffers, level, s, ox, 3.1, oz, 0.7F, light);
+            }
             shown++;
+        }
+        if (view.state() == null && anyOutputWaiting && be.lastResult() != null) {
+            int q = be.lastResult().quality();
+            int pips = q >= 90 ? 5 : q >= 75 ? 4 : q >= 60 ? 3 : q >= 40 ? 2 : 1;
+            for (int p = 0; p < pips; p++) {
+                double px0 = 11.75 + p * 0.55;
+                WorkshopRenderBits.sheetBox(pose, buffers, sheet, px0, 3.01, 3.65, px0 + 0.38, 3.15, 4.02,
+                        120, 0, 124, 4, SHEET_W, SHEET_H, BrewingPalette.WHITE, BrewingPalette.FULL_BRIGHT);
+            }
         }
         pose.popPose();
     }
 
-    /** Sparse salt at the actual sieve and waste crock; reduced motion keeps fixed progress cues instead of a loop. */
+    /** Section 7.4 fraction appearance: 90% cloudy heads, 55% clear heart, 75% yellow-grey shifted hazy tails. */
+    private static int condensateColor(int condensate, ItemStack charge) {
+        int base = charge.isEmpty() ? BrewingPalette.GLASS_BODY_RGB : PotionUtils.getColor(charge);
+        return switch (AlembicProcess.Condensate.values()[condensate]) {
+            case CLOUDY -> BrewingPalette.withAlpha(BrewingPalette.mix(base, BrewingPalette.PAPER_3, 0.55F), 230);
+            case CLEARING -> BrewingPalette.withAlpha(BrewingPalette.mix(base, BrewingPalette.GLASS_BODY_RGB, 0.4F), 195);
+            case CLEAR -> BrewingPalette.withAlpha(BrewingPalette.mix(base, BrewingPalette.GLASS_GLINT, 0.35F), 140);
+            case HAZE_RISING -> BrewingPalette.withAlpha(BrewingPalette.mix(base, BrewingPalette.PAPER_1, 0.12F), 178);
+            case HAZY -> BrewingPalette.withAlpha(BrewingPalette.mix(base, BrewingPalette.PAPER_1, 0.15F), 192);
+            default -> BrewingPalette.withAlpha(base, 0);
+        };
+    }
+
+    /** Animated firebox ember bed & flame tongues in the arched cucurbit hearth opening. */
+    private static void drawFirebox(PoseStack pose, MultiBufferSource buffers, int burner, long time, float partialTick, double motion) {
+        float brightness = 0.45F + 0.55F * (Mth.clamp(burner, 1, AlembicProcess.BURNER_STEPS) / (float) AlembicProcess.BURNER_STEPS);
+        int emberTint = BrewingPalette.withAlpha(BrewingPalette.darken(BrewingPalette.WHITE, brightness), 255);
+        WorkshopRenderBits.sheetBox(pose, buffers, RenderBits.emberBed(), 3.1, 2.05, 4.45, 6.9, 3.15, 4.58,
+                0, 0, 16, 16, 16, 16, emberTint, BrewingPalette.FULL_BRIGHT);
+        int count = Math.min(4, Math.max(1, burner));
+        float t = (time + partialTick) * 0.22F;
+        for (int i = 0; i < count; i++) {
+            float x = 5.0F + (i - (count - 1) * 0.5F) * 0.85F;
+            float flicker = 1F + (float) motion * (0.06F * Mth.sin(t + i * 1.8F));
+            float h = (0.55F + burner * 0.32F) * flicker;
+            pose.pushPose();
+            pose.translate(x * PX, 2.1F * PX, 4.35F * PX);
+            RenderBits.uprightPlane(pose, buffers, "flame", 0.9F * PX, h * PX, BrewingPalette.WHITE, BrewingPalette.FULL_BRIGHT);
+            pose.popPose();
+        }
+    }
+
+    /** Sparse reclaimed salt flakes falling into the sieve and waste crock. */
     private static void renderReclaimFlakes(PoseStack pose, MultiBufferSource buffers, double progress, long time, float partialTick,
                                             double motion, int light) {
         int flakes = 1 + (int) Math.floor(Math.min(1, progress) * 2);
         for (int i = 0; i < flakes; i++) {
             double phase = motion > 0 ? ((time + partialTick) * 0.045 * motion + i / (double) flakes) % 1 : (i + 0.5) / flakes;
-            double x = 4.45 + i * 0.45;
+            double x = 4.65 + i * 0.45;
             double y = 15.15 - phase * 0.55;
-            double z = 7.9 + (i % 2) * 0.65;
-            RenderBits.upright(pose, buffers, "flake", (float) x / 16, (float) y / 16, (float) z / 16,
-                    0.45F / 16, 0.35F / 16, 0xD8F6F4EE, light);
+            double z = 8.0 + (i % 2) * 0.65;
+            RenderBits.upright(pose, buffers, "flake", (float) x * PX, (float) y * PX, (float) z * PX,
+                    0.45F * PX, 0.35F * PX, BrewingPalette.withAlpha(BrewingPalette.PAPER_3, 215), light);
         }
         double wastePhase = motion > 0 ? ((time + partialTick) * 0.035 * motion) % 1 : Math.min(0.85, 0.2 + progress * 0.65);
         double wasteY = 6.15 - wastePhase * 2.15;
-        RenderBits.upright(pose, buffers, "flake", 9.8F / 16, (float) wasteY / 16, 7.7F / 16,
-                0.55F / 16, 0.42F / 16, 0xC8D9D1C4, light);
+        RenderBits.upright(pose, buffers, "flake", 9.8F * PX, (float) wasteY * PX, 7.6F * PX,
+                0.55F * PX, 0.42F * PX, BrewingPalette.withAlpha(BrewingPalette.CERAMIC_2, 200), light);
     }
 
-    /** A flat dial knob on a vertical spindle (the burner). */
-    private static void dial(PoseStack pose, MultiBufferSource buffers, double x, double y, double z, int setting, int steps, int light, boolean knob) {
+    /** Burner dial ticks (with guidance notch at GUIDED/DETAILED) and sheet-sampled fallback knob. */
+    private static void drawDial(PoseStack pose, MultiBufferSource buffers, TextureAtlasSprite sheet,
+                                 double x, double y, double z, int setting, int steps, boolean highlightSuggested, int light, boolean knob) {
+        boolean showGuide = highlightSuggested && ClientConfig.guidance() != ClientConfig.Guidance.MINIMAL;
         for (int s = 0; s <= steps; s++) {
             double ang = Math.toRadians(-135 + s * (270.0 / steps));
-            double mx = x + Math.sin(ang) * 1.15, mz = z - Math.cos(ang) * 1.15;
-            WorkshopRenderBits.box(pose, buffers, mx - 0.07, y, mz - 0.07, mx + 0.07, y + 0.05, mz + 0.07, 0xFF3A322C, light);
+            double mx = x + Math.sin(ang) * 1.15;
+            double mz = z - Math.cos(ang) * 1.15;
+            boolean ideal = showGuide && (s == 2 || s == 3);
+            WorkshopRenderBits.sheetBox(pose, buffers, sheet, mx - 0.08, y, mz - 0.08, mx + 0.08, y + 0.06, mz + 0.08,
+                    ideal ? 124 : 32, 0, ideal ? 128 : 36, 4, SHEET_W, SHEET_H, BrewingPalette.WHITE,
+                    ideal ? BrewingPalette.FULL_BRIGHT : light);
         }
         if (!knob) return;
         pose.pushPose();
-        pose.translate(x / 16, y / 16, z / 16);
+        pose.translate(x * PX, y * PX, z * PX);
         pose.mulPose(Axis.YP.rotationDegrees(-(-135F + setting * (270F / steps))));
-        WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.IRON,-0.8,0,-0.8,0.8,1.0,0.8,light);
-        WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.COPPER,-0.15,1.0,-0.95,0.15,1.25,0.1,light);
+        WorkshopRenderBits.sheetBox(pose, buffers, sheet, -0.8, 0, -0.8, 0.8, 1.0, 0.8,
+                112, 0, 120, 8, SHEET_W, SHEET_H, BrewingPalette.WHITE, light);
+        WorkshopRenderBits.sheetBox(pose, buffers, sheet, -0.25, 1.0, -0.9, 0.25, 1.25, 0.1,
+                124, 0, 128, 4, SHEET_W, SHEET_H, BrewingPalette.WHITE, light);
         pose.popPose();
     }
 
-    /** A spoked handwheel turning about the jacket's side (the coolant valve). */
-    private static void handwheel(PoseStack pose, MultiBufferSource buffers, double x, double y, double z, int setting, int light) {
+    /** Fallback geometry drawn from station_alembic.png if the GeckoLib rig is temporarily unavailable. */
+    private static void drawFallbackControls(PoseStack pose, MultiBufferSource buffers, TextureAtlasSprite sheet,
+                                             boolean clamped, boolean reclaimMode, int valve, boolean receiver, int light) {
         pose.pushPose();
-        pose.translate(x / 16, y / 16, z / 16);
-        pose.mulPose(Axis.XP.rotationDegrees(setting * 70F));
-        for (int i=0;i<8;i++) {
-            double angle=i*Math.PI/4,next=(i+1)*Math.PI/4;
-            double y0=Math.cos(angle)*1.3,z0=Math.sin(angle)*1.3;
-            double dy=Math.cos(next)*1.3-y0,dz=Math.sin(next)*1.3-z0;
-            pose.pushPose();pose.translate(0,y0/16,z0/16);
-            pose.mulPose(Axis.XP.rotation((float)Math.atan2(dz,dy)));
-            WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.STEEL,-.18,-.12,-.12,.18,Math.hypot(dy,dz)+.12,.12,light);
-            pose.popPose();
-        }
-        WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.IRON,-.15,-1.2,-.12,.15,1.2,.12,light);
-        WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.IRON,-.15,-.12,-1.2,.15,.12,1.2,light);
+        pose.translate(2.2 * PX, 10.0 * PX, 8.3 * PX);
+        pose.mulPose(Axis.ZP.rotationDegrees(clamped ? 0 : 52));
+        WorkshopRenderBits.sheetBox(pose, buffers, sheet, -0.6, -0.4, -1.2, 0.4, 2.4, 1.2,
+                32, 32, 40, 40, SHEET_W, SHEET_H, BrewingPalette.WHITE, light);
+        WorkshopRenderBits.sheetBox(pose, buffers, sheet, -0.9, 2.0, -0.6, 0.3, 3.0, 0.6,
+                40, 32, 48, 40, SHEET_W, SHEET_H, BrewingPalette.WHITE, light);
+        pose.popPose();
+
+        pose.pushPose();
+        pose.translate(7.8 * PX, 11.6 * PX, 8.4 * PX);
+        WorkshopRenderBits.sheetBox(pose, buffers, sheet, -0.4, -1.0, -1.0, 0.6, 1.0, 1.0,
+                72, 0, 80, 8, SHEET_W, SHEET_H, BrewingPalette.WHITE, light);
+        pose.mulPose(Axis.XP.rotationDegrees(reclaimMode ? -180 : 0));
+        WorkshopRenderBits.sheetBox(pose, buffers, sheet, 0.1, -0.4, -0.5, 1.1, 1.0, 0.5,
+                56, 32, 64, 40, SHEET_W, SHEET_H, BrewingPalette.WHITE, light);
+        pose.popPose();
+
+        pose.pushPose();
+        pose.translate(15.0 * PX, 8.7 * PX, 12.2 * PX);
+        pose.mulPose(Axis.XP.rotationDegrees(valve * 70F));
+        WorkshopRenderBits.sheetBox(pose, buffers, sheet, -0.8, -0.5, -0.5, 0.2, 0.5, 0.5,
+                112, 0, 118, 6, SHEET_W, SHEET_H, BrewingPalette.WHITE, light);
+        WorkshopRenderBits.sheetBox(pose, buffers, sheet, 0.0, -2.5, -2.5, 1.0, 2.5, 2.5,
+                112, 16, 117, 21, SHEET_W, SHEET_H, BrewingPalette.WHITE, light);
+        pose.popPose();
+
+        pose.pushPose();
+        pose.translate(12.2 * PX, 7.0 * PX, 8.0 * PX);
+        pose.mulPose(Axis.YP.rotationDegrees(receiver ? -180 : -270));
+        WorkshopRenderBits.sheetBox(pose, buffers, sheet, -0.5, -0.4, -0.5, 0.5, 0.6, 0.5,
+                48, 32, 56, 40, SHEET_W, SHEET_H, BrewingPalette.WHITE, light);
+        WorkshopRenderBits.sheetBox(pose, buffers, sheet, -0.5, -0.8, 0.0, 0.5, 0.2, 2.0,
+                56, 32, 64, 40, SHEET_W, SHEET_H, BrewingPalette.WHITE, light);
         pose.popPose();
     }
 
-    /** A legacy purification or a passive reclamation: the bottles stay in the still while the job owns them. */
+    /** Legacy purification or passive reclamation fallback for unmigrated batches. */
     private static void renderLegacyCharge(AlembicBlockEntity be, PoseStack pose, MultiBufferSource buffers, int light) {
         if (be.view().state() == null || be.view().material().isEmpty()) return;
         for (int i = 0; i < Math.min(AlembicBlockEntity.INPUT_SIZE, be.view().servings()); i++) {
@@ -281,9 +376,10 @@ public class AlembicRenderer implements BlockEntityRenderer<AlembicBlockEntity> 
         }
         StationVisual visual = be.visual();
         if (visual.alembic().collectedFraction() > 0) {
-            var bounds = StationAnchors.ALEMBIC_RECEIVER_FILL;
-            float level = bounds.minY() + visual.alembic().collectedFraction() * (bounds.maxY() - bounds.minY());
-            RenderBits.surface(pose, buffers, bounds.minX(), bounds.minZ(), bounds.maxX(), bounds.maxZ(), level, 0xB0E8F4FF, light);
+            var b = StationAnchors.ALEMBIC_RECEIVER_FILL;
+            ApparatusBits.liquidFill(pose, buffers, b.minX() * 16, b.minY() * 16, b.minZ() * 16,
+                    b.maxX() * 16, b.maxY() * 16, b.maxZ() * 16,
+                    visual.alembic().collectedFraction(), BrewingPalette.withAlpha(BrewingPalette.GLASS_BODY_RGB, 175), light);
         }
     }
 

@@ -1342,6 +1342,20 @@ public class AlembicBlockEntity extends StationBlockEntity {
         return ledger != null && ledger.state() == JobState.RUNNING;
     }
 
+    /** Current active burner step (0..4) for dynamic block light level calculation. */
+    public int currentBurnerStep() {
+        if (level != null && level.isClientSide) {
+            var visual = view().visual();
+            if (!visual.active()) return 0;
+            return visual.alembic().heatSetting();
+        }
+        if (ledger != null && ledger.physical()) {
+            AlembicProcess p = liveProcess();
+            return ledger.state() == JobState.RUNNING && p != null && p.clamped() ? p.burner() : 0;
+        }
+        return litNow() ? 2 : 0;
+    }
+
     @Override
     public Component getDisplayName() {
         return Component.translatable("block.immersive_brewing.alembic");

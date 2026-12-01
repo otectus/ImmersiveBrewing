@@ -9,13 +9,13 @@
             "0": [
               0.0,
               0.0,
-              55.0
+              52.0
             ],
-            "0.8": {
+            "0.82": {
               "vector": [
                 0.0,
                 0.0,
-                -3.0
+                -3.5
               ],
               "easing": "easeInOutSine"
             },
@@ -41,13 +41,21 @@
               0.0,
               0.0
             ],
-            "1": {
+            "0.82": {
               "vector": [
-                -90.0,
+                -185.0,
                 0.0,
                 0.0
               ],
               "easing": "easeInOutSine"
+            },
+            "1": {
+              "vector": [
+                -180.0,
+                0.0,
+                0.0
+              ],
+              "easing": "easeOutQuad"
             }
           }
         }
@@ -63,13 +71,21 @@
               -180.0,
               0.0
             ],
+            "0.82": {
+              "vector": [
+                0.0,
+                -276.0,
+                0.0
+              ],
+              "easing": "easeInOutSine"
+            },
             "1": {
               "vector": [
                 0.0,
                 -270.0,
                 0.0
               ],
-              "easing": "easeInOutSine"
+              "easing": "easeOutQuad"
             }
           }
         }
@@ -77,6 +93,7 @@
     },
     "drip_pulse": {
       "animation_length": 1.0,
+      "loop": true,
       "bones": {
         "drip": {
           "scale": {
@@ -87,13 +104,13 @@
             ],
             "0.7": {
               "vector": [
-                1.12,
-                1.3,
-                1.12
+                1.1,
+                1.25,
+                1.1
               ],
               "easing": "easeInQuad"
             },
-            "0.8": {
+            "0.82": {
               "vector": [
                 1.0,
                 0.9,
@@ -108,8 +125,7 @@
             ]
           }
         }
-      },
-      "loop": true
+      }
     },
     "receiver_seat": {
       "animation_length": 0.5,
@@ -124,7 +140,7 @@
             "0.12": {
               "vector": [
                 0.0,
-                0.15,
+                0.14,
                 0.0
               ],
               "easing": "easeOutQuad"

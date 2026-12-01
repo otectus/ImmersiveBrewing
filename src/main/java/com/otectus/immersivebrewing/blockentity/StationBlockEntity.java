@@ -244,6 +244,9 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
         if (this instanceof BrewersKettleBlockEntity && incoming.kettle().draft() != old.kettle().draft()) {
             level.getChunkSource().getLightEngine().checkBlock(worldPosition);
         }
+        if (this instanceof AlembicBlockEntity && incoming.alembic().heatSetting() != old.alembic().heatSetting()) {
+            level.getChunkSource().getLightEngine().checkBlock(worldPosition);
+        }
     }
 
     public void effect(com.otectus.immersivebrewing.network.packet.StationEffectEvent.Kind kind, UUID job, int step, int index, int outcome) {

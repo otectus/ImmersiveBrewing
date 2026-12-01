@@ -118,6 +118,7 @@ public final class ClientSmokeTest {
     /** {@code edges}: only the presentation edges ({@link HostEdgeChecks}), without the walkthrough. */
     private static final boolean EDGES_ONLY = "edges".equals(VARIANT);
     private static final boolean V1_KETTLE_STATES = "v1_kettle_states".equals(VARIANT);
+    private static final boolean V3_ALEMBIC_STATES = "v3_alembic_states".equals(VARIANT);
     private static final RealJourney JOURNEY = new RealJourney(name -> shot(Minecraft.getInstance(), name), ClientSmokeTest::log);
     private static final java.util.Set<String> journeyScreens = java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<>());
     private static final int[] journeyAcks = new int[3];
@@ -331,6 +332,10 @@ public final class ClientSmokeTest {
         }
         if (V1_KETTLE_STATES) {
             v1KettleStatesPlan(mc);
+            return;
+        }
+        if (V3_ALEMBIC_STATES) {
+            v3AlembicStatesPlan(mc);
             return;
         }
         if (EDGES_ONLY) {
@@ -999,11 +1004,125 @@ public final class ClientSmokeTest {
         add("v1_done", () -> pendingShot == null, () -> checks.put("v1_states_captured", true));
     }
 
+    private static void v3AlembicStatesPlan(Minecraft mc) {
+        BlockPos aPos = alembicPos();
+        BlockPos a2Pos = aPos.offset(-4, 0, 0);
+        final FakePlayerHolder driver = new FakePlayerHolder();
+        add("v3_setup", ticks(5), () -> server(mc, (level, player) -> {
+            level.setDayTime(6000);
+            for (int dx = -6; dx <= 2; dx++) {
+                for (int dz = -2; dz <= 2; dz++) {
+                    level.setBlock(aPos.offset(dx, -1, dz), net.minecraft.world.level.block.Blocks.SPRUCE_PLANKS.defaultBlockState(), 3);
+                }
+            }
+            for (BlockPos p : List.of(aPos, a2Pos)) {
+                level.setBlock(p, ModBlocks.ALEMBIC.get().defaultBlockState().setValue(StationBlock.FACING, Direction.SOUTH), 3);
+                var al = (AlembicBlockEntity) level.getBlockEntity(p);
+                for (int i = 0; i < al.inventory().getSlots(); i++) al.inventory().setStackInSlot(i, ItemStack.EMPTY);
+            }
+            player.connection.teleport(aPos.getX() - 0.45, aPos.getY() + 0.02, aPos.getZ() + 1.95, -151.0F, 22.0F);
+            mc.options.hideGui = true;
+        }));
+        add("v3_shot_empty", ticks(12), () -> shot(mc, "01_empty_dry"));
+
+        add("v3_fill_jacket", ticks(6), () -> server(mc, (level, player) -> {
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.WATER_BUCKET));
+        }));
+        add("v3_fill_use", () -> mc.player.getMainHandItem().is(Items.WATER_BUCKET), () -> use(mc, aPos));
+        add("v3_jacket_ready", () -> workshop(mc, aPos).getInt("coolantMb") >= 1000, () -> server(mc, (level, player) -> {
+            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        }));
+        add("v3_shot_jacket", ticks(10), () -> shot(mc, "02_jacket_filled"));
+
+        add("v3_charge_unclamped", ticks(8), () -> server(mc, (level, player) -> {
+            var al = (AlembicBlockEntity) level.getBlockEntity(aPos);
+            for (int i = 0; i < 3; i++) al.inventory().setStackInSlot(AlembicBlockEntity.INPUT + i, PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.STRENGTH));
+            al.inventory().setStackInSlot(AlembicBlockEntity.FUEL, new ItemStack(Items.BLAZE_POWDER, 4));
+            var fp = driver.ensure(level, aPos);
+            al.openWorkingView(fp);
+            new com.otectus.immersivebrewing.testing.WorkshopHand(fp, aPos)
+                    .act(WorkshopParts.A_CHARGE, com.otectus.immersivebrewing.workshop.WorkshopAction.FINISH, 0);
+        }));
+        add("v3_shot_charged_unclamped", ticks(15), () -> shot(mc, "03_charged_unclamped"));
+
+        add("v3_clamp_cold", ticks(8), () -> server(mc, (level, player) -> {
+            var fp = driver.ensure(level, aPos);
+            new com.otectus.immersivebrewing.testing.WorkshopHand(fp, aPos)
+                    .act(WorkshopParts.A_CLAMP, com.otectus.immersivebrewing.workshop.WorkshopAction.SET_CONTROL, 1);
+        }));
+        add("v3_shot_clamped_cold", ticks(16), () -> shot(mc, "04_clamped_cold"));
+
+        add("v3_heating", ticks(8), () -> server(mc, (level, player) -> {
+            var fp = driver.ensure(level, aPos);
+            var hand = new com.otectus.immersivebrewing.testing.WorkshopHand(fp, aPos);
+            hand.act(WorkshopParts.A_BURNER, com.otectus.immersivebrewing.workshop.WorkshopAction.SET_CONTROL, 3);
+            hand.act(WorkshopParts.A_VALVE, com.otectus.immersivebrewing.workshop.WorkshopAction.SET_CONTROL, 2);
+        }));
+        add("v3_shot_heating", ticks(18), () -> shot(mc, "05_heating"));
+
+        add("v3_heads_enable", ticks(5), () -> { driver.alembicActive = true; });
+        add("v3_wait_heads", () -> {
+            server(mc, (level, player) -> driver.tickAlembic(level, aPos));
+            return workshop(mc, aPos).getCompound("alembic").getByte("condensate") == com.otectus.immersivebrewing.workshop.AlembicProcess.Condensate.CLOUDY.ordinal();
+        }, () -> {
+            driver.alembicActive = false;
+            shot(mc, "06_heads_waste");
+        });
+
+        add("v3_heart_enable", ticks(8), () -> { driver.alembicActive = true; });
+        add("v3_wait_heart", () -> {
+            server(mc, (level, player) -> driver.tickAlembic(level, aPos));
+            var alTag = workshop(mc, aPos).getCompound("alembic");
+            return alTag.getByte("condensate") == com.otectus.immersivebrewing.workshop.AlembicProcess.Condensate.CLEAR.ordinal()
+                    && alTag.getBoolean("receiver") && alTag.getByte("toReceiver") >= 25;
+        }, () -> {
+            driver.alembicActive = false;
+            shot(mc, "07_heart_receiver");
+        });
+
+        add("v3_tails_enable", ticks(8), () -> { driver.alembicActive = true; });
+        add("v3_wait_tails", () -> {
+            server(mc, (level, player) -> driver.tickAlembic(level, aPos));
+            var alTag = workshop(mc, aPos).getCompound("alembic");
+            return alTag.getByte("condensate") >= com.otectus.immersivebrewing.workshop.AlembicProcess.Condensate.HAZE_RISING.ordinal();
+        }, () -> {
+            driver.alembicActive = false;
+            shot(mc, "08_tails_hazy");
+        });
+
+        add("v3_reclaim_setup", ticks(8), () -> server(mc, (level, player) -> {
+            var al2 = (AlembicBlockEntity) level.getBlockEntity(a2Pos);
+            for (int i = 0; i < 3; i++) al2.inventory().setStackInSlot(AlembicBlockEntity.INPUT + i, PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.STRENGTH));
+            al2.inventory().setStackInSlot(AlembicBlockEntity.FUEL, new ItemStack(Items.BLAZE_POWDER, 4));
+            var fp2 = driver.ensure2(level, a2Pos);
+            al2.openWorkingView(fp2);
+            var hand = new com.otectus.immersivebrewing.testing.WorkshopHand(fp2, a2Pos);
+            hand.act(WorkshopParts.A_MODE, com.otectus.immersivebrewing.workshop.WorkshopAction.SET_CONTROL, 1);
+            hand.act(WorkshopParts.A_CHARGE, com.otectus.immersivebrewing.workshop.WorkshopAction.FINISH, 0);
+            player.connection.teleport(a2Pos.getX() - 0.45, a2Pos.getY() + 0.02, a2Pos.getZ() + 1.95, -151.0F, 22.0F);
+        }));
+        add("v3_wait_reclaim", () -> workshop(mc, a2Pos).getByte("reclaimProgress") >= 30, () -> shot(mc, "09_reclaim_mode"));
+
+        add("v3_finish_enable", ticks(8), () -> server(mc, (level, player) -> {
+            player.connection.teleport(aPos.getX() - 0.45, aPos.getY() + 0.02, aPos.getZ() + 1.95, -151.0F, 22.0F);
+            driver.alembicActive = true;
+        }));
+        add("v3_wait_finished", () -> {
+            server(mc, (level, player) -> driver.tickAlembic(level, aPos));
+            return !workshop(mc, aPos).contains("state") && outputs(mc, aPos) > 0;
+        }, () -> {
+            driver.alembicActive = false;
+        });
+        add("v3_shot_finished", ticks(12), () -> shot(mc, "10_finished_output"));
+        add("v3_done", () -> pendingShot == null, () -> checks.put("v3_states_captured", true));
+    }
+
     private static final class FakePlayerHolder {
         net.minecraftforge.common.util.FakePlayer fp, fp2;
         com.otectus.immersivebrewing.testing.KettleTender tender = com.otectus.immersivebrewing.testing.KettleTender.competent();
         com.otectus.immersivebrewing.testing.KettleTender tender2 = com.otectus.immersivebrewing.testing.KettleTender.competent();
-        boolean active, active2, stopAtReady;
+        com.otectus.immersivebrewing.testing.AlembicTender alembicTender = com.otectus.immersivebrewing.testing.AlembicTender.competent();
+        boolean active, active2, stopAtReady, alembicActive;
 
         net.minecraftforge.common.util.FakePlayer ensure(net.minecraft.server.level.ServerLevel level, BlockPos pos) {
             if (fp == null) {
@@ -1040,6 +1159,13 @@ public final class ClientSmokeTest {
                     return;
                 }
                 tender2.tick(kettle, new com.otectus.immersivebrewing.testing.WorkshopHand(ensure2(level, pos), pos));
+            }
+        }
+
+        void tickAlembic(net.minecraft.server.level.ServerLevel level, BlockPos pos) {
+            if (!alembicActive) return;
+            if (level.getBlockEntity(pos) instanceof AlembicBlockEntity alembic && alembic.ledger() != null) {
+                alembicTender.tick(alembic, new com.otectus.immersivebrewing.testing.WorkshopHand(ensure(level, pos), pos));
             }
         }
     }

@@ -118,19 +118,36 @@ public final class StationParticles {
                 emitTinted(level, ModParticles.GLINT.get(), pos, world(station, StationAnchors.KETTLE_RIM), 0.28, 0.01, random, BrewingPalette.WHITE);
             }
         } else if (station instanceof AlembicBlockEntity) {
+            int heatStep = visual.alembic().heatSetting();
+            Integer prevStep = LAST_BURNER.put(pos.asLong(), heatStep);
+            if (prevStep != null && heatStep > prevStep) {
+                for (int i = 0; i < 2; i++) {
+                    emitTinted(level, ModParticles.EMBER.get(), pos, world(station, new Vec3(5.0 / 16D, 2.8 / 16D, 4.4 / 16D)), 0.08, 0.02, random, BrewingPalette.WHITE);
+                }
+            }
             if (view.operation() == Operation.PURIFY) {
-                if (visual.alembic().condensedRate() > 0 && random.nextFloat() < .15 * rate * Math.min(1, visual.alembic().condensedRate() * 400))
-                    emit(level, ParticleTypes.FALLING_WATER, pos,
-                            world(station, visual.alembic().collecting() ? StationAnchors.ALEMBIC_OUTPUT : StationAnchors.ALEMBIC_WASTE), .03, 0.0, random);
+                var aTag = station.workshopView().getCompound("alembic");
+                boolean clamped = aTag.getBoolean("clamped");
+                if (!clamped && visual.heat() > 0.2F && random.nextFloat() < (0.06 + 0.20 * visual.heat()) * rate * steam(pos)) {
+                    emitTinted(level, ModParticles.STEAM.get(), pos, world(station, StationAnchors.ALEMBIC_VAPOR), 0.09, 0.022, random, BrewingPalette.WHITE);
+                }
+                if (visual.alembic().condensedRate() > 0 && random.nextFloat() < 0.18 * rate * Math.min(1, visual.alembic().condensedRate() * 400)) {
+                    Vec3 out = world(station, visual.alembic().collecting() ? StationAnchors.ALEMBIC_OUTPUT : StationAnchors.ALEMBIC_WASTE);
+                    emitTinted(level, ModParticles.DROPLET.get(), pos, out, 0.03, 0.0, random, BrewingPalette.withAlpha(visual.accent(), 255));
+                    int cond = aTag.getByte("condensate");
+                    if (cond == com.otectus.immersivebrewing.workshop.AlembicProcess.Condensate.CLEAR.ordinal() && random.nextFloat() < 0.45F) {
+                        emitTinted(level, ModParticles.GLINT.get(), pos, out, 0.04, 0.008, random, BrewingPalette.WHITE);
+                    }
+                }
             } else if (view.operation() == Operation.RECLAIM) {
                 float progress = visual.progress();
-                if (random.nextFloat() < (0.025 + 0.05 * progress) * rate) {
+                if (random.nextFloat() < (0.03 + 0.06 * progress) * rate) {
                     boolean settledSalt = random.nextFloat() < 0.25 + progress * 0.55;
                     ParticleOptions particle = settledSalt
                             ? new ItemParticleOption(ParticleTypes.ITEM, new ItemStack(ModItems.SPENT_ALCHEMICAL_SALT.get()))
-                            : ParticleTypes.WHITE_ASH;
-                    emit(level, particle, pos, world(station, settledSalt ? StationAnchors.ALEMBIC_WASTE : ALEMBIC_SIEVE),
-                            settledSalt ? 0.05 : 0.07, settledSalt ? 0.005 : 0.012, random);
+                            : ModParticles.DUST.get();
+                    emitTinted(level, particle, pos, world(station, settledSalt ? StationAnchors.ALEMBIC_WASTE : ALEMBIC_SIEVE),
+                            settledSalt ? 0.05 : 0.07, settledSalt ? 0.005 : 0.012, random, BrewingPalette.PAPER_3);
                 }
             }
         } else if (station instanceof ApothecaryMortarBlockEntity) {
