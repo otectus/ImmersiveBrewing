@@ -1,6 +1,28 @@
 # Immersive Brewing showcase screenshots
 
-Fourteen images were refreshed on 14 November 2026 for the follow-up vanilla-style review. The eleven October 1.0.2 showcase images remain historical and show earlier models/textures. All 25 PNGs are **1920 × 1080 (16:9)**, copied byte-for-byte from Minecraft’s native screenshot output. Inspection contact sheets in `docs/reports/` are separate from these native captures. See the [vanilla-style review](../reports/1.2.0-vanilla-style-review.md) for the current assets, exact commands and validation logs.
+Eight showcase PNGs (`brewers-workshop-hero.png`, `kettle-texture-detail.png`, `kettle-hands-on-stirring.png`, `alembic-texture-detail.png`, `alembic-hands-on-collecting.png`, `kettle-hands-on-bottled.png`, `notebook-getting-started.png`, `notebook-recipe-catalog.png`) and the 12-image CurseForge set (`curseforge-2026-12-01/` and `immersive-brewing-curseforge-2026-12-01.zip`) were captured on **1 December 2026** showing the 1.5.0 visual overhaul progress through Phase V3 (Brewer's Kettle V1 & reworked Alembic V3). Remaining files retain their 14 November 2026 or 24 October 2026 captures. All PNGs are **1920 × 1080 (16:9)** copied byte-for-byte from Minecraft’s native screenshot output.
+
+## 1 December 2026 — Updated Kettle & Alembic Visual Overhaul Captures
+
+Captured via headless `gamescope` in Minecraft 1.20.1 / Forge 47.4.23 (`CLIENT` + `smokeTest` harness `-Pvariant=showcase -Pwindow=1920x1080 -PguiScale=3`) with default resources and no shaders (`pass=True`, `41/41` checks, `1920x1080` framebuffer).
+
+- **Gallery directory & archive:** [curseforge-2026-12-01/CAPTIONS.txt](curseforge-2026-12-01/CAPTIONS.txt) and `immersive-brewing-curseforge-2026-12-01.zip` (12 PNGs + captions):
+  1. `01-apothecary-workshop.png` (also refreshed `brewers-workshop-hero.png`)
+  2. `02-kettle-copper-and-flames.png` (also refreshed `kettle-texture-detail.png`)
+  3. `03-kettle-hands-on-brewing.png` (also refreshed `kettle-hands-on-stirring.png`)
+  4. `04-alembic-distillation.png` (also refreshed `alembic-texture-detail.png` & `alembic-hands-on-collecting.png`)
+  5. `05-alembic-valve-and-condenser.png` (low close-up of the reworked left-side coolant manifold, bolted brass gate valve, 5×5 spoked brass handwheel, and condenser coil)
+  6. `06-alembic-reclamation.png` (reclamation mode: downward mode pointer, ceramic funnel sieve, and white salt crystals)
+  7. `07-kettle-finished-batch.png` (also refreshed `kettle-hands-on-bottled.png`)
+  8. `08-kettle-sealed-linen.png`
+  9. `09-lantern-lit-workshop.png`
+  10. `10-apothecary-rack-and-tools.png`
+  11. `11-brewers-notebook.png` (also refreshed `notebook-getting-started.png`)
+  12. `12-recipe-catalog.png` (also refreshed `notebook-recipe-catalog.png`)
+
+## Historical 14 November 2026 notes
+
+Fourteen images were refreshed on 14 November 2026 for the follow-up vanilla-style review. The eleven October 1.0.2 showcase images remain historical and show earlier models/textures. Inspection contact sheets in `docs/reports/` are separate from these native captures. See the [vanilla-style review](../reports/1.2.0-vanilla-style-review.md) for the earlier assets, exact commands and validation logs.
 
 | File | Resolution | What it shows | Suggested use |
 | --- | --- | --- | --- |

@@ -2,6 +2,7 @@
 
 ## 1.4.0
 
+- **Overhauled Models, Textures & Visuals.**
 - **Removed Diegesis integration.** The close-up workshop now uses Immersive Brewing's built-in camera (`WorkshopCamera`) and `WorkshopScreen` exclusively, with no dependency on, detection of, or runtime interaction with Diegesis.
 - **Removed host selection and packet `WorkshopHostC2S`.** `ModNetwork` protocol bumped to `8` (clients running older protocols are refused cleanly). Removed `ClientConfig`'s `cinematicHost` setting (`CINEMATIC_HOST` / `workshop.cinematicHost`) and simplified `WorkshopCamera` by removing the `Flight` enum.
 - **Preserved MIT notice for adapted utilities.** Moved `SeeThroughItems` into `client/render/` and replaced `META-INF/licenses/Diegesis-MIT.txt` with `META-INF/licenses/THIRD-PARTY-MIT.txt` covering `CameraMixin` and `SeeThroughItems`.

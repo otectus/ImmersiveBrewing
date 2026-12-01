@@ -119,6 +119,7 @@ public final class ClientSmokeTest {
     private static final boolean EDGES_ONLY = "edges".equals(VARIANT);
     private static final boolean V1_KETTLE_STATES = "v1_kettle_states".equals(VARIANT);
     private static final boolean V3_ALEMBIC_STATES = "v3_alembic_states".equals(VARIANT);
+    private static final boolean SHOWCASE = "showcase".equals(VARIANT);
     private static final RealJourney JOURNEY = new RealJourney(name -> shot(Minecraft.getInstance(), name), ClientSmokeTest::log);
     private static final java.util.Set<String> journeyScreens = java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<>());
     private static final int[] journeyAcks = new int[3];
@@ -336,6 +337,10 @@ public final class ClientSmokeTest {
         }
         if (V3_ALEMBIC_STATES) {
             v3AlembicStatesPlan(mc);
+            return;
+        }
+        if (SHOWCASE) {
+            showcasePlan(mc);
             return;
         }
         if (EDGES_ONLY) {
@@ -1117,6 +1122,288 @@ public final class ClientSmokeTest {
         add("v3_done", () -> pendingShot == null, () -> checks.put("v3_states_captured", true));
     }
 
+    private static void aim(net.minecraft.server.level.ServerPlayer player, double px, double py, double pz, double tx, double ty, double tz) {
+        double dx = tx - px;
+        double dy = ty - (py + 1.62);
+        double dz = tz - pz;
+        float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        float pitch = (float) Math.toDegrees(-Math.atan2(dy, Math.hypot(dx, dz)));
+        player.connection.teleport(px, py, pz, yaw, pitch);
+    }
+
+    private static void showcasePlan(Minecraft mc) {
+        BlockPos room = base.offset(0, 0, 20);
+        BlockPos mortarPos = room.offset(-3, 0, 0);
+        BlockPos kPos = room.offset(0, 0, 0);
+        BlockPos aPos = room.offset(3, 0, 0);
+        BlockPos rackPos = room.offset(-3, 1, -3);
+        final FakePlayerHolder driver = new FakePlayerHolder();
+
+        add("showcase_setup", ticks(6), () -> server(mc, (level, player) -> {
+            level.setDayTime(4500);
+            var blocks = net.minecraft.world.level.block.Blocks.class;
+            var planks = net.minecraft.world.level.block.Blocks.SPRUCE_PLANKS.defaultBlockState();
+            var diorite = net.minecraft.world.level.block.Blocks.POLISHED_DIORITE.defaultBlockState();
+            var bricks = net.minecraft.world.level.block.Blocks.STONE_BRICKS.defaultBlockState();
+            var log = net.minecraft.world.level.block.Blocks.STRIPPED_SPRUCE_LOG.defaultBlockState();
+            var slabTop = net.minecraft.world.level.block.Blocks.SPRUCE_SLAB.defaultBlockState()
+                    .setValue(net.minecraft.world.level.block.SlabBlock.TYPE, net.minecraft.world.level.block.state.properties.SlabType.TOP);
+            var pane = net.minecraft.world.level.block.Blocks.GLASS_PANE.defaultBlockState();
+            var leaves = net.minecraft.world.level.block.Blocks.OAK_LEAVES.defaultBlockState()
+                    .setValue(net.minecraft.world.level.block.LeavesBlock.PERSISTENT, true);
+            var barrel = net.minecraft.world.level.block.Blocks.BARREL.defaultBlockState()
+                    .setValue(net.minecraft.world.level.block.BarrelBlock.FACING, Direction.UP);
+            var lantern = net.minecraft.world.level.block.Blocks.LANTERN.defaultBlockState()
+                    .setValue(net.minecraft.world.level.block.LanternBlock.HANGING, true);
+
+            // Floor: spruce planks with a bright diorite apothecary bay under the stations
+            for (int dx = -6; dx <= 6; dx++) {
+                for (int dz = -4; dz <= 6; dz++) {
+                    boolean bay = dx >= -4 && dx <= 4 && dz >= -2 && dz <= 1;
+                    level.setBlock(room.offset(dx, -1, dz), bay ? diorite : planks, 3);
+                }
+            }
+            // Back & side walls (stone brick wainscoting + spruce upper + glass windows + rafters)
+            for (int dx = -6; dx <= 6; dx++) {
+                for (int dy = 0; dy <= 4; dy++) {
+                    boolean isPillar = dx == -6 || dx == -1 || dx == 5 || dx == 6;
+                    boolean backWin = !isPillar && dx >= 0 && dx <= 4 && (dy == 2 || dy == 3);
+                    level.setBlock(room.offset(dx, dy, -4), isPillar ? log : (backWin ? pane : (dy <= 1 ? bricks : planks)), 3);
+                }
+                level.setBlock(room.offset(dx, 4, -3), slabTop, 3);
+            }
+            for (int dz = -3; dz <= 6; dz++) {
+                for (int dy = 0; dy <= 4; dy++) {
+                    boolean isPillar = dz == -3 || dz == 2 || dz == 6;
+                    boolean sideWin = !isPillar && dz >= -2 && dz <= 0 && (dy == 2 || dy == 3);
+                    level.setBlock(room.offset(-6, dy, dz), isPillar ? log : (sideWin ? pane : (dy <= 1 ? bricks : planks)), 3);
+                    boolean rightWin = !isPillar && (dz >= -2 && dz <= 0 || dz >= 3 && dz <= 5) && (dy == 2 || dy == 3);
+                    level.setBlock(room.offset(6, dy, dz), isPillar ? log : (rightWin ? pane : (dy <= 1 ? bricks : planks)), 3);
+                }
+            }
+            // Greenery hedges outside windows + bookshelves + crafting table + back cabinet
+            for (int dx = 0; dx <= 4; dx++) {
+                level.setBlock(room.offset(dx, 0, -5), net.minecraft.world.level.block.Blocks.SPRUCE_PLANKS.defaultBlockState(), 3);
+                level.setBlock(room.offset(dx, 1, -5), leaves, 3);
+                if (dx % 2 == 0) level.setBlock(room.offset(dx, 2, -5), leaves, 3);
+            }
+            for (int dz = -2; dz <= 0; dz++) {
+                level.setBlock(room.offset(-7, 0, dz), net.minecraft.world.level.block.Blocks.SPRUCE_PLANKS.defaultBlockState(), 3);
+                level.setBlock(room.offset(-7, 1, dz), leaves, 3);
+            }
+            for (int dx = -4; dx <= -2; dx++) level.setBlock(room.offset(dx, 0, -3), barrel, 3);
+            level.setBlock(room.offset(-5, 0, -3), net.minecraft.world.level.block.Blocks.CRAFTING_TABLE.defaultBlockState(), 3);
+            for (int dz = -3; dz <= -2; dz++) {
+                level.setBlock(room.offset(5, 0, dz), net.minecraft.world.level.block.Blocks.BOOKSHELF.defaultBlockState(), 3);
+                level.setBlock(room.offset(5, 1, dz), net.minecraft.world.level.block.Blocks.BOOKSHELF.defaultBlockState(), 3);
+            }
+            level.setBlock(room.offset(5, 2, -3), net.minecraft.world.level.block.Blocks.POTTED_OAK_SAPLING.defaultBlockState(), 3);
+
+            // Overhead partial beam brackets & warm lanterns
+            level.setBlock(room.offset(-5, 4, -2), slabTop, 3);
+            level.setBlock(room.offset(-5, 3, -2), lantern, 3);
+            level.setBlock(room.offset(2, 3, -3), lantern, 3);
+            level.setBlock(room.offset(5, 4, 0), slabTop, 3);
+            level.setBlock(room.offset(5, 3, 0), lantern, 3);
+
+            // Stocked Apothecary Rack on back barrel counter
+            level.setBlock(rackPos, ModBlocks.APOTHECARY_RACK.get().defaultBlockState().setValue(StationBlock.FACING, Direction.SOUTH), 3);
+            var rack = (com.otectus.immersivebrewing.blockentity.ApothecaryRackBlockEntity) level.getBlockEntity(rackPos);
+            var rackPotions = new net.minecraft.world.item.alchemy.Potion[] {
+                    Potions.SWIFTNESS, Potions.HEALING, Potions.FIRE_RESISTANCE,
+                    Potions.STRENGTH, Potions.NIGHT_VISION, Potions.POISON
+            };
+            var rackNames = new String[] {"Swift", "Heal", "Fire", "Str", "Night", "Pois"};
+            for (int i = 0; i < 6; i++) {
+                rack.inventory().setStackInSlot(i, PotionUtils.setPotion(new ItemStack(Items.POTION), rackPotions[i]));
+                rack.setLabel(i, rackNames[i]);
+            }
+            rack.setChanged();
+            level.sendBlockUpdated(rackPos, rack.getBlockState(), rack.getBlockState(), 3);
+
+            // 6 Item Frames on the spruce wall displaying overhauled tools & supplies
+            ItemStack[] wallItems = {
+                    new ItemStack(ModItems.WOODEN_BREWING_PADDLE.get()),
+                    new ItemStack(ModItems.IRON_BREWING_PADDLE.get()),
+                    new ItemStack(ModItems.BREWERS_NOTEBOOK.get()),
+                    new ItemStack(ModItems.PREPARED_REAGENT_KIT.get()),
+                    new ItemStack(ModItems.BATCH_CARRIER.get()),
+                    new ItemStack(ModItems.SPENT_ALCHEMICAL_SALT.get())
+            };
+            for (int i = 0; i < wallItems.length; i++) {
+                BlockPos fPos = room.offset(-4 + (i % 3), 3 - (i / 3), -3);
+                var frame = new net.minecraft.world.entity.decoration.ItemFrame(level, fPos, Direction.SOUTH);
+                frame.setItem(wallItems[i], false);
+                level.addFreshEntity(frame);
+            }
+
+            // Three showcase stations on the main bench (facing SOUTH)
+            level.setBlock(mortarPos, ModBlocks.APOTHECARY_MORTAR.get().defaultBlockState().setValue(StationBlock.FACING, Direction.SOUTH), 3);
+            var mortar = (ApothecaryMortarBlockEntity) level.getBlockEntity(mortarPos);
+            mortar.inventory().setStackInSlot(ApothecaryMortarBlockEntity.INPUT, new ItemStack(Items.SUGAR));
+
+            level.setBlock(kPos, ModBlocks.BREWERS_KETTLE.get().defaultBlockState().setValue(StationBlock.FACING, Direction.SOUTH), 3);
+            var kettle = (BrewersKettleBlockEntity) level.getBlockEntity(kPos);
+            for (int i = 0; i < 3; i++) kettle.inventory().setStackInSlot(BrewersKettleBlockEntity.RACK + i, PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.WATER));
+            kettle.inventory().setStackInSlot(BrewersKettleBlockEntity.TRAY, new ItemStack(Items.NETHER_WART));
+            kettle.inventory().setStackInSlot(BrewersKettleBlockEntity.TRAY + 1, new ItemStack(Items.SUGAR));
+            kettle.inventory().setStackInSlot(BrewersKettleBlockEntity.FUEL, new ItemStack(Items.BLAZE_POWDER, 6));
+            kettle.inventory().setStackInSlot(BrewersKettleBlockEntity.PADDLE, new ItemStack(ModItems.WOODEN_BREWING_PADDLE.get()));
+            var plans = com.otectus.immersivebrewing.recipe.PlanIndex.get(level.getServer().getRecipeManager()).plansFrom(kettle.rack().input());
+            var swift = PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.SWIFTNESS);
+            var plan = plans.stream().filter(p -> ItemStack.isSameItemSameTags(p.output(), swift))
+                    .min(java.util.Comparator.comparingInt(p -> p.steps().size())).orElseThrow();
+            var fpK = driver.ensure(level, kPos);
+            kettle.openWorkingView(fpK);
+            kettle.startBrew(fpK, plan.key(), 1F, 1F);
+            var kHand = new com.otectus.immersivebrewing.testing.WorkshopHand(fpK, kPos);
+            for (int i = 0; i < 3; i++) kHand.act(WorkshopParts.K_RACK + i, com.otectus.immersivebrewing.workshop.WorkshopAction.POUR, i);
+            kHand.act(WorkshopParts.K_BURNER, com.otectus.immersivebrewing.workshop.WorkshopAction.SET_CONTROL, 6);
+            driver.active = true;
+            driver.stopAtReady = true;
+
+            level.setBlock(aPos, ModBlocks.ALEMBIC.get().defaultBlockState().setValue(StationBlock.FACING, Direction.SOUTH), 3);
+            var alembic = (AlembicBlockEntity) level.getBlockEntity(aPos);
+            for (int i = 0; i < 3; i++) alembic.inventory().setStackInSlot(AlembicBlockEntity.INPUT + i, PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.STRENGTH));
+            alembic.inventory().setStackInSlot(AlembicBlockEntity.FUEL, new ItemStack(Items.BLAZE_POWDER, 6));
+            alembic.inventory().setStackInSlot(AlembicBlockEntity.FUEL + 0, new ItemStack(Items.BLAZE_POWDER, 6));
+            driver.ensure2(level, aPos);
+            mc.options.hideGui = true;
+        }));
+        add("showcase_fill_coolant", ticks(4), () -> server(mc, (level, player) -> {
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.WATER_BUCKET));
+            aim(player, aPos.getX() + 0.5, aPos.getY() + 0.3, aPos.getZ() + 1.8, aPos.getX() + 0.5, aPos.getY() + 0.5, aPos.getZ() + 0.5);
+        }));
+        add("showcase_coolant_use", () -> mc.player.getMainHandItem().is(Items.WATER_BUCKET), () -> use(mc, aPos));
+        add("showcase_start_alembic", () -> workshop(mc, aPos).getInt("coolantMb") >= 1000, () -> server(mc, (level, player) -> {
+            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            var al = (AlembicBlockEntity) level.getBlockEntity(aPos);
+            var fpA = driver.ensure2(level, aPos);
+            al.openWorkingView(fpA);
+            new com.otectus.immersivebrewing.testing.WorkshopHand(fpA, aPos)
+                    .act(WorkshopParts.A_CHARGE, com.otectus.immersivebrewing.workshop.WorkshopAction.FINISH, 0);
+            driver.alembicActive = true;
+        }));
+        add("showcase_wait_both_active", () -> {
+            server(mc, (level, player) -> {
+                driver.tick(level, kPos);
+                driver.tickAlembicAt(level, aPos, driver.ensure2(level, aPos));
+            });
+            var kReady = stage(mc, kPos) == com.otectus.immersivebrewing.workshop.KettleProcess.Stage.REACTING.ordinal();
+            var aTag = workshop(mc, aPos).getCompound("alembic");
+            var aReady = aTag.getByte("condensate") == com.otectus.immersivebrewing.workshop.AlembicProcess.Condensate.CLEAR.ordinal()
+                    && aTag.getBoolean("receiver") && aTag.getByte("toReceiver") >= 30;
+            return kReady && aReady;
+        }, () -> {
+            driver.active = false;
+            driver.alembicActive = false;
+        });
+
+        // 01: Daytime wide hero shot
+        add("showcase_pos_01", ticks(10), () -> server(mc, (level, player) -> {
+            player.setGameMode(net.minecraft.world.level.GameType.SPECTATOR);
+            aim(player, room.getX() - 3.6, room.getY() + 0.85, room.getZ() + 3.45, room.getX() + 0.25, room.getY() + 0.65, room.getZ() - 0.8);
+        }));
+        add("showcase_shot_01", ticks(12), () -> shot(mc, "01-apothecary-workshop"));
+
+        // 02: Kettle tight front-right 3/4 (copper bands, firebox embers & flames, lectern, bottles)
+        add("showcase_pos_02", ticks(6), () -> server(mc, (level, player) -> {
+            aim(player, kPos.getX() + 1.52, kPos.getY() - 0.65, kPos.getZ() + 2.08, kPos.getX() + 0.50, kPos.getY() + 0.50, kPos.getZ() + 0.52);
+        }));
+        add("showcase_shot_02", ticks(12), () -> shot(mc, "02-kettle-copper-and-flames"));
+
+        // 03: Kettle elevated hands-on look inside cauldron
+        add("showcase_pos_03", ticks(6), () -> server(mc, (level, player) -> {
+            aim(player, kPos.getX() - 0.15, kPos.getY() + 0.52, kPos.getZ() + 1.72, kPos.getX() + 0.5, kPos.getY() + 0.46, kPos.getZ() + 0.5);
+        }));
+        add("showcase_shot_03", ticks(12), () -> shot(mc, "03-kettle-hands-on-brewing"));
+
+        // 04: Alembic tight front-left 3/4 (reworked handwheel/valve + condenser + sight strip + receiver)
+        add("showcase_pos_04", ticks(6), () -> server(mc, (level, player) -> {
+            aim(player, aPos.getX() - 0.55, aPos.getY() + 0.05, aPos.getZ() + 1.92, aPos.getX() + 0.5, aPos.getY() + 0.46, aPos.getZ() + 0.5);
+        }));
+        add("showcase_shot_04", ticks(12), () -> shot(mc, "04-alembic-distillation"));
+
+        // 05: Low eye-level macro close-up squarely on the reworked left-side coolant valve column, 5x5 spoked handwheel, & condenser coil
+        add("showcase_pos_05", ticks(6), () -> server(mc, (level, player) -> {
+            aim(player, aPos.getX() - 1.10, aPos.getY() - 1.05, aPos.getZ() + 1.15, aPos.getX() + 0.62, aPos.getY() + 0.54, aPos.getZ() + 0.60);
+        }));
+        add("showcase_shot_05", ticks(12), () -> shot(mc, "05-alembic-valve-and-condenser"));
+
+        // 09: Dusk lantern-lit hero shot while BOTH Kettle and Alembic are actively lit and glowing!
+        add("showcase_pos_09", ticks(6), () -> server(mc, (level, player) -> {
+            level.setDayTime(13600);
+            aim(player, room.getX() - 3.6, room.getY() + 0.85, room.getZ() + 3.45, room.getX() + 0.25, room.getY() + 0.65, room.getZ() - 0.8);
+        }));
+        add("showcase_shot_09", ticks(15), () -> shot(mc, "09-lantern-lit-workshop"));
+
+        // Restore bright daytime and stage Rack, Reclaim Alembic, Finished Kettle, and Sealed Kettle
+        add("showcase_pos_10", ticks(6), () -> server(mc, (level, player) -> {
+            level.setDayTime(4500);
+            aim(player, rackPos.getX() + 0.9, room.getY() + 0.95, rackPos.getZ() + 3.9, rackPos.getX() + 0.85, rackPos.getY() + 1.05, rackPos.getZ() - 0.2);
+        }));
+        add("showcase_shot_10", ticks(12), () -> shot(mc, "10-apothecary-rack-and-tools"));
+
+        // 06: Alembic in Reclamation mode (remove old block first so new BlockEntity replaces cleanly!)
+        add("showcase_reclaim_clear", ticks(4), () -> server(mc, (level, player) -> {
+            level.removeBlockEntity(aPos);
+            level.setBlock(aPos, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+        }));
+        add("showcase_reclaim_setup", ticks(6), () -> server(mc, (level, player) -> {
+            level.setBlock(aPos, ModBlocks.ALEMBIC.get().defaultBlockState().setValue(StationBlock.FACING, Direction.SOUTH), 3);
+            var al = (AlembicBlockEntity) level.getBlockEntity(aPos);
+            for (int i = 0; i < 3; i++) al.inventory().setStackInSlot(AlembicBlockEntity.INPUT + i, PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.STRENGTH));
+            al.inventory().setStackInSlot(AlembicBlockEntity.FUEL, new ItemStack(Items.BLAZE_POWDER, 4));
+            var fpA = driver.ensure2(level, aPos);
+            al.openWorkingView(fpA);
+            var h = new com.otectus.immersivebrewing.testing.WorkshopHand(fpA, aPos);
+            h.act(WorkshopParts.A_MODE, com.otectus.immersivebrewing.workshop.WorkshopAction.SET_CONTROL, 1);
+            h.act(WorkshopParts.A_CHARGE, com.otectus.immersivebrewing.workshop.WorkshopAction.FINISH, 0);
+            aim(player, aPos.getX() - 0.35, aPos.getY() + 0.35, aPos.getZ() + 1.75, aPos.getX() + 0.5, aPos.getY() + 0.65, aPos.getZ() + 0.52);
+        }));
+        add("showcase_wait_reclaim", () -> workshop(mc, aPos).getByte("reclaimProgress") >= 35, () -> shot(mc, "06-alembic-reclamation"));
+
+        // 08: Sealed Kettle with woven linen cover + wax seal
+        add("showcase_seal_kettle", ticks(8), () -> server(mc, (level, player) -> {
+            var fpK = driver.ensure(level, kPos);
+            new com.otectus.immersivebrewing.testing.WorkshopHand(fpK, kPos).act(WorkshopParts.K_LID, com.otectus.immersivebrewing.workshop.WorkshopAction.SEAL, 0);
+            aim(player, kPos.getX() + 1.35, kPos.getY() + 0.15, kPos.getZ() + 1.75, kPos.getX() + 0.5, kPos.getY() + 0.5, kPos.getZ() + 0.5);
+        }));
+        add("showcase_shot_08", ticks(16), () -> shot(mc, "08-kettle-sealed-linen"));
+
+        // 07: Unseal and drive Kettle to finished batch (3 glowing potions + brass pips on left lectern)
+        add("showcase_finish_kettle", ticks(8), () -> server(mc, (level, player) -> {
+            var fpK = driver.ensure(level, kPos);
+            ((BrewersKettleBlockEntity) level.getBlockEntity(kPos)).openWorkingView(fpK);
+            new com.otectus.immersivebrewing.testing.WorkshopHand(fpK, kPos).act(WorkshopParts.K_LID, com.otectus.immersivebrewing.workshop.WorkshopAction.UNSEAL, 0);
+            driver.active = true;
+            driver.stopAtReady = false;
+            aim(player, kPos.getX() - 1.25, kPos.getY() - 0.45, kPos.getZ() + 1.88, kPos.getX() + 0.50, kPos.getY() + 0.54, kPos.getZ() + 0.50);
+        }));
+        add("showcase_wait_finished", () -> {
+            server(mc, (level, player) -> driver.tick(level, kPos));
+            return !workshop(mc, kPos).contains("state") && rackFinished(mc, kPos) == 3;
+        }, () -> { driver.active = false; });
+        add("showcase_shot_07", ticks(25), () -> shot(mc, "07-kettle-finished-batch"));
+
+        // 11 & 12: Notebook GUI shots (HUD visible, 1920x1080 GUI scale 3)
+        add("showcase_notebook_11", ticks(8), () -> {
+            server(mc, (level, player) -> player.setGameMode(net.minecraft.world.level.GameType.CREATIVE));
+            mc.options.hideGui = false;
+            mc.setScreen(new NotebookScreen());
+            VisualChecks.notebookTab(mc.screen, "start");
+        });
+        add("showcase_shot_11", ticks(8), () -> shot(mc, "11-brewers-notebook"));
+        add("showcase_notebook_12", ticks(6), () -> {
+            VisualChecks.notebookTab(mc.screen, "recipes");
+        });
+        add("showcase_shot_12", ticks(8), () -> shot(mc, "12-recipe-catalog"));
+        add("showcase_done", () -> pendingShot == null, () -> {
+            mc.setScreen(null);
+            checks.put("showcase_captured", true);
+        });
+    }
+
     private static final class FakePlayerHolder {
         net.minecraftforge.common.util.FakePlayer fp, fp2;
         com.otectus.immersivebrewing.testing.KettleTender tender = com.otectus.immersivebrewing.testing.KettleTender.competent();
@@ -1163,9 +1450,13 @@ public final class ClientSmokeTest {
         }
 
         void tickAlembic(net.minecraft.server.level.ServerLevel level, BlockPos pos) {
+            tickAlembicAt(level, pos, ensure(level, pos));
+        }
+
+        void tickAlembicAt(net.minecraft.server.level.ServerLevel level, BlockPos pos, net.minecraftforge.common.util.FakePlayer player) {
             if (!alembicActive) return;
             if (level.getBlockEntity(pos) instanceof AlembicBlockEntity alembic && alembic.ledger() != null) {
-                alembicTender.tick(alembic, new com.otectus.immersivebrewing.testing.WorkshopHand(ensure(level, pos), pos));
+                alembicTender.tick(alembic, new com.otectus.immersivebrewing.testing.WorkshopHand(player, pos));
             }
         }
     }
