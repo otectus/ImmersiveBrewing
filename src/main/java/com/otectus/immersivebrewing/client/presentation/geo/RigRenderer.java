@@ -31,7 +31,11 @@ public final class RigRenderer extends GeoObjectRenderer<GeoAnimatable> {
     private boolean failed;
 
     public RigRenderer(String name) {
-        this(new Model(name));
+        this(new Model(name, ImmersiveBrewing.id("textures/rig/" + name + ".png")));
+    }
+
+    public RigRenderer(String name, ResourceLocation texture) {
+        this(new Model(name, texture));
     }
 
     private RigRenderer(Model model) {
@@ -100,9 +104,9 @@ public final class RigRenderer extends GeoObjectRenderer<GeoAnimatable> {
         @Nullable
         Consumer<BakedGeoModel> pose;
 
-        Model(String name) {
+        Model(String name, ResourceLocation texture) {
             this.model = ImmersiveBrewing.id("geo/" + name + ".geo.json");
-            this.texture = ImmersiveBrewing.id("textures/rig/" + name + ".png");
+            this.texture = texture;
             this.animations = ImmersiveBrewing.id("animations/" + name + ".animation.json");
         }
 

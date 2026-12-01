@@ -13,6 +13,7 @@ import com.otectus.immersivebrewing.registry.ModBlocks;
 import com.otectus.immersivebrewing.registry.ModCreativeTabs;
 import com.otectus.immersivebrewing.registry.ModItems;
 import com.otectus.immersivebrewing.registry.ModMenus;
+import com.otectus.immersivebrewing.registry.ModParticles;
 import com.otectus.immersivebrewing.registry.ModRecipeSerializers;
 import com.otectus.immersivebrewing.registry.ModRecipeTypes;
 import com.otectus.immersivebrewing.registry.ModSounds;
@@ -43,6 +44,7 @@ public class ImmersiveBrewing {
         ModRecipeTypes.RECIPE_TYPES.register(modBus);
         ModRecipeSerializers.RECIPE_SERIALIZERS.register(modBus);
         ModSounds.SOUNDS.register(modBus);
+        ModParticles.PARTICLES.register(modBus);
         ModCreativeTabs.TABS.register(modBus);
 
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, CommonConfig.SPEC);

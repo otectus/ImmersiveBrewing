@@ -1,5 +1,6 @@
 {
   "textures": {
+    "apparatus_common": "immersive_brewing:block/apparatus_common",
     "apparatus_ceramic": "immersive_brewing:block/apparatus_ceramic",
     "apparatus_paper": "immersive_brewing:block/apparatus_paper",
     "apparatus_neutral": "immersive_brewing:block/apparatus_neutral",
@@ -14,6 +15,29 @@
     "fx_spark": "immersive_brewing:block/fx_spark"
   },
   "elements": [
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        0
+      ],
+      "faces": {
+        "north": {
+          "texture": "#apparatus_common",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
     {
       "from": [
         0,

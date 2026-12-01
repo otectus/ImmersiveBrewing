@@ -359,4 +359,12 @@ tasks.register('testDependencyContract', Exec) {
     doLast { stamp.get().asFile.text = 'passed\n' }
 }
 
-tasks.named('check') { dependsOn 'verifyDependencyContract', 'testDependencyContract' }
+tasks.register('lintArt', Exec) {
+    group = 'verification'
+    description = 'Checks authored 1.5.0 visual assets and renderers against tools/lint_art.py.'
+    inputs.files('tools/lint_art.py', 'art/authored_manifest.json')
+    executable 'python3'
+    args 'tools/lint_art.py', '--only-authored'
+}
+
+tasks.named('check') { dependsOn 'verifyDependencyContract', 'testDependencyContract', 'lintArt' }

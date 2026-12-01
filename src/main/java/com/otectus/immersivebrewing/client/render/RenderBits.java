@@ -96,6 +96,37 @@ public final class RenderBits {
         drawPrism(pose,buffers.getBuffer(translucent()),sprite,x0,y0,z0,x1,y1,z1,argb,light);
     }
 
+    /** Explicit pixel-region textured box mapping texel rect (u0..u1, v0..v1) on a sheet of (sheetW x sheetH). */
+    public static void uvPrism(PoseStack pose, MultiBufferSource buffers, RenderType type, TextureAtlasSprite sprite,
+                               float x0, float y0, float z0, float x1, float y1, float z1,
+                               float u0, float v0, float u1, float v1, int sheetW, int sheetH, int argb, int light) {
+        VertexConsumer vc = buffers.getBuffer(type);
+        float su0 = sprite.getU(u0 * 16F / sheetW), su1 = sprite.getU(u1 * 16F / sheetW);
+        float sv0 = sprite.getV(v0 * 16F / sheetH), sv1 = sprite.getV(v1 * 16F / sheetH);
+        uvFaceQuad(pose, vc, argb, light, 0, 1, 0,  x0, y1, z0, x0, y1, z1, x1, y1, z1, x1, y1, z0, su0, sv0, su1, sv1);
+        uvFaceQuad(pose, vc, argb, light, 0, -1, 0, x0, y0, z1, x0, y0, z0, x1, y0, z0, x1, y0, z1, su0, sv0, su1, sv1);
+        uvFaceQuad(pose, vc, argb, light, 0, 0, -1, x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0, su0, sv0, su1, sv1);
+        uvFaceQuad(pose, vc, argb, light, 0, 0, 1,  x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1, su0, sv0, su1, sv1);
+        uvFaceQuad(pose, vc, argb, light, -1, 0, 0, x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0, su0, sv0, su1, sv1);
+        uvFaceQuad(pose, vc, argb, light, 1, 0, 0,  x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1, su0, sv0, su1, sv1);
+    }
+
+    private static void uvFaceQuad(PoseStack pose, VertexConsumer vc, int color, int light, float nx, float ny, float nz,
+                                   float ax, float ay, float az, float bx, float by, float bz,
+                                   float cx, float cy, float cz, float dx, float dy, float dz,
+                                   float u0, float v0, float u1, float v1) {
+        float shade = ny > 0 ? 1F : ny < 0 ? 0.5F : nx != 0 ? 0.6F : 0.8F;
+        float r = (color >> 16 & 255) / 255F * shade;
+        float g = (color >> 8 & 255) / 255F * shade;
+        float b = (color & 255) / 255F * shade;
+        float a = (color >>> 24) / 255F;
+        Matrix4f m = pose.last().pose();
+        vc.vertex(m, ax, ay, az).color(r, g, b, a).uv(u0, v0).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(pose.last().normal(), nx, ny, nz).endVertex();
+        vc.vertex(m, bx, by, bz).color(r, g, b, a).uv(u0, v1).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(pose.last().normal(), nx, ny, nz).endVertex();
+        vc.vertex(m, cx, cy, cz).color(r, g, b, a).uv(u1, v1).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(pose.last().normal(), nx, ny, nz).endVertex();
+        vc.vertex(m, dx, dy, dz).color(r, g, b, a).uv(u1, v0).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(pose.last().normal(), nx, ny, nz).endVertex();
+    }
+
     /** A continuous eight-sided vessel wall. Only exposed ends get caps, so joined sections have no internal glass planes. */
     public static void vesselSection(PoseStack pose,MultiBufferSource buffers,TextureAtlasSprite sprite,
                                       float y0,float y1,float radius0,float radius1,float offset0,float offset1,

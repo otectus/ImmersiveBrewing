@@ -15,11 +15,13 @@ import com.otectus.immersivebrewing.guide.GuideHooks;
 import com.otectus.immersivebrewing.potion.BrewingMetadata;
 import com.otectus.immersivebrewing.registry.ModBlockEntities;
 import com.otectus.immersivebrewing.registry.ModMenus;
+import com.otectus.immersivebrewing.registry.ModParticles;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.MenuScreens;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.EntityRenderersEvent;
 import net.minecraftforge.client.event.RegisterGuiOverlaysEvent;
+import net.minecraftforge.client.event.RegisterParticleProvidersEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
@@ -68,6 +70,7 @@ public final class ClientSetup {
             }
         });
         modBus.addListener(ClientSetup::registerRenderers);
+        modBus.addListener(ClientSetup::registerParticles);
         MinecraftForge.EVENT_BUS.addListener(ClientSetup::onLogout);
         MinecraftForge.EVENT_BUS.addListener(Keys::tick);
         MinecraftForge.EVENT_BUS.addListener(com.otectus.immersivebrewing.client.sound.StationSoundManager::tick);
@@ -150,6 +153,16 @@ public final class ClientSetup {
         event.registerBlockEntityRenderer(ModBlockEntities.APOTHECARY_MORTAR.get(), MortarRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.ALEMBIC.get(), AlembicRenderer::new);
         event.registerBlockEntityRenderer(ModBlockEntities.APOTHECARY_RACK.get(), com.otectus.immersivebrewing.client.render.ApothecaryRackRenderer::new);
+    }
+
+    private static void registerParticles(RegisterParticleProvidersEvent event) {
+        event.registerSpriteSet(ModParticles.STEAM.get(), s -> com.otectus.immersivebrewing.client.particle.BrewingParticle.provider(s, com.otectus.immersivebrewing.client.particle.BrewingParticle.Kind.STEAM));
+        event.registerSpriteSet(ModParticles.BUBBLE.get(), s -> com.otectus.immersivebrewing.client.particle.BrewingParticle.provider(s, com.otectus.immersivebrewing.client.particle.BrewingParticle.Kind.BUBBLE));
+        event.registerSpriteSet(ModParticles.DROPLET.get(), s -> com.otectus.immersivebrewing.client.particle.BrewingParticle.provider(s, com.otectus.immersivebrewing.client.particle.BrewingParticle.Kind.DROPLET));
+        event.registerSpriteSet(ModParticles.DUST.get(), s -> com.otectus.immersivebrewing.client.particle.BrewingParticle.provider(s, com.otectus.immersivebrewing.client.particle.BrewingParticle.Kind.DUST));
+        event.registerSpriteSet(ModParticles.CHIP.get(), s -> com.otectus.immersivebrewing.client.particle.BrewingParticle.provider(s, com.otectus.immersivebrewing.client.particle.BrewingParticle.Kind.CHIP));
+        event.registerSpriteSet(ModParticles.EMBER.get(), s -> com.otectus.immersivebrewing.client.particle.BrewingParticle.provider(s, com.otectus.immersivebrewing.client.particle.BrewingParticle.Kind.EMBER));
+        event.registerSpriteSet(ModParticles.GLINT.get(), s -> com.otectus.immersivebrewing.client.particle.BrewingParticle.provider(s, com.otectus.immersivebrewing.client.particle.BrewingParticle.Kind.GLINT));
     }
 
     private static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {

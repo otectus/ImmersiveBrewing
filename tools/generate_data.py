@@ -948,17 +948,12 @@ def files():
         out[DATA / f'loot_tables/blocks/{block}.json'] = loot(block)
         out[ASSETS / f'blockstates/{block}.json'] = blockstate(block)
     # Additional model dependency keeps presentation-only materials and cutout effect masks in the block atlas.
-    presentation = ['apparatus_ceramic', 'apparatus_paper', 'apparatus_neutral', 'apparatus_steel', 'apparatus_wood'] + ['fx_' + n for n in ('bubble','ripple','foam','flame','shard','flake','spark')]
+    presentation = ['apparatus_common', 'apparatus_ceramic', 'apparatus_paper', 'apparatus_neutral', 'apparatus_steel', 'apparatus_wood'] + ['fx_' + n for n in ('bubble','ripple','foam','flame','shard','flake','spark')]
     out[ASSETS / 'models/block/presentation_assets.json'] = {
         'textures': {name: f'{MOD}:block/{name}' for name in presentation},
         'elements': [part([0, 0, 0], [16, 16, 0], {'north': '#' + name}) for name in presentation]}
-    out[ASSETS / 'models/block/brewers_kettle.json'] = kettle_model(False)
-    out[ASSETS / 'models/block/brewers_kettle_lit.json'] = kettle_model(True)
-    out[ASSETS / 'models/block/apothecary_mortar.json'] = mortar_model()
-    out[ASSETS / 'models/block/apothecary_mortar_item.json'] = mortar_item_model()
-    out[ASSETS / 'models/block/alembic.json'] = alembic_model()
-    out[ASSETS / 'models/block/alembic_glass.json'] = alembic_glass_model()
-    out[ASSETS / 'models/block/apothecary_rack.json'] = rack_model()
+    # Station block models (brewers_kettle, brewers_kettle_lit, apothecary_mortar, apothecary_mortar_item,
+    # alembic, alembic_glass, apothecary_rack) are authored directly in src/main/resources/assets/immersive_brewing/models/block/.
     out[ASSETS / 'models/item/apothecary_rack.json'] = {'parent': f'{MOD}:block/apothecary_rack'}
     rack_loot = loot('apothecary_rack')
     rack_loot['pools'][0]['entries'][0].pop('functions', None)

@@ -24,7 +24,7 @@ jobs:
       - name: Generated resources and translations
         run: |
           python tools/generate_data.py --check
-          python tools/generate_textures.py --check
+          python tools/lint_art.py --only-authored
           python tools/generate_textures.py --project-icon --check
           python tools/generate_sounds.py --check
           python tools/check_release.py

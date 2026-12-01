@@ -1,0 +1,40 @@
+{
+  "description": "Assets and renderers converted to the 1.5.0 authored standard so far; lintArt (--only-authored) gates every listed entry.",
+  "textures": [
+    "src/main/resources/assets/immersive_brewing/textures/block/apparatus_common.png",
+    "src/main/resources/assets/immersive_brewing/textures/particle/steam_0.png",
+    "src/main/resources/assets/immersive_brewing/textures/particle/steam_1.png",
+    "src/main/resources/assets/immersive_brewing/textures/particle/steam_2.png",
+    "src/main/resources/assets/immersive_brewing/textures/particle/steam_3.png",
+    "src/main/resources/assets/immersive_brewing/textures/particle/steam_4.png",
+    "src/main/resources/assets/immersive_brewing/textures/particle/steam_5.png",
+    "src/main/resources/assets/immersive_brewing/textures/particle/bubble_0.png",
+    "src/main/resources/assets/immersive_brewing/textures/particle/bubble_1.png",
+    "src/main/resources/assets/immersive_brewing/textures/particle/bubble_2.png",
+    "src/main/resources/assets/immersive_brewing/textures/particle/bubble_3.png",
+    "src/main/resources/assets/immersive_brewing/textures/particle/droplet.png",
+    "src/main/resources/assets/immersive_brewing/textures/particle/dust_0.png",
+    "src/main/resources/assets/immersive_brewing/textures/particle/dust_1.png",
+    "src/main/resources/assets/immersive_brewing/textures/particle/dust_2.png",
+    "src/main/resources/assets/immersive_brewing/textures/particle/dust_3.png",
+    "src/main/resources/assets/immersive_brewing/textures/particle/chip.png",
+    "src/main/resources/assets/immersive_brewing/textures/particle/ember.png",
+    "src/main/resources/assets/immersive_brewing/textures/particle/glint_0.png",
+    "src/main/resources/assets/immersive_brewing/textures/particle/glint_1.png",
+    "src/main/resources/assets/immersive_brewing/textures/particle/glint_2.png"
+  ],
+  "models": [],
+  "rigs": [],
+  "particles": [
+    "src/main/resources/assets/immersive_brewing/particles/steam.json",
+    "src/main/resources/assets/immersive_brewing/particles/bubble.json",
+    "src/main/resources/assets/immersive_brewing/particles/droplet.json",
+    "src/main/resources/assets/immersive_brewing/particles/dust.json",
+    "src/main/resources/assets/immersive_brewing/particles/chip.json",
+    "src/main/resources/assets/immersive_brewing/particles/ember.json",
+    "src/main/resources/assets/immersive_brewing/particles/glint.json"
+  ],
+  "java": [
+    "src/main/java/com/otectus/immersivebrewing/client/render/ApparatusBits.java"
+  ]
+}

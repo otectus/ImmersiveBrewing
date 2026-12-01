@@ -2,6 +2,7 @@ package com.otectus.immersivebrewing.client.render;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import com.otectus.immersivebrewing.client.presentation.BrewingPalette;
 import com.otectus.immersivebrewing.config.ClientConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
@@ -10,6 +11,7 @@ import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.item.ItemDisplayContext;
@@ -20,7 +22,9 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Map;
 import java.util.UUID;
+import java.util.WeakHashMap;
 
 /**
  * Drawing pieces for the close-up apparatus (handoff 4, 7, 8.5), in model pixels of a north-facing station: a readable
@@ -30,8 +34,23 @@ import java.util.UUID;
  */
 public final class ApparatusBits {
     public static final float PX = 1F / 16F;
+    private static final int COMMON_SHEET = 32;
+    private static final float LIQUID_FILL_TICKS = 4F;
+    private static final ResourceLocation COMMON = new ResourceLocation("immersive_brewing", "block/apparatus_common");
     private static final ResourceLocation GLASS = new ResourceLocation("immersive_brewing", "block/alembic_glass");
     private static final ResourceLocation PLAIN = new ResourceLocation("immersive_brewing", "block/apparatus_neutral");
+
+    private static final class FillTrack {
+        float value;
+        float from;
+        double changed = Double.NEGATIVE_INFINITY;
+    }
+
+    private static final Map<Object, FillTrack> FILL_TRACKS = new WeakHashMap<>();
+
+    public static TextureAtlasSprite common() {
+        return Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(COMMON);
+    }
 
     public static TextureAtlasSprite glass() {
         return Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(GLASS);
@@ -45,6 +64,69 @@ public final class ApparatusBits {
     public static void clearBox(PoseStack pose, MultiBufferSource buffers, TextureAtlasSprite sprite, double x0, double y0, double z0, double x1, double y1,
                                 double z1, int argb, int light) {
         RenderBits.translucentPrism(pose,buffers,sprite,(float)x0*PX,(float)y0*PX,(float)z0*PX,(float)x1*PX,(float)y1*PX,(float)z1*PX,argb,light);
+    }
+
+    /** Interpolates container fill changes smoothly over 4 ticks for observers and focus views. */
+    public static float smoothFill(@Nullable Object key, float target, double now) {
+        float clamped = Mth.clamp(target, 0F, 1F);
+        if (key == null) return clamped;
+        FillTrack track = FILL_TRACKS.get(key);
+        if (track == null) {
+            track = new FillTrack();
+            track.value = clamped;
+            track.from = clamped;
+            FILL_TRACKS.put(key, track);
+            return clamped;
+        }
+        if (Math.abs(track.value - clamped) > 0.002F) {
+            track.from = shownFill(track, now);
+            track.value = clamped;
+            track.changed = now;
+        }
+        return shownFill(track, now);
+    }
+
+    private static float shownFill(FillTrack track, double now) {
+        double dt = now - track.changed;
+        if (dt >= LIQUID_FILL_TICKS || dt < 0) return track.value;
+        float p = (float) (dt / LIQUID_FILL_TICKS);
+        float ease = p * p * (3F - 2F * p);
+        return Mth.lerp(ease, track.from, track.value);
+    }
+
+    /**
+     * Draws translucent container contents using the solid tintable patch on {@code apparatus_common.png}, with a lighter
+     * meniscus band at the top surface. Coordinates are model pixels inside the vessel.
+     */
+    public static void liquidFill(PoseStack pose, MultiBufferSource buffers, double x0, double y0, double z0, double x1, double y1,
+                                  double z1, float fill, int argb, int light) {
+        float clamped = Mth.clamp(fill, 0F, 1F);
+        if (clamped <= 0.01F || y1 <= y0) return;
+        double topY = y0 + (y1 - y0) * clamped;
+        TextureAtlasSprite sprite = common();
+        WorkshopRenderBits.translucentSheetBox(pose, buffers, sprite, x0, y0, z0, x1, topY, z1,
+                0, 16, 8, 24, COMMON_SHEET, COMMON_SHEET, argb, light);
+        double meniscusBottom = Math.max(y0, topY - 0.12);
+        int meniscusColor = BrewingPalette.withAlpha(BrewingPalette.mix(argb, BrewingPalette.WHITE, 0.28F),
+                Math.min(255, ((argb >>> 24) & 0xFF) + 32));
+        WorkshopRenderBits.translucentSheetBox(pose, buffers, sprite, x0, meniscusBottom, z0, x1, topY + 0.01, z1,
+                0, 16, 8, 24, COMMON_SHEET, COMMON_SHEET, meniscusColor, light);
+    }
+
+    /** Shared ceramic dose cup drawn from {@code apparatus_common.png}, with optional filled reagent/liquid layer. */
+    public static void doseCup(PoseStack pose, MultiBufferSource buffers, double x, double y, double z, boolean filled, int fillRgb,
+                               float fillFraction, int light) {
+        TextureAtlasSprite sprite = common();
+        // Outer ceramic cup body (u: 8..16, v: 0..8)
+        WorkshopRenderBits.sheetBox(pose, buffers, sprite, x - 1.15, y, z - 1.15, x + 1.15, y + 1.35, z + 1.15,
+                8, 0, 16, 8, COMMON_SHEET, COMMON_SHEET, BrewingPalette.WHITE, light);
+        // Rim interior accent (u: 16..24, v: 0..8)
+        WorkshopRenderBits.sheetBox(pose, buffers, sprite, x - 0.9, y + 1.25, z - 0.9, x + 0.9, y + 1.4, z + 0.9,
+                16, 0, 24, 8, COMMON_SHEET, COMMON_SHEET, BrewingPalette.WHITE, light);
+        if (filled && fillFraction > 0.01F) {
+            liquidFill(pose, buffers, x - 0.78, y + 0.35, z - 0.78, x + 0.78, y + 1.38, z + 0.78,
+                    fillFraction, BrewingPalette.withAlpha(fillRgb, 0.92F), light);
+        }
     }
 
     // ---- bottles ----
@@ -61,7 +143,7 @@ public final class ApparatusBits {
             return;
         }
         boolean splash = stack.is(Items.SPLASH_POTION), lingering = stack.is(Items.LINGERING_POTION);
-        int color = potion ? PotionUtils.getColor(stack) : 0x9FC8E8;
+        int color = potion ? PotionUtils.getColor(stack) : BrewingPalette.GLASS_BODY_RGB;
         pose.pushPose();
         pose.translate(x * PX, y * PX, z * PX);
         if (yaw != 0) pose.mulPose(Axis.YP.rotationDegrees(yaw));
@@ -71,26 +153,32 @@ public final class ApparatusBits {
             pose.mulPose(Axis.XP.rotationDegrees(tilt));
             pose.translate(0, 0, -0.8F * PX);
         }
-        TextureAtlasSprite glass = plain();
+        TextureAtlasSprite glass = common();
         float w = lingering ? 1.10F : 1.00F, body = lingering ? 1.85F : 2.1F;
         float shoulder = body + .55F, mouth = 3.65F, neckOffset = splash ? .38F : 0;
-        // One chamfered flask outline: joined walls have no internal top/bottom planes.
-        int shell = 0x28C4DDE9;
+        // One chamfered flask outline sampling apparatus_common's glass region: joined walls have no internal top/bottom planes.
+        int shell = BrewingPalette.withAlpha(BrewingPalette.GLASS_BODY_RGB, 0x28);
+        int shoulderColor = BrewingPalette.withAlpha(BrewingPalette.GLASS_EDGE, 0x58);
+        int neckColor = BrewingPalette.withAlpha(BrewingPalette.GLASS_EDGE, 0x90);
+        int lipColor = BrewingPalette.withAlpha(BrewingPalette.GLASS_BODY_RGB, 0xB0);
         vessel(pose,buffers,glass,0,.3F,w-.22F,w,0,0,true,false,shell,light);
         vessel(pose,buffers,glass,.3F,body,w,w,0,0,false,false,shell,light);
-        vessel(pose,buffers,glass,body,shoulder,w,.34F,0,0,false,false,0x589EBFCF,light);
-        vessel(pose,buffers,glass,shoulder,mouth,.34F,.34F,0,neckOffset,false,false,0x909EBFCF,light);
-        vessel(pose,buffers,glass,mouth-.12F,mouth+.12F,.46F,.46F,neckOffset,neckOffset,false,false,0xB0BCD5DD,light);
+        vessel(pose,buffers,glass,body,shoulder,w,.34F,0,0,false,false,shoulderColor,light);
+        vessel(pose,buffers,glass,shoulder,mouth,.34F,.34F,0,neckOffset,false,false,neckColor,light);
+        vessel(pose,buffers,glass,mouth-.12F,mouth+.12F,.46F,.46F,neckOffset,neckOffset,false,false,lipColor,light);
         if (potion && fill > .01F) {
             float fillY=.24F+(body-.3F)*Math.max(0,Math.min(1,fill));
             float lowerY=Math.min(.36F,fillY),lowerRadius=w-.27F+(lowerY-.24F)/.12F*.13F;
-            int liquid=0xCE000000|color;
+            int liquid = BrewingPalette.withAlpha(color, 0xCE);
             vessel(pose,buffers,glass,.24F,lowerY,w-.27F,lowerRadius,0,0,true,fillY<=.36F,liquid,light);
             if(fillY>.36F) vessel(pose,buffers,glass,.36F,fillY,w-.14F,w-.14F,0,0,false,true,liquid,light);
         }
-        RenderBits.glassHighlight(pose,buffers,glass,-w*.48F*PX,.6F*PX,-w*.28F*PX,1.5F*PX,(-w-.006F)*PX,0xC0DCF1EF,light);
-        RenderBits.glassHighlight(pose,buffers,glass,w*.32F*PX,.45F*PX,w*.48F*PX,.8F*PX,(-w-.006F)*PX,0x708AA9B9,light);
-        if(stopper) WorkshopRenderBits.box(pose,buffers,neckOffset-.3,mouth-.12,-.3,neckOffset+.3,mouth+.52,.3,0xFFBC8252,light);
+        RenderBits.glassHighlight(pose,buffers,glass,-w*.48F*PX,.6F*PX,-w*.28F*PX,1.5F*PX,(-w-.006F)*PX,
+                BrewingPalette.withAlpha(BrewingPalette.GLASS_GLINT, 0xC0),light);
+        RenderBits.glassHighlight(pose,buffers,glass,w*.32F*PX,.45F*PX,w*.48F*PX,.8F*PX,(-w-.006F)*PX,
+                BrewingPalette.withAlpha(BrewingPalette.GLASS_EDGE, 0x70),light);
+        if(stopper) WorkshopRenderBits.sheetBox(pose,buffers,glass,neckOffset-.3,mouth-.12,-.3,neckOffset+.3,mouth+.52,.3,
+                24, 0, 32, 8, COMMON_SHEET, COMMON_SHEET, BrewingPalette.WHITE, light);
         pose.popPose();
     }
 
@@ -120,7 +208,7 @@ public final class ApparatusBits {
         pose.translate(x * PX, y * PX, z * PX);
         if (pitch != 0) pose.mulPose(Axis.XP.rotationDegrees(pitch));
         pose.scale(scale, scale, scale);
-        Minecraft.getInstance().getItemRenderer().renderStatic(stack, ItemDisplayContext.FIXED, 0xF000F0, OverlayTexture.NO_OVERLAY, pose, faint, level, 3);
+        Minecraft.getInstance().getItemRenderer().renderStatic(stack, ItemDisplayContext.FIXED, BrewingPalette.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, pose, faint, level, 3);
         pose.popPose();
     }
 
@@ -136,7 +224,7 @@ public final class ApparatusBits {
      */
     private static final java.util.Set<UUID> DRAWN_HANDS = new java.util.HashSet<>();
     public static void beginFrame() { DRAWN_HANDS.clear(); }
-    public static void clearHands() { DRAWN_HANDS.clear(); WorkshopArmRenderer.clear(); }
+    public static void clearHands() { DRAWN_HANDS.clear(); FILL_TRACKS.clear(); WorkshopArmRenderer.clear(); }
 
     public static void arm(PoseStack pose, MultiBufferSource buffers, @Nullable UUID holder, Vec3 grip, Vec3 toward, int light) {
         if (holder == null || ClientConfig.get(ClientConfig.HANDS) == ClientConfig.HandStyle.TOOLS_ONLY) return;
