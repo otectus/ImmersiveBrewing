@@ -1,9 +1,7 @@
-package com.otectus.immersivebrewing.client.workshop.host;
+package com.otectus.immersivebrewing.client.render;
 
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.otectus.immersivebrewing.ImmersiveBrewing;
-import com.otectus.immersivebrewing.integration.diegesis.DiegesisPresence;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.Sheets;
@@ -20,13 +18,10 @@ import java.util.regex.Pattern;
  * Buffers that draw any item see-through, for the hints that show a missing supply where it goes. An item can ask for an icon,
  * a block's cutout or solid sheet, an entity model with a texture of its own (a skull, a shield) and the enchantment glint in
  * its own buffer, none of which one fixed see-through type can stand in for: each type it asks for is drawn through a
- * translucent twin with the same texture, at the asked alpha. Drawing only: it has nothing to do with a station session, and
- * both hosts and the demonstrations use it.
+ * translucent twin with the same texture, at the asked alpha.
  *
- * <p>With Diegesis installed its public helper does this ({@code DiegesisClient.tinted}, since 1.0.0-beta.14, through
- * {@link LibraryTint}); Diegesis is optional, so without it, or if its helper fails, Brewing's own twin below does the same
- * (adapted from that helper, Copyright (c) 2026 Pocky, MIT License; the notice ships as
- * {@code META-INF/licenses/Diegesis-MIT.txt}). This class names no library type.</p>
+ * <p>Adapted from third-party MIT-licensed code (Copyright (c) 2026 Pocky, MIT License; the full notice ships as
+ * {@code META-INF/licenses/THIRD-PARTY-MIT.txt}).</p>
  */
 public final class SeeThroughItems {
     /** Opaque entity types (by their name in 1.20.1) whose texture an item's own model names. */
@@ -36,19 +31,10 @@ public final class SeeThroughItems {
     private static final Pattern TEXTURE = Pattern.compile("Optional\\[([a-z0-9_.-]+:[a-z0-9_/.-]+)]");
     /** Each opaque entity type's translucent twin, once worked out (render thread only). */
     private static final Map<RenderType, RenderType> TWINS = new HashMap<>();
-    private static boolean libraryFailed;
 
     /** {@code buffers} with everything drawn through them see-through at {@code alpha} (0..1). */
     public static MultiBufferSource faded(MultiBufferSource buffers, float alpha) {
         float a = Mth.clamp(alpha, 0, 1);
-        if (DiegesisPresence.loaded() && !libraryFailed) {
-            try {
-                return LibraryTint.tinted(buffers, Math.round(a * 255) << 24 | 0xFFFFFF);
-            } catch (RuntimeException | LinkageError e) {
-                libraryFailed = true;
-                ImmersiveBrewing.LOGGER.error("Immersive Brewing: Diegesis's see-through items failed; Brewing draws the hints itself", e);
-            }
-        }
         if (a >= 1) return buffers;
         return type -> new Faded(buffers.getBuffer(seeThrough(type)), a);
     }

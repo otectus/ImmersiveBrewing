@@ -37,15 +37,8 @@ public final class ClientSetup {
         });
         MinecraftForge.EVENT_BUS.addListener(com.otectus.immersivebrewing.client.render.WorkshopArmRenderer::renderStage);
         modBus.addListener(Keys::register);
-        // The Diegesis presentation host of the CLOSE_UP view (ADR-6), only with Diegesis installed: its classes load behind this
-        // check. Without it the native host presents every view (WorkshopHosts); the host preference is sent either way.
-        if (com.otectus.immersivebrewing.integration.diegesis.DiegesisPresence.loaded()) {
-            com.otectus.immersivebrewing.client.workshop.host.DiegesisClientHost.init(modBus);
-        }
         // GeckoLib rigs and the brewer's body poses (ADR-7).
         com.otectus.immersivebrewing.client.presentation.Presentation.init(modBus);
-        MinecraftForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingIn event) ->
-                com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.sync(true));
         modBus.addListener(com.otectus.immersivebrewing.client.workshop.WorkshopKeys::register);
         MinecraftForge.EVENT_BUS.addListener(com.otectus.immersivebrewing.client.workshop.ClientWorkshop::tick);
         MinecraftForge.EVENT_BUS.addListener(com.otectus.immersivebrewing.client.workshop.ClientWorkshop::onFov);
@@ -95,7 +88,12 @@ public final class ClientSetup {
         GuideHooks.install((otherHand, hand) -> {
             Minecraft mc = Minecraft.getInstance();
             // A finished potion in the other hand keeps priority: its label editor (unchanged gesture and validation).
-            if (BrewingMetadata.read(otherHand).isPresent()) mc.setScreen(new LabelScreen(otherHand, hand));
+            if (BrewingMetadata.read(otherHand).isPresent()) {
+                if (mc.screen instanceof com.otectus.immersivebrewing.client.workshop.WorkshopScreen) {
+                    com.otectus.immersivebrewing.client.workshop.ClientWorkshop.returnToCurrent();
+                }
+                mc.setScreen(new LabelScreen(otherHand, hand));
+            }
             else com.otectus.immersivebrewing.client.guide.NotebookBook.openFromItem();
         });
     }
@@ -159,7 +157,6 @@ public final class ClientSetup {
         ClientPacketHandler.resetDefinitions();
         ClientSession.clear();
         com.otectus.immersivebrewing.client.workshop.ClientWorkshop.clear();
-        com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.reset();
         ClientGuide.clear();
         BrewingSounds.stop();
         clearPresentation();

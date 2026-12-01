@@ -302,11 +302,7 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
         return InteractionResult.CONSUME;
     }
 
-    /**
-     * Opens the working view (server): registers the presence and tells the client to open its focus surface; on a server with
-     * Diegesis (it is optional), a client that asked for the cinematic host also gets the ticket that admits its Diegesis session
-     * for this view (ADR-6).
-     */
+    /** Opens the working view (server): registers the presence and tells the client to open its focus surface. */
     public void openWorkingView(ServerPlayer player) {
         com.otectus.immersivebrewing.interaction.WorkshopPresence.enter(player, worldPosition, workshopKind());
         markWorkshopDirty(true);

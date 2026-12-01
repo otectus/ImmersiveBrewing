@@ -1,9 +1,8 @@
 package com.otectus.immersivebrewing;
 
-import com.otectus.immersivebrewing.integration.diegesis.HostPreference;
 import com.otectus.immersivebrewing.interaction.EffectActor;
+import com.otectus.immersivebrewing.network.ModNetwork;
 import com.otectus.immersivebrewing.network.packet.StationEffectEvent;
-import com.otectus.immersivebrewing.network.packet.WorkshopHostC2S;
 import io.netty.buffer.Unpooled;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
@@ -13,8 +12,8 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** The protocol 7 wire additions: an effect's actor, and the client's presentation host (bounded). */
-class ProtocolSevenCodecTest {
+/** The protocol 8 wire contract: effect actors and protocol version 8. */
+class ProtocolEightCodecTest {
     @Test
     void effectEventsCarryTheirActor() {
         UUID actor = UUID.randomUUID();
@@ -34,14 +33,14 @@ class ProtocolSevenCodecTest {
     }
 
     @Test
-    void theHostPreferenceIsBounded() {
-        for (HostPreference.Host host : HostPreference.Host.values()) {
-            FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
-            new WorkshopHostC2S(host).encode(buf);
-            assertEquals(host, WorkshopHostC2S.decode(buf).host());
-        }
-        FriendlyByteBuf forged = new FriendlyByteBuf(Unpooled.buffer());
-        forged.writeByte(99);
-        assertEquals(HostPreference.Host.NATIVE, WorkshopHostC2S.decode(forged).host(), "an unknown host falls back to native");
+    void protocolEightAndEffectActors() {
+        assertEquals("8", ModNetwork.VERSION);
+        UUID actor = UUID.randomUUID();
+        assertEquals(EffectActor.NONE, EffectActor.current(), "an actor leaked outside an action");
+        UUID seen = EffectActor.as(actor, EffectActor::current);
+        assertEquals(actor, seen, "the actor was not current during the action");
+        assertEquals(EffectActor.NONE, EffectActor.current(), "the actor outlived the action");
+        UUID nested = EffectActor.as(actor, () -> EffectActor.as(null, EffectActor::current));
+        assertEquals(EffectActor.NONE, nested, "a nested tick-driven effect must not borrow an actor");
     }
 }

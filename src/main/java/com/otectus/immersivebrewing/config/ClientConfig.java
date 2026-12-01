@@ -72,14 +72,6 @@ public final class ClientConfig {
     /** What is drawn gripping a tool or vessel at a station. */
     public enum HandStyle { ARMS, TOOLS_ONLY }
 
-    /** Which host presents the CLOSE_UP working view (ADR-6). */
-    public enum CinematicHost {
-        /** The Diegesis station host: the library's session, scene and camera flight (the default; needs Diegesis on both sides). */
-        DIEGESIS,
-        /** Brewing's own camera and screen, as in 1.2 (for camera-mod combinations that need it). */
-        NATIVE
-    }
-
     /** How players' bodies are posed while they work (playerAnimator, when installed). */
     public enum BodyAnimation {
         /** The authored upper-body poses. */
@@ -90,7 +82,6 @@ public final class ClientConfig {
         OFF
     }
 
-    public static final ForgeConfigSpec.EnumValue<CinematicHost> CINEMATIC_HOST;
     public static final ForgeConfigSpec.EnumValue<BodyAnimation> BODY_ANIMATION;
     public static final ForgeConfigSpec.BooleanValue NOTEBOOK_CLASSIC;
 
@@ -141,12 +132,6 @@ public final class ClientConfig {
         CAMERA_SECONDS = b.comment("How long the close-up camera takes to glide in and out, in seconds.").defineInRange("cameraSeconds", 0.35, 0.2, 0.6);
         CLOSE_UP_FOV = b.comment("The close-up camera's preferred vertical field of view, in degrees. Narrow windows widen it as needed.")
                 .defineInRange("closeUpFov", 44, 35, 55);
-        CINEMATIC_HOST = b.comment("Which host presents the CLOSE_UP view. DIEGESIS (the default): the Diegesis station host flies the camera",
-                "and keeps the view while the drawer, planner, recipe viewer or Notebook is open over it.",
-                "NATIVE: Brewing's own camera, as in 1.2. INSTANT and EYE always use the native host (they need a cut or no movement).",
-                "DIEGESIS needs Diegesis on this client and on the server; without it on either side the native host presents every view.",
-                "Presentation only: what the server accepts, the work and the results are the same with either host.")
-                .defineEnum("cinematicHost", CinematicHost.DIEGESIS);
         BODY_ANIMATION = b.comment("Body poses of players working at stations, as you see them (needs playerAnimator; client only).",
                 "FULL: the authored poses. REDUCED: calmer, smaller poses (also used with reducedMotion). OFF: no body poses.")
                 .defineEnum("bodyAnimation", BodyAnimation.FULL);

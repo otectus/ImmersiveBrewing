@@ -46,8 +46,6 @@ public final class WorkshopPresence {
         BY_PLAYER.put(player.getUUID(), new Presence(player.level().dimension(), pos.immutable(), kind, player.server.getTickCount(), epoch));
         PLAYERS.put(player.getUUID(), player);
         ModNetwork.sendTo(player, new WorkshopFocusS2C(pos, kind.ordinal(), true, "", epoch));
-        // After the focus message, so the client knows the view (and its epoch) before the library's session arrives.
-        com.otectus.immersivebrewing.integration.diegesis.DiegesisHost.viewOpened(player, pos, kind, epoch);
     }
 
     /** The epoch of the player's open view, or {@link WorkshopIntent#ANY_EPOCH} when none is open. */
@@ -63,7 +61,6 @@ public final class WorkshopPresence {
         if (p == null) return;
         releaseAt(player, p);
         ModNetwork.sendTo(player, new WorkshopFocusS2C(p.pos(), p.kind().ordinal(), false, reason, p.epoch()));
-        com.otectus.immersivebrewing.integration.diegesis.DiegesisHost.viewClosed(player, p.pos());
     }
 
     /** Drops a player without a message (logout: there is no connection left to tell). */
@@ -72,7 +69,6 @@ public final class WorkshopPresence {
         Presence p = BY_PLAYER.remove(player.getUUID());
         if (p != null) {
             releaseAt(player, p);
-            com.otectus.immersivebrewing.integration.diegesis.DiegesisHost.viewClosed(player, p.pos());
         }
     }
 
@@ -145,7 +141,6 @@ public final class WorkshopPresence {
             if (player != null) {
                 ModNetwork.sendTo(player, new WorkshopFocusS2C(pos, e.getValue().kind().ordinal(), false,
                         "workshop.immersive_brewing.focus.end.gone", e.getValue().epoch()));
-                com.otectus.immersivebrewing.integration.diegesis.DiegesisHost.viewClosed(player, pos);
             }
         }
     }

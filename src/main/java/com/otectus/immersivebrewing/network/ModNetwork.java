@@ -48,11 +48,10 @@ import java.util.function.BiConsumer;
  */
 public final class ModNetwork {
     /**
-     * Protocol 6: the close-up workshop (1.2.0): the intent envelope carries the working-view epoch, an acknowledgement
-     * request and the revision it commits against; focus messages carry the epoch; acknowledgements are new. Protocol 5
-     * (the first hands-on build) and older are refused at login.
+     * Protocol 8 (1.4.0): removes {@code WorkshopHostC2S}; {@link WorkshopCamera} is the sole presentation host.
+     * Protocol 7 and older are refused at login.
      */
-    public static final String VERSION = "7";
+    public static final String VERSION = "8";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(ImmersiveBrewing.id("main"), () -> VERSION,
             VERSION::equals, VERSION::equals);
 
@@ -132,11 +131,6 @@ public final class ModNetwork {
                 .encoder(com.otectus.immersivebrewing.network.packet.WorkshopAckS2C::encode)
                 .decoder(com.otectus.immersivebrewing.network.packet.WorkshopAckS2C::decode)
                 .consumerMainThread(com.otectus.immersivebrewing.network.packet.WorkshopAckS2C::handle).add();
-        // Protocol 7 (1.3.0): the client's presentation host. Appended; earlier ids are unchanged.
-        CHANNEL.messageBuilder(com.otectus.immersivebrewing.network.packet.WorkshopHostC2S.class, id++, NetworkDirection.PLAY_TO_SERVER)
-                .encoder(com.otectus.immersivebrewing.network.packet.WorkshopHostC2S::encode)
-                .decoder(com.otectus.immersivebrewing.network.packet.WorkshopHostC2S::decode)
-                .consumerMainThread(com.otectus.immersivebrewing.network.packet.WorkshopHostC2S::handle).add();
     }
 
     public static void sendTo(ServerPlayer player, Object message) {

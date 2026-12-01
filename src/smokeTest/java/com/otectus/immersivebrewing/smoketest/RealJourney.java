@@ -151,7 +151,7 @@ final class RealJourney {
     void tick(Minecraft mc) {
         if (segment == null || tasks.isEmpty()) return;
         ticks++;
-        if (mc.screen instanceof WorkshopScreen screen0 && com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.settled(screen0.pos()) && mc.player != null) {
+        if (mc.screen instanceof WorkshopScreen && com.otectus.immersivebrewing.client.workshop.WorkshopCamera.settled() && mc.player != null) {
             // The close-up camera translates: where the frame was rendered from, against the player's own eyes.
             double offset = com.otectus.immersivebrewing.client.workshop.WorkshopProjector.camera().distanceTo(mc.player.getEyePosition());
             cameraOffset = Math.max(cameraOffset, offset);
@@ -173,7 +173,7 @@ final class RealJourney {
         add(key(GLFW.GLFW_KEY_9, "hands_empty"));
         add(pause(4));
         add(useInWorld());
-        add(waitUntil(mc -> mc.screen instanceof WorkshopScreen screen0 && com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.settled(screen0.pos()), 120, "view_opened"));
+        add(waitUntil(mc -> mc.screen instanceof WorkshopScreen && com.otectus.immersivebrewing.client.workshop.WorkshopCamera.settled(), 120, "view_opened"));
         add(pause(6));
         add(shot("open"));
         // Supplies from the hotbar into their physical places: three bottles, wart, sugar, fuel and the paddle.
@@ -406,7 +406,7 @@ final class RealJourney {
         add(key(GLFW.GLFW_KEY_9, "hands_empty"));
         add(pause(4));
         add(useInWorld());
-        add(waitUntil(mc -> mc.screen instanceof WorkshopScreen screen0 && com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.settled(screen0.pos()), 120, "view_opened"));
+        add(waitUntil(mc -> mc.screen instanceof WorkshopScreen && com.otectus.immersivebrewing.client.workshop.WorkshopCamera.settled(), 120, "view_opened"));
         add(pause(6));
         // The material from the hotbar into the bowl, all of it at once (the batch action names the quantity).
         add(key(GLFW.GLFW_KEY_1, "choose_supply"));
@@ -529,7 +529,7 @@ final class RealJourney {
         add(key(GLFW.GLFW_KEY_9, "hands_empty"));
         add(pause(4));
         add(useInWorld());
-        add(waitUntil(mc -> mc.screen instanceof WorkshopScreen screen0 && com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.settled(screen0.pos()), 120, "view_opened"));
+        add(waitUntil(mc -> mc.screen instanceof WorkshopScreen && com.otectus.immersivebrewing.client.workshop.WorkshopCamera.settled(), 120, "view_opened"));
         add(pause(6));
         for (int key : new int[] {GLFW.GLFW_KEY_1, GLFW.GLFW_KEY_2, GLFW.GLFW_KEY_3}) {
             add(key(key, "choose_supply"));

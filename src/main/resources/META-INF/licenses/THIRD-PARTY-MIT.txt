@@ -1,6 +1,6 @@
-Immersive Brewing's camera mixin (com.otectus.immersivebrewing.mixin.CameraMixin) is adapted from the
-Diegesis library (com.pockyl.diegesis.mixin.client.CameraMixin), distributed under the following license.
-Immersive Brewing does not otherwise include or depend on Diegesis.
+Immersive Brewing's camera mixin (com.otectus.immersivebrewing.mixin.CameraMixin) and see-through item helper
+(com.otectus.immersivebrewing.client.render.SeeThroughItems) are adapted from third-party code distributed
+under the following license. Immersive Brewing does not include or depend on that library.
 
 MIT License
 

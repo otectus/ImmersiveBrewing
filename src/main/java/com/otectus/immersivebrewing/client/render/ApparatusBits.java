@@ -2,7 +2,6 @@ package com.otectus.immersivebrewing.client.render;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
-import com.otectus.immersivebrewing.client.workshop.host.SeeThroughItems;
 import com.otectus.immersivebrewing.config.ClientConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;

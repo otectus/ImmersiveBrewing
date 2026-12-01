@@ -108,10 +108,7 @@ public final class ClientWorkshop {
             epoch = message.epoch();
             returnTo = null;
             enteredAt = net.minecraft.Util.getMillis();
-            nativeWaiting = null;
-            // One host presents the view (ADR-6): the Diegesis session for CLOSE_UP, else the native camera. Never both.
-            if (com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.present(focus, k)) WorkshopCamera.reset();
-            else presentNatively(focus);
+            WorkshopCamera.begin(focus, k);
             if (!(mc.screen instanceof WorkshopScreen screen) || !screen.pos().equals(focus)) {
                 mc.setScreen(new WorkshopScreen(focus, k));
             }
@@ -132,45 +129,14 @@ public final class ClientWorkshop {
         resetHand();
         focus = null;
         kind = null;
-        com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.sync(false);
         WorkshopCamera.end();
         if (mc.screen instanceof WorkshopScreen) mc.setScreen(null);
         if (reason != null && mc.player != null) StationNotices.show(reason, false);
     }
 
-    /** A view waiting for a leaving library session before the native camera may take it. */
-    @Nullable
-    private static BlockPos nativeWaiting;
-
     /**
-     * The native camera frames the view at {@code pos} (INSTANT, EYE, the NATIVE option, no clear close-up, or a library
-     * session that did not start). It waits while a library session is still flying away, so one camera owns each frame.
-     */
-    public static void presentNatively(BlockPos pos) {
-        if (focus == null || !focus.equals(pos) || kind == null) return;
-        if (com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.libraryBusy()) {
-            nativeWaiting = pos;
-            return;
-        }
-        nativeWaiting = null;
-        WorkshopCamera.begin(pos, kind);
-    }
-
-    /** The library's session started for this view: the working screen replaces the library's own screen. */
-    public static void reopenScreen() {
-        var mc = Minecraft.getInstance();
-        if (focus != null && kind != null && !(mc.screen instanceof WorkshopScreen)) mc.setScreen(new WorkshopScreen(focus, kind));
-    }
-
-    /** The library ended its session at {@code pos} by itself: the working view there ends as the native one would. */
-    public static void libraryClosed(BlockPos pos) {
-        var mc = Minecraft.getInstance();
-        if (focus != null && focus.equals(pos) && mc.screen instanceof WorkshopScreen screen && screen.pos().equals(pos)) screen.onClose();
-    }
-
-    /**
-     * A drawer, planner, recipe page or the Notebook opened over a view closed: the working screen returns at once (the camera, and
-     * a library session, stay) and a validated FOCUS refreshes the view's epoch. A refusal ends the view again.
+     * A drawer, planner, recipe page or the Notebook opened over a view closed: the working screen returns at once (the camera
+     * stays) and a validated FOCUS refreshes the view's epoch. A refusal ends the view again.
      */
     public static void resumeFromChild() {
         var mc = Minecraft.getInstance();
@@ -179,7 +145,6 @@ public final class ClientWorkshop {
         WorkshopKind k = returnKind;
         returnTo = null;
         if (mc.player.getEyePosition().distanceTo(Vec3.atCenterOf(back)) > com.otectus.immersivebrewing.interaction.WorkshopPresence.viewReach()) {
-            com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.endCinematic();
             WorkshopCamera.end();
             return;
         }
@@ -315,7 +280,6 @@ public final class ClientWorkshop {
             send(0, WorkshopAction.LEAVE, 0, false);
             focus = null;
             kind = null;
-            com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.sync(false);
         }
         WorkshopCamera.end();
     }
@@ -528,10 +492,8 @@ public final class ClientWorkshop {
             return;
         }
         // Return to the working view when the drawer, the planner or the book closes and the station is still at hand.
-        if (returnTo != null && mc.screen == null && !com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.resumeCinematic()) resumeFromChild();
+        if (returnTo != null && mc.screen == null) resumeFromChild();
         WorkshopTransfers.tick();
-        com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.tick();
-        if (nativeWaiting != null && !com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.libraryBusy()) presentNatively(nativeWaiting);
         if (focus == null) return;
         PracticeBench.tick();
         long now = mc.level.getGameTime();
@@ -635,7 +597,6 @@ public final class ClientWorkshop {
 
     public static void clear() {
         PracticeBench.clear();
-        nativeWaiting = null;
         focus = null;
         kind = null;
         returnTo = null;

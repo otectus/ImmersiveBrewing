@@ -101,7 +101,7 @@ public final class ClientSmokeTest {
      */
     private static final String VARIANT = System.getProperty("immersive_brewing.smoketest.variant");
     private static final boolean ARM_CHECK_ONLY = "arms_eye".equals(VARIANT);
-    /** {@code keyboard_closeup}: keyboard-only play in the default close-up, so through the Diegesis host. */
+    /** {@code keyboard_closeup}: keyboard-only play in the default close-up. */
     private static final boolean KEYBOARD_CLOSE_UP = "keyboard_closeup".equals(VARIANT);
     private static final boolean KEYBOARD = "keyboard".equals(VARIANT) || KEYBOARD_CLOSE_UP || ARM_CHECK_ONLY;
     /** The keyboard variants but the close-up one work from the eye-position camera. */
@@ -114,12 +114,7 @@ public final class ClientSmokeTest {
      * brewer. Every apparatus action there is the window's own mouse and keyboard input ({@link RealJourney}).
      */
     private static final boolean JOURNEY_RUN = "journey".equals(VARIANT);
-    /**
-     * {@code hostfailure}: the default walkthrough with the Mortar's scene broken (a recoverable presentation failure), and the
-     * library failing in the middle of a view at the end.
-     */
-    private static final boolean HOST_FAILURE = "hostfailure".equals(VARIANT);
-    /** {@code edges}: only the presentation host's edges ({@link HostEdgeChecks}), without the walkthrough. */
+    /** {@code edges}: only the presentation edges ({@link HostEdgeChecks}), without the walkthrough. */
     private static final boolean EDGES_ONLY = "edges".equals(VARIANT);
     private static final RealJourney JOURNEY = new RealJourney(name -> shot(Minecraft.getInstance(), name), ClientSmokeTest::log);
     private static final java.util.Set<String> journeyScreens = java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<>());
@@ -197,7 +192,6 @@ public final class ClientSmokeTest {
                     mc.options.guiScale().set(GUI_SCALE != null ? Integer.parseInt(GUI_SCALE) : 2);
                     mc.resizeDisplay();
                     checks.put("title_ms", Util.getMillis() - START);
-                    recordLibraries(checks);
                     createWorld(mc);
                 }
                 return;
@@ -347,11 +341,6 @@ public final class ClientSmokeTest {
         add("open_mortar", always(), () -> {
             // First use: tutorial progress is a saved client preference, and an interrupted earlier run may have saved some.
             ClientConfig.TUTORIAL_STAGE.set(0);
-            if (HOST_FAILURE) {
-                // The variant breaks a Diegesis scene, so it needs Diegesis on both sides; without it, it can only fail.
-                checks.put("hostfailure_has_diegesis", libraryHosts());
-                if (libraryHosts()) injectBrokenScene(com.otectus.immersivebrewing.workshop.WorkshopKind.MORTAR);
-            }
             use(mc, mortarPos());
         });
         // The view opens at once; the station's first snapshot (what is in the bowl) follows within a tick or two.
@@ -359,12 +348,6 @@ public final class ClientSmokeTest {
             checks.put("mortar_use_opens_working_view", true);
             // EYE never moves the camera; the default (and reduced motion's cut) frames the close-up.
             checks.put("camera_style_respected", EYE == com.otectus.immersivebrewing.client.workshop.WorkshopCamera.eyeView());
-            // The default (CLOSE_UP) run is presented by Diegesis; eye level, reduced motion and nativehost by the built-in host.
-            // (hostfailure breaks the Mortar's scene on purpose: its view falls back to the built-in host.)
-            boolean expectCinematic = expectCinematic() && !HOST_FAILURE;
-            checks.put("presentation_host_respected", expectCinematic == com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.cinematic(mortarPos()));
-            checks.put("one_camera_provider", !(com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.cinematic(mortarPos())
-                    && com.otectus.immersivebrewing.client.workshop.WorkshopCamera.active()));
             checks.put("mortar_no_minigame", !(mc.screen instanceof GameScreen));
             checks.put("tutorial_points_at_tool", tutorialPrompt(mc) != null);
             checks.put("tutorial_state", "stage " + ClientConfig.get(ClientConfig.TUTORIAL_STAGE) + " show " + ClientConfig.get(ClientConfig.SHOW_TUTORIAL)
@@ -373,7 +356,7 @@ public final class ClientSmokeTest {
             shot(mc, "mortar_workshop");
             WORKSHOP.enable();
         });
-        addHostCheck(mc, "mortar", mortarPos());
+        addCameraCheck("mortar", mortarPos());
         add("mortar_working", () -> workshop(mc, mortarPos()).contains("mortar"), () -> checks.put("mortar_contact_begins", true));
         add("mortar_worked", ticks(60), () -> {
             checks.put("mortar_material_changes", workshop(mc, mortarPos()).getCompound("mortar").getByte("processed") > 0);
@@ -439,7 +422,7 @@ public final class ClientSmokeTest {
             shot(mc, "kettle_set_out");
             WORKSHOP.enable();
         });
-        addHostCheck(mc, "kettle", kettlePos());
+        addCameraCheck("kettle", kettlePos());
         add("brew_charged", () -> stage(mc, kettlePos()) >= com.otectus.immersivebrewing.workshop.KettleProcess.Stage.HEATING.ordinal(), () -> {
             checks.put("bottles_poured", true);
             shot(mc, "kettle_charged");
@@ -623,7 +606,7 @@ public final class ClientSmokeTest {
             shot(mc, "alembic_workshop");
             ClientWorkshop.send(com.otectus.immersivebrewing.workshop.WorkshopParts.A_CHARGE, com.otectus.immersivebrewing.workshop.WorkshopAction.FINISH, 0, false);
         });
-        addHostCheck(mc, "alembic", alembicPos());
+        addCameraCheck("alembic", alembicPos());
         add("alembic_charged", () -> workshop(mc, alembicPos()).contains("alembic"), () -> WORKSHOP.enable());
         add("alembic_collecting", () -> workshop(mc, alembicPos()).getCompound("alembic").getBoolean("receiver"), () -> {
             checks.put("diverter_to_receiver", true);
@@ -859,14 +842,9 @@ public final class ClientSmokeTest {
         if ("dense".equals(VARIANT)) denseMatrix(mc);
     }
 
-    /** The presentation host's edges, after the ordinary walkthrough; hostfailure ends with the library failing for good. */
+    /** The presentation edges, after the ordinary walkthrough. */
     private static void hostEdges(Minecraft mc) {
-        // hostfailure broke the Mortar's scene: its views stay with the built-in host.
-        HostEdgeChecks.everywhere(mc, kettlePos(), kind -> expectCinematic()
-                && !(HOST_FAILURE && kind == com.otectus.immersivebrewing.workshop.WorkshopKind.MORTAR));
-        if (expectCinematic()) HostEdgeChecks.cinematic(mc, kettlePos());
-        // The library failing needs the library.
-        if ((HOST_FAILURE || EDGES_ONLY) && libraryHosts()) HostEdgeChecks.failure(mc, kettlePos());
+        HostEdgeChecks.everywhere(mc, kettlePos());
     }
 
     // ---- Real-input journeys (variant journey, handoff 15.3 and 22.7) ----
@@ -1248,7 +1226,7 @@ public final class ClientSmokeTest {
             player.connection.teleport(pos.getX() + .5, pos.getY(), pos.getZ() + 2.5, 180, 20);
         }));
         add("rack_view_open", ticks(5), () -> use(mc, pos));
-        addHostCheck(mc, "rack", pos);
+        addCameraCheck("rack", pos);
         add("rack_view_take", ticks(5), () -> ClientWorkshop.send(com.otectus.immersivebrewing.workshop.WorkshopParts.R_POSITION + slot,
                 com.otectus.immersivebrewing.workshop.WorkshopAction.TAKE, 0, false));
         add("rack_view_taken", ticks(10), () -> server(mc, (level, player) -> {
@@ -1269,8 +1247,7 @@ public final class ClientSmokeTest {
             if (mc.screen != null) mc.screen.onClose();
         });
         // The close-up camera glides back on real time after the view closes, so it is checked once the glide has had time.
-        add("rack_view_closed", () -> !com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.libraryBusy()
-                && ClientWorkshop.focus() == null
+        add("rack_view_closed", () -> ClientWorkshop.focus() == null
                 && (!com.otectus.immersivebrewing.client.workshop.WorkshopCamera.active() || stepTicks > 100), () -> {
             checks.put("rack_view_hud_restored", !mc.options.hideGui);
             checks.put("rack_view_camera_returned", !com.otectus.immersivebrewing.client.workshop.WorkshopCamera.active());
@@ -1302,101 +1279,12 @@ public final class ClientSmokeTest {
         return exact;
     }
 
-    /**
-     * Whether this run expects the Diegesis host (CLOSE_UP); eye level, reduced motion and nativehost use the built-in one, and so
-     * does every run without Diegesis on this client or the server.
-     */
-    private static boolean expectCinematic() {
-        return libraryHosts() && !EYE && !"accessible".equals(VARIANT) && !"nativehost".equals(VARIANT);
-    }
-
-    /**
-     * Whether Diegesis can present this run's close-up views at all: it is installed on this client and on the server. It is
-     * optional on both sides; without it the native host presents every view. The server is the integrated one (this game's own
-     * mods) unless the runner says it has none ({@code -Dimmersive_brewing.smoketest.serverDiegesis=none}).
-     */
-    static boolean libraryHosts() {
-        return com.otectus.immersivebrewing.integration.diegesis.DiegesisPresence.loaded()
-                && !"none".equals(System.getProperty("immersive_brewing.smoketest.serverDiegesis"));
-    }
-
-    /**
-     * Positive host evidence for one station (handoff 5.1): once the view has settled (or after five seconds), records the
-     * requested and effective host, the Diegesis station id, the loaded library version and any fallback reason, and checks that
-     * Diegesis itself owns the view in a Diegesis run (the automatic native fallback must not pass for a working integration).
-     */
-    private static void addHostCheck(Minecraft mc, String station, BlockPos pos) {
-        boolean injected = HOST_FAILURE && station.equals("mortar");
-        add(station + "_host", () -> com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.settled(pos) || stepTicks > 100, () -> {
-            recordHost(checks, station, pos, expectCinematic() && !injected);
-            if (injected) {
-                // The recoverable presentation failure: the native host presents the view Brewing opened, for the stated reason.
-                checks.put("host_failure_reason_stated", "the station scene could not be built"
-                        .equals(com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.fallbackReason(pos)));
-                checks.put("host_failure_no_library_session", !com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.libraryBusy());
-                checks.put("host_failure_native_camera", com.otectus.immersivebrewing.client.workshop.WorkshopCamera.active()
-                        || com.otectus.immersivebrewing.client.workshop.WorkshopCamera.eyeView());
-            }
+    /** Records that the camera settled on the station. */
+    private static void addCameraCheck(String station, BlockPos pos) {
+        add(station + "_camera", () -> com.otectus.immersivebrewing.client.workshop.WorkshopCamera.settled() || stepTicks > 100, () -> {
+            checks.put("camera_settled_" + station, com.otectus.immersivebrewing.client.workshop.WorkshopCamera.settled());
+            checks.put("camera_at_" + station, pos.equals(ClientWorkshop.focus()));
         });
-    }
-
-    /**
-     * {@code hostfailure}: one station's authored scene becomes a scene the library's codec rejects ({@code nodes} is not a
-     * list; Brewing's presentation overlay leaves that field alone), so the next session there can not start. Test-only
-     * reflection on Brewing's own scene loader, never on the library.
-     */
-    private static void injectBrokenScene(com.otectus.immersivebrewing.workshop.WorkshopKind kind) {
-        try {
-            var field = com.otectus.immersivebrewing.client.workshop.host.StationScenes.class.getDeclaredField("authored");
-            field.setAccessible(true);
-            @SuppressWarnings("unchecked")
-            var current = (Map<com.otectus.immersivebrewing.workshop.WorkshopKind, com.google.gson.JsonObject>)
-                    field.get(com.otectus.immersivebrewing.client.workshop.host.StationScenes.INSTANCE);
-            var broken = new java.util.EnumMap<com.otectus.immersivebrewing.workshop.WorkshopKind, com.google.gson.JsonObject>(
-                    com.otectus.immersivebrewing.workshop.WorkshopKind.class);
-            broken.putAll(current);
-            var scene = current.get(kind) == null ? new com.google.gson.JsonObject() : current.get(kind).deepCopy();
-            scene.addProperty("nodes", "not a list");
-            broken.put(kind, scene);
-            field.set(com.otectus.immersivebrewing.client.workshop.host.StationScenes.INSTANCE, broken);
-            checks.put("host_failure_injected", true);
-        } catch (ReflectiveOperationException e) {
-            checks.put("host_failure_injected", false);
-        }
-    }
-
-    static void recordHost(Map<String, Object> checks, String station, BlockPos pos, boolean expectDiegesis) {
-        var hosts = com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.class;
-        boolean owns = com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.libraryOwns(pos);
-        String fallback = com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.fallbackReason(pos);
-        var kind = ClientWorkshop.kind();
-        // The library's classes load only with the library installed (it is optional).
-        boolean library = com.otectus.immersivebrewing.integration.diegesis.DiegesisPresence.loaded();
-        var type = kind == null || !library ? null : com.otectus.immersivebrewing.integration.diegesis.BrewingStations.type(kind);
-        Map<String, Object> host = new LinkedHashMap<>();
-        host.put("requested", com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.desired().name());
-        host.put("effective", owns ? "DIEGESIS" : com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.cinematic(pos) ? "DIEGESIS_UNCONFIRMED" : "NATIVE");
-        host.put("station_id", type == null ? null : type.id().toString());
-        host.put("library", libraryVersion());
-        host.put("fallback_reason", fallback);
-        host.put("settled", com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.settled(pos));
-        checks.put("host_" + station, host);
-        checks.put("diegesis_owns_" + station, owns == expectDiegesis);
-        checks.put("no_automatic_fallback_" + station, !expectDiegesis || fallback == null);
-        // Without the library on either side nothing asks for it: the native host is the host, not a fallback.
-        if (!libraryHosts()) {
-            checks.put("native_without_diegesis_" + station, com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.desired()
-                    == com.otectus.immersivebrewing.integration.diegesis.HostPreference.Host.NATIVE && !owns && fallback == null);
-        }
-        log("host " + station + " " + host + " (" + hosts.getSimpleName() + ")");
-    }
-
-    /** The Diegesis the loader chose and whether it is the one this run selected (a property alone proves nothing). */
-    static void recordLibraries(Map<String, Object> into) {
-        String loaded = libraryVersion();
-        String expected = System.getProperty("immersive_brewing.smoketest.expectDiegesis");
-        into.put("diegesis_loaded", loaded);
-        into.put("diegesis_version_selected", expected == null || expected.equals(loaded));
     }
 
     /** Every loaded mod with its version and file (smoketest-result.json). */
@@ -1410,10 +1298,6 @@ public final class ClientSmokeTest {
             out.add(mod);
         }
         return out;
-    }
-
-    static String libraryVersion() {
-        return net.minecraftforge.fml.ModList.get().getModContainerById("diegesis").map(c -> c.getModInfo().getVersion().toString()).orElse("none");
     }
 
     private static void rack110(Minecraft mc) {
@@ -1609,7 +1493,7 @@ public final class ClientSmokeTest {
                 add("workshop_open_" + language + "_" + station, ticks(5), () -> use(mc, at));
                 // After the camera has glided in, so the capture shows the close-up each language is read in.
                 add("workshop_shot_" + language + "_" + station, () -> mc.screen instanceof WorkshopScreen
-                                && com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.settled(com.otectus.immersivebrewing.client.workshop.ClientWorkshop.focus()),
+                                && com.otectus.immersivebrewing.client.workshop.WorkshopCamera.settled(),
                         () -> shot(mc, language + "_" + station + "_workshop"));
                 add("workshop_close_" + language + "_" + station, ticks(2), () -> {
                     if (mc.screen != null) mc.screen.onClose();
@@ -1795,10 +1679,6 @@ public final class ClientSmokeTest {
         // The keyboard-only run also covers the eye-position camera (handoff 15.3 item 7); every other run the default.
         com.otectus.immersivebrewing.config.ClientConfig.CAMERA_STYLE.set(EYE ? com.otectus.immersivebrewing.config.ClientConfig.CameraStyle.EYE
                 : com.otectus.immersivebrewing.config.ClientConfig.CameraStyle.AUTO);
-        // 1.3.0: CLOSE_UP views are presented by the Diegesis host by default; the nativehost run keeps the built-in host covered.
-        com.otectus.immersivebrewing.config.ClientConfig.CINEMATIC_HOST.set("nativehost".equals(VARIANT)
-                ? com.otectus.immersivebrewing.config.ClientConfig.CinematicHost.NATIVE
-                : com.otectus.immersivebrewing.config.ClientConfig.CinematicHost.DIEGESIS);
         com.otectus.immersivebrewing.config.ClientConfig.GUIDANCE.set(com.otectus.immersivebrewing.config.ClientConfig.Guidance.AUTO);
         com.otectus.immersivebrewing.config.ClientConfig.HANDS.set(com.otectus.immersivebrewing.config.ClientConfig.HandStyle.ARMS);
         com.otectus.immersivebrewing.config.ClientConfig.ARM_OPACITY.set(.45);
@@ -1890,16 +1770,13 @@ public final class ClientSmokeTest {
     }
 
     /** Every screen opened during a real-input journey other than the working view (handoff 15.4: there must be none). */
-    /** Screens a journey opened beside the working view; the library's own opens with its session and must never be seen (below). */
     @SubscribeEvent
     public static void journeyScreen(net.minecraftforge.client.event.ScreenEvent.Opening event) {
-        if (OUTPUT == null || !JOURNEY.active() || event.getNewScreen() == null || event.getNewScreen() instanceof WorkshopScreen
-                || com.otectus.immersivebrewing.integration.diegesis.DiegesisPresence.loaded()
-                && com.pockyl.diegesis.api.client.DiegesisClient.isStationScreen(event.getNewScreen())) return;
+        if (OUTPUT == null || !JOURNEY.active() || event.getNewScreen() == null || event.getNewScreen() instanceof WorkshopScreen) return;
         journeyScreens.add(event.getNewScreen().getClass().getSimpleName());
     }
 
-    /** Screens a journey drew beside the working view: the library's own has given way before its first frame. */
+    /** Screens a journey drew beside the working view. */
     @SubscribeEvent
     public static void journeyDrawn(net.minecraftforge.client.event.ScreenEvent.Render.Pre event) {
         if (OUTPUT == null || !JOURNEY.active() || event.getScreen() instanceof WorkshopScreen) return;

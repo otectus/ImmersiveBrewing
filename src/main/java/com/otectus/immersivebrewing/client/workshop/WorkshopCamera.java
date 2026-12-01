@@ -51,27 +51,6 @@ import org.jetbrains.annotations.Nullable;
 public final class WorkshopCamera {
     public enum Phase { WORLD, ENTERING, WORKING, INSPECTING, LEAVING }
 
-    /** Whose camera flies to the shot: each bows its way a little differently, so the way is checked as it will be flown. */
-    public enum Flight {
-        /** This controller's glide: a small lift, straight up. */
-        NATIVE,
-        /** The Diegesis session's flight: a wider bow, square to the way (its {@code FocusController}). */
-        LIBRARY;
-
-        /** The point {@code t} (0..1) of the way from the eyes to the rig. */
-        Vec3 at(Vec3 eye, Vec3 rig, double t) {
-            Vec3 path = rig.subtract(eye);
-            double length = path.length();
-            double bow = Math.sin(Math.PI * t);
-            if (this == NATIVE || length < 1e-4) return eye.add(path.scale(t)).add(0, ARC * Math.min(1, length) * bow, 0);
-            Vec3 along = path.scale(1 / length);
-            Vec3 up = new Vec3(0, 1, 0).subtract(along.scale(along.y));
-            double size = up.length();
-            if (size < 1e-3) return eye.add(path.scale(t));
-            return eye.add(path.scale(t)).add(up.scale(Math.max(LIBRARY_ARC, length * LIBRARY_ARC_SHARE) / size * bow));
-        }
-    }
-
     /** Distances (blocks) the fitted rig may use, and the widest field of view a narrow window may get. */
     public static final double MIN_DISTANCE = 0.75, MAX_DISTANCE = 2.4, MAX_FOV = 62;
     /** Minimum bottom share of the frame; larger GUI scales also reserve room for status bars and guidance. */
@@ -79,8 +58,6 @@ public final class WorkshopCamera {
     /** Clearance the camera keeps from any block (the near plane plus a margin), blocks. */
     public static final double CLEARANCE = 0.16;
     private static final double ARC = 0.08;
-    /** The library's bow: at least this high (blocks), or this share of a longer way. */
-    private static final double LIBRARY_ARC = 0.12, LIBRARY_ARC_SHARE = 0.1;
 
     private static Phase phase = Phase.WORLD;
     @Nullable
@@ -255,6 +232,16 @@ public final class WorkshopCamera {
         return inspectWanted;
     }
 
+    /** Whether the working view has arrived at the station (or is held at the eyes). */
+    public static boolean settled() {
+        return phase == Phase.WORKING || eyeView();
+    }
+
+    /** Whether the camera is still gliding in. */
+    public static boolean arriving() {
+        return phase == Phase.ENTERING;
+    }
+
     // ---- per tick: invalidation ----
 
     /** Ends or resets the camera when what it frames is gone or no longer this player's view. */
@@ -370,7 +357,7 @@ public final class WorkshopCamera {
     // ---- the rig ----
 
     /**
-     * A station's framing as both hosts use it (ADR-6): the working shot, the inspect shot (or null) and whether the move there
+     * A station's framing: the working shot, the inspect shot (or null) and whether the move there
      * must be a cut. Null when no authored alternative is clear (the view then works from the eyes).
      */
     public record Framing(CameraFit.Pose working, @Nullable CameraFit.Pose close, boolean cut, Direction facing) {}
@@ -381,7 +368,7 @@ public final class WorkshopCamera {
         solvedHeight = mc.getWindow().getHeight();
         solvedGuiHeight = mc.getWindow().getGuiScaledHeight();
         solvedFov = ClientConfig.get(ClientConfig.CLOSE_UP_FOV);
-        Framing framing = pos == null || kind == null ? null : framing(mc, pos, kind, facing, Flight.NATIVE);
+        Framing framing = pos == null || kind == null ? null : framing(mc, pos, kind, facing);
         if (framing == null) {
             working = close = null;
             if (pos != null && kind != null && !fallback) {
@@ -396,12 +383,10 @@ public final class WorkshopCamera {
     }
 
     /**
-     * Solves a station's framing for the current window without changing this controller: the shared obstruction-aware fit
-     * the Diegesis host registers as its scene's shot, so both hosts frame a station identically. {@code flight} says whose
-     * camera will travel there (whether the move must be a cut). Client thread.
+     * Solves a station's framing for the current window without changing this controller. Client thread.
      */
     @Nullable
-    public static Framing framing(Minecraft mc, BlockPos at, WorkshopKind k, Direction face, Flight flight) {
+    public static Framing framing(Minecraft mc, BlockPos at, WorkshopKind k, Direction face) {
         if (mc.level == null) return null;
         int width = mc.getWindow().getWidth(), height = mc.getWindow().getHeight(), guiHeight = mc.getWindow().getGuiScaledHeight();
         double aspect = height <= 0 ? 16.0 / 9.0 : (double) width / height;
@@ -413,7 +398,7 @@ public final class WorkshopCamera {
         CameraFit.Shot near = adjusted(at, WorkshopShots.inspect(k));
         CameraFit.Pose inspectPose = clearPose(mc.level, at, face, near, aspect, hudReserve);
         Vec3 eye = mc.player == null ? found.position() : mc.player.getEyePosition();
-        return new Framing(found, inspectPose, !pathClear(mc.level, at, eye, found.position(), flight), face);
+        return new Framing(found, inspectPose, !pathClear(mc.level, at, eye, found.position()), face);
     }
 
     /** The shot with the player's preferred field of view (the authored one is a starting point). */
@@ -472,9 +457,14 @@ public final class WorkshopCamera {
     }
 
     /** Whether the glide from the eyes to the rig keeps clear of blocks; otherwise the camera cuts instead of passing through. */
-    private static boolean pathClear(Level level, BlockPos at, Vec3 eye, Vec3 rig, Flight flight) {
+    private static boolean pathClear(Level level, BlockPos at, Vec3 eye, Vec3 rig) {
+        Vec3 path = rig.subtract(eye);
+        double length = path.length();
         for (int i = 1; i < 10; i++) {
-            if (!roomAt(level, at, flight.at(eye, rig, i / 10.0), CLEARANCE * 0.6)) return false;
+            double t = i / 10.0;
+            Vec3 point = length < 1e-4 ? eye.add(path.scale(t))
+                    : eye.add(path.scale(t)).add(0, ARC * Math.min(1, length) * Math.sin(Math.PI * t), 0);
+            if (!roomAt(level, at, point, CLEARANCE * 0.6)) return false;
         }
         return true;
     }

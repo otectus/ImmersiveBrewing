@@ -7,8 +7,8 @@ import com.otectus.immersivebrewing.blockentity.StationBlockEntity;
 import com.otectus.immersivebrewing.client.screen.KettlePlanScreen;
 import com.otectus.immersivebrewing.client.screen.KettleScreen;
 import com.otectus.immersivebrewing.client.workshop.ClientWorkshop;
+import com.otectus.immersivebrewing.client.workshop.WorkshopCamera;
 import com.otectus.immersivebrewing.client.workshop.WorkshopScreen;
-import com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts;
 import com.otectus.immersivebrewing.config.ClientConfig;
 import com.otectus.immersivebrewing.network.ModNetwork;
 import com.otectus.immersivebrewing.network.packet.PlanListS2C;
@@ -57,12 +57,8 @@ import java.util.function.BooleanSupplier;
  * <li><b>observer</b> (not an operator, joins late): is refused at the spawn-protected Kettle without any view, session, HUD or
  * camera left behind; at the rack sees the brewer's take, gets nothing from the same position and its own bottle from the
  * next; at the shared Kettle sees the running batch, opens its own view of it and can not take the paddle the brewer holds.</li>
- * <li><b>probe</b>: records the connection outcome (mismatched library versions, a library on one side only) and which host
- * presents a view.</li>
+ * <li><b>probe</b>: records the connection outcome.</li>
  * </ul>
- * Diegesis is optional on both sides: each client's views are the Diegesis host's exactly when that client and the server have
- * it ({@link ClientSmokeTest#libraryHosts}; the runner says {@code -Dimmersive_brewing.smoketest.serverDiegesis=none} for a server
- * without it), and the native host's otherwise, with the same work.
  * Writes {@code smoketest-result.json} like {@link ClientSmokeTest}. Test-only, never shipped.
  */
 @Mod.EventBusSubscriber(modid = SmokeTestAgent.MOD_ID, value = Dist.CLIENT)
@@ -177,10 +173,8 @@ public final class MultiplayerSmokeTest {
     private static void plan(Minecraft mc) {
         add("joined", ticks(1), () -> {
             configure();
-            ClientSmokeTest.recordLibraries(checks);
             checks.put("connection_outcome", "connected");
             checks.put("player", mc.player.getGameProfile().getName());
-            WorkshopHosts.sync(true);
         });
         switch (ROLE) {
             case "brewer" -> brewer(mc);
@@ -189,11 +183,9 @@ public final class MultiplayerSmokeTest {
         }
     }
 
-    /** The default run's presentation: CLOSE_UP views are presented by Diegesis. */
     private static void configure() {
         ClientConfig.CAMERA_MODE.set(ClientConfig.CameraMode.FOCUS);
         ClientConfig.CAMERA_STYLE.set(ClientConfig.CameraStyle.AUTO);
-        ClientConfig.CINEMATIC_HOST.set(ClientConfig.CinematicHost.DIEGESIS);
         ClientConfig.SPEC.save();
     }
 
@@ -237,8 +229,8 @@ public final class MultiplayerSmokeTest {
             ModNetwork.sendToServer(new StartBrewC2S(KETTLE, plan.key(), 1F, 1F));
         });
         add("batch_view", () -> mc.screen instanceof WorkshopScreen && workshop(mc, KETTLE).contains("kettle")
-                && (WorkshopHosts.settled(KETTLE) || stepTicks > 100), () -> {
-            ClientSmokeTest.recordHost(checks, "batch", KETTLE, ClientSmokeTest.libraryHosts());
+                && (WorkshopCamera.settled() || stepTicks > 100), () -> {
+            checks.put("camera_settled_batch", WorkshopCamera.settled());
             DRIVER.enable();
         });
         add("batch_done", () -> !workshop(mc, KETTLE).contains("state") && filled(mc, KETTLE) == 3, () -> {
@@ -256,7 +248,7 @@ public final class MultiplayerSmokeTest {
         add("protected_use", ticks(20), () -> use(mc, PROTECTED));
         add("protected_refused", ticks(60), () -> {
             checks.put("non_operator_refused_at_spawn", !(mc.screen instanceof WorkshopScreen) && ClientWorkshop.focus() == null);
-            checks.put("refusal_leaves_no_session", !WorkshopHosts.libraryBusy());
+            checks.put("refusal_leaves_no_camera", !WorkshopCamera.active());
             checks.put("refusal_leaves_hud", !mc.options.hideGui);
         });
         teleport(mc, "workshop", 25, -60, 28);
@@ -273,10 +265,10 @@ public final class MultiplayerSmokeTest {
                 PotionUtils.getPotion(mc.player.getMainHandItem()) == Potions.STRENGTH && rackSlot(mc, 1).isEmpty()));
         close(mc, "rack_claim");
         add("hand_cleared", ticks(2), () -> mc.player.getInventory().selected = 1);
-        // The shared Kettle: this player's own Diegesis view of it first, then the brewer's batch arrives in that view.
+        // The shared Kettle: this player's own view of it first, then the brewer's batch arrives in that view.
         open(mc, "shared", KETTLE);
-        add("shared_view", () -> WorkshopHosts.settled(KETTLE) || stepTicks > 100, () -> {
-            ClientSmokeTest.recordHost(checks, "shared_kettle", KETTLE, ClientSmokeTest.libraryHosts());
+        add("shared_view", () -> WorkshopCamera.settled() || stepTicks > 100, () -> {
+            checks.put("camera_settled_shared_kettle", WorkshopCamera.settled());
             sampled = workshop(mc, KETTLE).copy();
             checks.put("shared_kettle_idle_before", !sampled.contains("state"));
             say(mc, "smoketest:observer:ready-shared");
@@ -299,18 +291,10 @@ public final class MultiplayerSmokeTest {
     private static void probe(Minecraft mc) {
         teleport(mc, "workshop", 25, -60, 27);
         open(mc, "probe", KETTLE);
-        add("probe_view", () -> WorkshopHosts.settled(KETTLE) || stepTicks > 100, () -> {
-            boolean owns = WorkshopHosts.libraryOwns(KETTLE);
-            String fallback = WorkshopHosts.fallbackReason(KETTLE);
+        add("probe_view", () -> WorkshopCamera.settled() || stepTicks > 100, () -> {
             checks.put("probe_view_opened", mc.screen instanceof WorkshopScreen);
-            checks.put("probe_host", owns ? "DIEGESIS" : "NATIVE");
-            // Diegesis presents the view exactly when this client and the server have it; nothing falls back either way.
-            checks.put("probe_host_expected", owns == ClientSmokeTest.libraryHosts() && fallback == null);
-            checks.put("probe_fallback_reason", String.valueOf(fallback));
-            checks.put("connection_outcome", "connected; " + (owns ? "Diegesis session confirmed"
-                    : ClientSmokeTest.libraryHosts() ? "no confirmed Diegesis session (" + fallback + ")"
-                    : "the native host presents the view (Diegesis is not on " + (com.otectus.immersivebrewing.integration.diegesis.DiegesisPresence.loaded()
-                    ? "the server" : "this client") + ")"));
+            checks.put("probe_camera_settled", WorkshopCamera.settled());
+            checks.put("connection_outcome", "connected");
         });
         close(mc, "probe");
     }
@@ -331,7 +315,7 @@ public final class MultiplayerSmokeTest {
     }
 
     private static void open(Minecraft mc, String name, BlockPos pos) {
-        add(name + "_open", () -> !WorkshopHosts.libraryBusy() && ClientWorkshop.focus() == null && mc.screen == null, () -> use(mc, pos));
+        add(name + "_open", () -> !WorkshopCamera.active() && ClientWorkshop.focus() == null && mc.screen == null, () -> use(mc, pos));
         add(name + "_opened", () -> mc.screen instanceof WorkshopScreen screen && screen.pos().equals(pos), () -> {});
     }
 
@@ -339,18 +323,18 @@ public final class MultiplayerSmokeTest {
         add(name + "_close", ticks(5), () -> {
             if (mc.screen != null) mc.screen.onClose();
         });
-        // The native host's camera glides back after the view ends (the library's leaves with its session), as in ClientSmokeTest.
-        add(name + "_closed", () -> !WorkshopHosts.libraryBusy() && ClientWorkshop.focus() == null
-                && (!com.otectus.immersivebrewing.client.workshop.WorkshopCamera.active() || stepTicks > 100), () -> {
+        add(name + "_closed", () -> ClientWorkshop.focus() == null
+                && (!WorkshopCamera.active() || stepTicks > 100), () -> {
             checks.put(name + "_hud_restored", !mc.options.hideGui);
-            checks.put(name + "_camera_returned", !com.otectus.immersivebrewing.client.workshop.WorkshopCamera.active());
+            checks.put(name + "_camera_returned", !WorkshopCamera.active());
         });
     }
 
-    /** Opens a station, records which host presents it (Diegesis must own it when both sides have it), and closes it again. */
+    /** Opens a station, verifies the camera settles, and closes it again. */
     private static void openAndCheck(Minecraft mc, String name, BlockPos pos) {
         open(mc, name, pos);
-        add(name + "_host", () -> WorkshopHosts.settled(pos) || stepTicks > 100, () -> ClientSmokeTest.recordHost(checks, name, pos, ClientSmokeTest.libraryHosts()));
+        add(name + "_camera", () -> WorkshopCamera.settled() || stepTicks > 100,
+                () -> checks.put("camera_settled_" + name, WorkshopCamera.settled()));
         close(mc, name);
     }
 

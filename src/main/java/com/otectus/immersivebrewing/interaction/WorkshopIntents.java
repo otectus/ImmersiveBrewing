@@ -233,8 +233,7 @@ public final class WorkshopIntents {
     /**
      * Whether the player may use the block at {@code pos} now, as their ordinary right-click on it was allowed: spawn protection
      * and the world border ({@code mayInteract}), then Forge's block-use hook. Asked wherever a working view is entered or resumed
-     * without that click: a neighbour switch, a resumed view (FOCUS) and the admission of a Diegesis session
-     * ({@code BrewingStations}). Server thread only.
+     * without that click: a neighbour switch and a resumed view (FOCUS). Server thread only.
      */
     public static boolean mayUse(ServerPlayer player, BlockPos pos, Direction face) {
         return player.serverLevel().mayInteract(player, pos) && useHookAllows(player, pos, face);

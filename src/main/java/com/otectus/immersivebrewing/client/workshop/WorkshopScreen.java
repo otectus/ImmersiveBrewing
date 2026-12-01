@@ -229,7 +229,7 @@ public class WorkshopScreen extends Screen {
         BlockEntity be = station();
         if (be != null) refreshTarget(be);
         if (button == GLFW.GLFW_MOUSE_BUTTON_MIDDLE) {
-            com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.toggleInspect(pos);
+            WorkshopCamera.toggleInspect();
             return true;
         }
         if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT) {
@@ -463,7 +463,7 @@ public class WorkshopScreen extends Screen {
             else secondary(target);
         } else if (WorkshopKeys.is(WorkshopKeys.EFFORT, keyCode, scanCode)) ClientWorkshop.cycleEffort();
         else if (WorkshopKeys.is(WorkshopKeys.POSTURE, keyCode, scanCode)) ClientWorkshop.toggleDeep();
-        else if (WorkshopKeys.is(WorkshopKeys.INSPECT, keyCode, scanCode)) com.otectus.immersivebrewing.client.workshop.host.WorkshopHosts.toggleInspect(pos);
+        else if (WorkshopKeys.is(WorkshopKeys.INSPECT, keyCode, scanCode)) WorkshopCamera.toggleInspect();
         else if (WorkshopKeys.is(WorkshopKeys.HELP, keyCode, scanCode)) help = !help;
         else if (WorkshopKeys.is(WorkshopKeys.READ, keyCode, scanCode)) read();
         else if (WorkshopKeys.is(WorkshopKeys.BATCH, keyCode, scanCode)) ClientWorkshop.toggleBatch();
