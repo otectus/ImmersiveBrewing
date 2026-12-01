@@ -23,7 +23,7 @@ Caption: Onion head, swan neck, glass sight strip, condenser coil with coolant j
 
 05-alembic-valve-and-condenser.png
 Title: Plumbed coolant valve and handwheel
-Caption: Close-up of the reworked left-side coolant manifold column, bolted brass gate valve, spoked 5×5 brass handwheel, and copper condenser coil.
+Caption: Close-up of the reworked left-side coolant manifold column, bolted brass gate valve, 3D spoked brass handwheel, and copper condenser coil.
 
 06-alembic-reclamation.png
 Title: Salt reclamation mode

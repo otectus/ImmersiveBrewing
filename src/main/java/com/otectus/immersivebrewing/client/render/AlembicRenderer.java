@@ -75,8 +75,8 @@ public class AlembicRenderer implements BlockEntityRenderer<AlembicBlockEntity> 
             if (s.isEmpty()) continue;
             double bx = 1.6 + (i % 3) * 2.0;
             double bz = 1.6 + (i / 3) * 2.0;
-            WorkshopRenderBits.contactShadow(pose, buffers, bx, 3.4, bz, 0.0, 0.95, light);
-            ApparatusBits.bottleScaled(pose, buffers, level, s, bx, 3.4, bz, 0.85F, light);
+            WorkshopRenderBits.contactShadow(pose, buffers, bx, 3.01, bz, 0.0, 0.95, light);
+            ApparatusBits.bottleScaled(pose, buffers, level, s, bx, 3.0, bz, 0.85F, light);
         }
 
         // Burner firebox embers & flames inside the front hearth arch (x=3..7, y=2.1..3.2, z=4.3..5.1).
@@ -216,7 +216,7 @@ public class AlembicRenderer implements BlockEntityRenderer<AlembicBlockEntity> 
                     ? BrewingPalette.mix(baseRgb, BrewingPalette.PAPER_1, 0.15F) : baseRgb;
             ApparatusBits.liquidFill(pose, buffers, b.minX() * 16, b.minY() * 16, b.minZ() * 16,
                     b.maxX() * 16, b.maxY() * 16, b.maxZ() * 16, toReceiver,
-                    BrewingPalette.withAlpha(rColor, 175), light);
+                    BrewingPalette.withAlpha(rColor, 218), light);
         }
         float toWaste = a.getByte("toWaste") / 100F;
         if (toWaste > 0.01F) {
@@ -271,16 +271,16 @@ public class AlembicRenderer implements BlockEntityRenderer<AlembicBlockEntity> 
     private static void drawFirebox(PoseStack pose, MultiBufferSource buffers, int burner, long time, float partialTick, double motion) {
         float brightness = 0.45F + 0.55F * (Mth.clamp(burner, 1, AlembicProcess.BURNER_STEPS) / (float) AlembicProcess.BURNER_STEPS);
         int emberTint = BrewingPalette.withAlpha(BrewingPalette.darken(BrewingPalette.WHITE, brightness), 255);
-        WorkshopRenderBits.sheetBox(pose, buffers, RenderBits.emberBed(), 3.1, 2.05, 4.45, 6.9, 3.15, 4.58,
+        WorkshopRenderBits.sheetBox(pose, buffers, RenderBits.emberBed(), 3.1, 2.1, 4.35, 6.9, 3.2, 4.48,
                 0, 0, 16, 16, 16, 16, emberTint, BrewingPalette.FULL_BRIGHT);
         int count = Math.min(4, Math.max(1, burner));
         float t = (time + partialTick) * 0.22F;
         for (int i = 0; i < count; i++) {
             float x = 5.0F + (i - (count - 1) * 0.5F) * 0.85F;
             float flicker = 1F + (float) motion * (0.06F * Mth.sin(t + i * 1.8F));
-            float h = (0.55F + burner * 0.32F) * flicker;
+            float h = (0.75F + burner * 0.34F) * flicker;
             pose.pushPose();
-            pose.translate(x * PX, 2.1F * PX, 4.35F * PX);
+            pose.translate(x * PX, 2.25F * PX, 4.22F * PX);
             RenderBits.uprightPlane(pose, buffers, "flame", 0.9F * PX, h * PX, BrewingPalette.WHITE, BrewingPalette.FULL_BRIGHT);
             pose.popPose();
         }
@@ -350,12 +350,22 @@ public class AlembicRenderer implements BlockEntityRenderer<AlembicBlockEntity> 
         pose.popPose();
 
         pose.pushPose();
-        pose.translate(15.0 * PX, 8.7 * PX, 12.2 * PX);
+        pose.translate(15.2 * PX, 8.7 * PX, 12.2 * PX);
         pose.mulPose(Axis.XP.rotationDegrees(valve * 70F));
-        WorkshopRenderBits.sheetBox(pose, buffers, sheet, -0.8, -0.5, -0.5, 0.2, 0.5, 0.5,
-                112, 0, 118, 6, SHEET_W, SHEET_H, BrewingPalette.WHITE, light);
-        WorkshopRenderBits.sheetBox(pose, buffers, sheet, 0.0, -2.5, -2.5, 1.0, 2.5, 2.5,
-                112, 16, 117, 21, SHEET_W, SHEET_H, BrewingPalette.WHITE, light);
+        WorkshopRenderBits.sheetBox(pose, buffers, sheet, -1.0, -0.5, -0.5, 0.75, 0.5, 0.5,
+                32, 0, 34, 2, SHEET_W, SHEET_H, BrewingPalette.WHITE, light);
+        WorkshopRenderBits.sheetBox(pose, buffers, sheet, -0.2, 1.0, -1.0, 0.8, 2.0, 1.0,
+                64, 0, 66, 2, SHEET_W, SHEET_H, BrewingPalette.WHITE, light);
+        WorkshopRenderBits.sheetBox(pose, buffers, sheet, -0.2, -2.0, -1.0, 0.8, -1.0, 1.0,
+                64, 0, 66, 2, SHEET_W, SHEET_H, BrewingPalette.WHITE, light);
+        WorkshopRenderBits.sheetBox(pose, buffers, sheet, -0.2, -1.0, -2.0, 0.8, 1.0, -1.0,
+                64, 0, 66, 2, SHEET_W, SHEET_H, BrewingPalette.WHITE, light);
+        WorkshopRenderBits.sheetBox(pose, buffers, sheet, -0.2, -1.0, 1.0, 0.8, 1.0, 2.0,
+                64, 0, 66, 2, SHEET_W, SHEET_H, BrewingPalette.WHITE, light);
+        WorkshopRenderBits.sheetBox(pose, buffers, sheet, -0.3, -1.0, -0.5, 0.7, 1.0, 0.5,
+                112, 0, 114, 2, SHEET_W, SHEET_H, BrewingPalette.WHITE, light);
+        WorkshopRenderBits.sheetBox(pose, buffers, sheet, -0.4, -0.5, -1.0, 0.6, 0.5, 1.0,
+                112, 0, 114, 2, SHEET_W, SHEET_H, BrewingPalette.WHITE, light);
         pose.popPose();
 
         pose.pushPose();
@@ -372,7 +382,7 @@ public class AlembicRenderer implements BlockEntityRenderer<AlembicBlockEntity> 
     private static void renderLegacyCharge(AlembicBlockEntity be, PoseStack pose, MultiBufferSource buffers, int light) {
         if (be.view().state() == null || be.view().material().isEmpty()) return;
         for (int i = 0; i < Math.min(AlembicBlockEntity.INPUT_SIZE, be.view().servings()); i++) {
-            ApparatusBits.bottle(pose, buffers, be.getLevel(), be.view().material(), 1.6 + (i % 3) * 2.0, 3.4, 1.6 + (i / 3) * 2.0, 1, true, 0, 0, light);
+            ApparatusBits.bottle(pose, buffers, be.getLevel(), be.view().material(), 1.6 + (i % 3) * 2.0, 3.0, 1.6 + (i / 3) * 2.0, 1, true, 0, 0, light);
         }
         StationVisual visual = be.visual();
         if (visual.alembic().collectedFraction() > 0) {

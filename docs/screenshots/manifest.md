@@ -11,7 +11,7 @@ Captured via headless `gamescope` in Minecraft 1.20.1 / Forge 47.4.23 (`CLIENT` 
   2. `02-kettle-copper-and-flames.png` (also refreshed `kettle-texture-detail.png`)
   3. `03-kettle-hands-on-brewing.png` (also refreshed `kettle-hands-on-stirring.png`)
   4. `04-alembic-distillation.png` (also refreshed `alembic-texture-detail.png` & `alembic-hands-on-collecting.png`)
-  5. `05-alembic-valve-and-condenser.png` (low close-up of the reworked left-side coolant manifold, bolted brass gate valve, 5×5 spoked brass handwheel, and condenser coil)
+  5. `05-alembic-valve-and-condenser.png` (low close-up of the reworked left-side coolant manifold, bolted brass gate valve, 3D spoked brass handwheel, and condenser coil)
   6. `06-alembic-reclamation.png` (reclamation mode: downward mode pointer, ceramic funnel sieve, and white salt crystals)
   7. `07-kettle-finished-batch.png` (also refreshed `kettle-hands-on-bottled.png`)
   8. `08-kettle-sealed-linen.png`

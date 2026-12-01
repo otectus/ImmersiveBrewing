@@ -131,6 +131,14 @@ public final class ApparatusBits {
 
     // ---- bottles ----
 
+    private static final int BOTTLE_DEFAULT_RGB = 0x9FC8E8;
+    private static final int BOTTLE_SHELL_RGB = 0xC4DDE9;
+    private static final int BOTTLE_NECK_RGB = 0x9EBFCF;
+    private static final int BOTTLE_LIP_RGB = 0xBCD5DD;
+    private static final int BOTTLE_GLINT_A_RGB = 0xDCF1EF;
+    private static final int BOTTLE_GLINT_B_RGB = 0x8AA9B9;
+    private static final int BOTTLE_CORK_RGB = 0xBC8252;
+
     /** How a bottle reads at a glance: its shape by container, its contents and fill, and whether it is stoppered. */
     public static void bottle(PoseStack pose, MultiBufferSource buffers, @Nullable Level level, ItemStack stack, double x, double y, double z, float fill,
                               boolean stopper, float tilt, float yaw, int light) {
@@ -143,7 +151,7 @@ public final class ApparatusBits {
             return;
         }
         boolean splash = stack.is(Items.SPLASH_POTION), lingering = stack.is(Items.LINGERING_POTION);
-        int color = potion ? PotionUtils.getColor(stack) : BrewingPalette.GLASS_BODY_RGB;
+        int color = potion ? PotionUtils.getColor(stack) : BOTTLE_DEFAULT_RGB;
         pose.pushPose();
         pose.translate(x * PX, y * PX, z * PX);
         if (yaw != 0) pose.mulPose(Axis.YP.rotationDegrees(yaw));
@@ -153,14 +161,14 @@ public final class ApparatusBits {
             pose.mulPose(Axis.XP.rotationDegrees(tilt));
             pose.translate(0, 0, -0.8F * PX);
         }
-        TextureAtlasSprite glass = common();
+        TextureAtlasSprite glass = plain();
         float w = lingering ? 1.10F : 1.00F, body = lingering ? 1.85F : 2.1F;
         float shoulder = body + .55F, mouth = 3.65F, neckOffset = splash ? .38F : 0;
-        // One chamfered flask outline sampling apparatus_common's glass region: joined walls have no internal top/bottom planes.
-        int shell = BrewingPalette.withAlpha(BrewingPalette.GLASS_BODY_RGB, 0x28);
-        int shoulderColor = BrewingPalette.withAlpha(BrewingPalette.GLASS_EDGE, 0x58);
-        int neckColor = BrewingPalette.withAlpha(BrewingPalette.GLASS_EDGE, 0x90);
-        int lipColor = BrewingPalette.withAlpha(BrewingPalette.GLASS_BODY_RGB, 0xB0);
+        // One chamfered flask outline: joined walls have no internal top/bottom planes.
+        int shell = BrewingPalette.withAlpha(BOTTLE_SHELL_RGB, 0x28);
+        int shoulderColor = BrewingPalette.withAlpha(BOTTLE_NECK_RGB, 0x58);
+        int neckColor = BrewingPalette.withAlpha(BOTTLE_NECK_RGB, 0x90);
+        int lipColor = BrewingPalette.withAlpha(BOTTLE_LIP_RGB, 0xB0);
         vessel(pose,buffers,glass,0,.3F,w-.22F,w,0,0,true,false,shell,light);
         vessel(pose,buffers,glass,.3F,body,w,w,0,0,false,false,shell,light);
         vessel(pose,buffers,glass,body,shoulder,w,.34F,0,0,false,false,shoulderColor,light);
@@ -174,11 +182,11 @@ public final class ApparatusBits {
             if(fillY>.36F) vessel(pose,buffers,glass,.36F,fillY,w-.14F,w-.14F,0,0,false,true,liquid,light);
         }
         RenderBits.glassHighlight(pose,buffers,glass,-w*.48F*PX,.6F*PX,-w*.28F*PX,1.5F*PX,(-w-.006F)*PX,
-                BrewingPalette.withAlpha(BrewingPalette.GLASS_GLINT, 0xC0),light);
+                BrewingPalette.withAlpha(BOTTLE_GLINT_A_RGB, 0xC0),light);
         RenderBits.glassHighlight(pose,buffers,glass,w*.32F*PX,.45F*PX,w*.48F*PX,.8F*PX,(-w-.006F)*PX,
-                BrewingPalette.withAlpha(BrewingPalette.GLASS_EDGE, 0x70),light);
-        if(stopper) WorkshopRenderBits.sheetBox(pose,buffers,glass,neckOffset-.3,mouth-.12,-.3,neckOffset+.3,mouth+.52,.3,
-                24, 0, 32, 8, COMMON_SHEET, COMMON_SHEET, BrewingPalette.WHITE, light);
+                BrewingPalette.withAlpha(BOTTLE_GLINT_B_RGB, 0x70),light);
+        if(stopper) WorkshopRenderBits.box(pose,buffers,neckOffset-.3,mouth-.12,-.3,neckOffset+.3,mouth+.52,.3,
+                BrewingPalette.withAlpha(BOTTLE_CORK_RGB, 0xFF),light);
         pose.popPose();
     }
 

@@ -264,10 +264,10 @@ def author_station_kettle() -> None:
     paint_rect(px, 120, 0, 8, 8, lambda x, y, w, h: "W3" if x == 0 or y == 0 else ("W0" if x == 7 or y == 7 else "W1"))
     # (112, 8) 16x8: Sealed linen cover with weave + twine + wax seal
     def linen_seal(x, y, w, h):
-        if x in (3, 12) or y == 4:
+        if x in (2, 13) or y == 4:
             return "P0"  # twine cord
-        if 6 <= x <= 9 and 2 <= y <= 5:
-            return "E2" if (x == 7 and y == 3) else "E1" if (x + y < 12) else "E0"  # wax seal
+        if 7 <= x <= 8 and 3 <= y <= 4:
+            return "E1" if (x == 7 and y == 3) else "E0"  # crisp 2x2 wax stamp
         return "P3" if (x + y) % 2 == 0 else "P2"
     paint_rect(px, 112, 8, 16, 8, linen_seal)
 
@@ -740,9 +740,9 @@ def _kettle_model(lit: bool) -> dict:
         "north": ("#sheet", 48, 16), "south": ("#sheet", 48, 16),
         "up": ("#sheet", 48, 16), "down": ("#sheet", 48, 16),
     }))
-    elements.append(_box("spout_feed_pipe", [6, 5.5, 2], [8, 7.5, 3], {
-        "up": ("#sheet", 16, 32), "down": ("#sheet", 16, 32),
-        "north": ("#sheet", 16, 32), "east": ("#sheet", 16, 32), "west": ("#sheet", 16, 32),
+    elements.append(_box("spout_feed_pipe", [6.5, 5.0, 2.0], [7.5, 9.0, 3.0], {
+        "up": ("#sheet", v_x, v_y + 2), "down": ("#sheet", v_x, v_y + 2),
+        "north": ("#sheet", v_x, v_y + 2), "east": ("#sheet", v_x, v_y + 2), "west": ("#sheet", v_x, v_y + 2),
     }))
 
     # Walnut Dose Tray (right-to-left: x=12.2..15.8, z=4..10)
@@ -838,10 +838,10 @@ def author_kettle_rig() -> None:
                     {
                         "name": "fuel_door",
                         "parent": "root",
-                        "pivot": [-1.2, 2.6, 0.6],
+                        "pivot": [-1.2, 2.6, 0.8],
                         "cubes": [
-                            _geo_cube([1.2, 2.6, 0.3], [3.0, 2.0, 1.0], 48, 32),
-                            _geo_cube([2.2, 3.1, -0.2], [1.0, 1.0, 1.0], 80, 0),
+                            _geo_cube([1.2, 2.6, 0.5], [3.0, 2.0, 1.0], 48, 32),
+                            _geo_cube([2.2, 3.1, 0.0], [1.0, 1.0, 1.0], 80, 0),
                         ],
                     },
                     {
@@ -857,10 +857,9 @@ def author_kettle_rig() -> None:
                     {
                         "name": "nozzle_valve",
                         "parent": "carriage",
-                        "pivot": [-8.0, 10.6, -1.0],
+                        "pivot": [-8.0, 10.1, -1.0],
                         "cubes": [
-                            _geo_cube([7.5, 10.2, -1.5], [1.0, 1.0, 1.0], 24, 34),
-                            _geo_cube([7.0, 11.2, -1.5], [2.0, 1.0, 1.0], 24, 38),
+                            _geo_cube([7.0, 10.1, -1.5], [2.0, 1.0, 1.0], 24, 38),
                         ],
                     },
                     {
@@ -910,8 +909,8 @@ def author_kettle_rig() -> None:
                     "fuel_door": {
                         "rotation": {
                             "0": [0.0, 0.0, 0.0],
-                            "0.16": {"vector": [0.0, -68.0, 0.0], "easing": "easeOutCubic"},
-                            "0.42": {"vector": [0.0, -58.0, 0.0], "easing": "easeInOutSine"},
+                            "0.16": {"vector": [0.0, -40.0, 0.0], "easing": "easeOutCubic"},
+                            "0.42": {"vector": [0.0, -32.0, 0.0], "easing": "easeInOutSine"},
                             "0.6": {"vector": [0.0, 0.0, 0.0], "easing": "easeOutBack"},
                         }
                     }

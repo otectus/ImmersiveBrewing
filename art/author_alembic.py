@@ -72,9 +72,11 @@ PAL = {
     "E3": (0xFF, 0xB5, 0x34, 0xFF),
     "E4": (0xFF, 0xE9, 0x8A, 0xFF),
     # Glass & Glint
-    "GB": (0xCF, 0xE6, 0xE6, 76),   # 30% alpha glass body (60..92 allowed)
-    "GE": (0x7F, 0xA6, 0xA8, 255),  # crisp glass edge
-    "GL": (0xFF, 0xFF, 0xFF, 255),  # specular glint
+    "GB": (0xCF, 0xE6, 0xE6, 62),    # ~24% alpha glass body (60..92 allowed)
+    "GE": (0x7F, 0xA6, 0xA8, 255),   # crisp glass edge
+    "GE_S": (0x7F, 0xA6, 0xA8, 124), # soft translucent glass rim
+    "GL": (0xFF, 0xFF, 0xFF, 255),   # specular glint
+    "GL_S": (0xFF, 0xFF, 0xFF, 155), # soft translucent specular glint
     # Line
     "LN": (0x17, 0x13, 0x1A, 0xFF),
 }
@@ -229,29 +231,41 @@ def author_station_alembic() -> None:
 
     paint_rect(px, 80, 32, 16, 16, iron_collar)
 
-    # 6. (80, 0)..(96, 32): Translucent Glass Panels (exact Section 5.1 alpha & edge/glint)
-    def paint_glass_panel(x0: int, y0: int, w: int, h: int) -> None:
+    # 6. (80, 0)..(96, 32): Translucent Glass Panels (clear interior so coil, coolant & receiver fill shine through)
+    def paint_glass_panel(x0: int, y0: int, w: int, h: int, *, side_rims_only: bool = False, glint: bool = True) -> None:
         rw = max(1, int(math.ceil(w)))
         rh = max(1, int(math.ceil(h)))
         for dy in range(rh):
             for dx in range(rw):
-                on_border = (dx == 0 or dy == 0 or dx == rw - 1 or dy == rh - 1)
-                glint = (rw >= 3 and rh >= 3 and ((dx == 1 and dy == 1) or (dx == 2 and dy == 1 and rw >= 4)))
-                if glint:
-                    tok = "GL"
+                on_border = (dx == 0 or dx == rw - 1) if side_rims_only else (dx == 0 or dy == 0 or dx == rw - 1 or dy == rh - 1)
+                is_glint = glint and (rw >= 3 and rh >= 3 and dx == 1 and dy == 1)
+                if is_glint:
+                    tok = "GL_S"
                 elif on_border:
-                    tok = "GE"
+                    tok = "GE_S"
                 else:
                     tok = "GB"
                 px[x0 + dx, y0 + dy] = PAL[tok]
 
-    paint_glass_panel(80, 0, 4, 4)    # cond_glass_core 3.6x4.0 -> sample within (80,0)..(84,4)
-    paint_glass_panel(84, 0, 5, 4)    # cond_glass_ns 4.4x4.0 -> sample (84,0)..(88.4,4)
-    paint_glass_panel(90, 0, 1, 4)    # sight_glass 1.0x3.6 -> sample (90,0)..(91,3.6)
-    paint_glass_panel(80, 8, 4, 3)    # receiver_glass_body (x/z 3.0..3.6 x 2.8)
-    paint_glass_panel(85, 8, 4, 4)    # receiver_glass caps
-    paint_glass_panel(90, 8, 2, 1)    # receiver_glass_neck (1.4 x 1.0)
-    paint_glass_panel(80, 16, 8, 8)   # large fallback/shared glass pane
+    paint_glass_panel(80, 0, 4, 4, side_rims_only=True)   # cond_glass_core 3.6x4.0
+    paint_glass_panel(84, 0, 5, 4, side_rims_only=True)   # cond_glass_ns 4.4x4.0
+    for dy in range(4):                                   # sight_glass 1.0x3.6
+        px[90, dy] = PAL["GL_S" if dy == 1 else "GB"]
+    # receiver_glass_body (x/z 3.0..3.6 x 2.8): clear top/interior, soft rim on sides & base, 1 glint px
+    for dy in range(3):
+        for dx in range(4):
+            if dx == 1 and dy == 1:
+                tok = "GL_S"
+            elif dx in (0, 3) or dy == 2:
+                tok = "GE_S"
+            else:
+                tok = "GB"
+            px[80 + dx, 8 + dy] = PAL[tok]
+    paint_glass_panel(85, 8, 4, 4, glint=False)           # receiver_glass caps
+    px[90, 8] = PAL["GL_S"]                               # receiver_glass_neck (1.4 x 1.0)
+    px[91, 8] = PAL["GB"]
+    paint_glass_panel(80, 16, 8, 8)                       # shared fallback glass pane
+    px[81, 18] = PAL["GL_S"]
 
     # 7. (96, 0)..(112, 32): Ceramic Waste Crock & Alchemical Salt Crust
     def ceramic_ext(x: int, y: int, w: int, h: int) -> str:
@@ -269,7 +283,7 @@ def author_station_alembic() -> None:
     paint_rect(px, 96, 0, 16, 16, ceramic_ext)
     paint_rect(px, 96, 16, 16, 16, salt_crust)
 
-    # 8. (112, 0)..(128, 32): Rig Parts (Fuel door, Dial knob, Reward pips, Drip, 5x5 Spoked Brass Handwheel!)
+    # 8. (112, 0)..(128, 32): Rig Parts (Dial knob, Reward pips, Drip, Spoke & Brass Ring Regions)
     # (112, 0)..(120, 8): Burner dial ticks / pips / brass knob
     paint_rect(px, 112, 0, 8, 8, brass_plate)
     # Quality reward pip sprite (120, 0)..(124, 4)
@@ -288,23 +302,6 @@ def author_station_alembic() -> None:
     px[113, 8] = PAL["GL"]
     px[112, 9] = PAL["GE"]
     px[113, 9] = PAL["GB"]
-
-    # 5x5 Spoked Brass Handwheel at (112, 16)..(117, 21) -> corners & 4 inner quadrants transparent!
-    paint_grid(px, 112, 16, [
-        ".332.",
-        "3.2.2",
-        "22I21",
-        "1.1.1",
-        ".100.",
-    ], {".": ".", "0": "B0", "1": "B1", "2": "B2", "3": "B3", "I": "I2"})
-    # Handwheel 1x5 side rim at (118, 16)..(119, 21) and 5x1 at (112, 22)..(117, 23)
-    paint_grid(px, 118, 16, [
-        "3",
-        "2",
-        "I",
-        "1",
-        "0",
-    ], {"0": "B0", "1": "B1", "2": "B2", "3": "B3", "I": "I2"})
 
     # 9. (0, 32)..(128, 48): Crossed-Plane Copper Coil Sprite + Valve Housing + Fuel Hatch + Clamp
     # (0, 32)..(8, 40): Helical copper condenser coil (transparent cutout background)
@@ -392,8 +389,8 @@ def author_alembic_models() -> None:
         "east": ("#sheet", 16, 0), "west": ("#sheet", 16, 0),
     }))
 
-    # 2. Front-Right Oiled Walnut Input Tray (supports A_INPUT bottles at y=3.4)
-    opaque.append(_box("input_tray", [0.8, 2.0, 0.8], [7.0, 3.4, 4.6], {
+    # 2. Front-Right Oiled Walnut Input Tray (lowered/pulled back slightly so the firebox hearth shows clearly)
+    opaque.append(_box("input_tray", [0.8, 2.0, 0.8], [7.0, 3.0, 4.0], {
         "up": ("#sheet", 48, 0), "down": ("#sheet", 48, 16),
         "north": ("#sheet", 48, 16), "south": ("#sheet", 48, 16),
         "east": ("#sheet", 48, 16), "west": ("#sheet", 48, 16),
@@ -535,14 +532,6 @@ def _geo_cube(origin_mc: list[float], size: list[float], face_uvs: dict[str, tup
 
 
 def author_alembic_rig() -> None:
-    handwheel_uvs = {
-        "east": (112, 16),
-        "west": (112, 16),
-        "north": (118, 16),
-        "south": (118, 16),
-        "up": (118, 16),
-        "down": (118, 16),
-    }
     geo = {
         "format_version": "1.12.0",
         "minecraft:geometry": [
@@ -595,10 +584,15 @@ def author_alembic_rig() -> None:
                     {
                         "name": "handwheel",
                         "parent": "root",
-                        "pivot": [-15.0, 8.7, 12.2],
+                        "pivot": [-15.2, 8.7, 12.2],
                         "cubes": [
-                            _geo_cube([14.2, 8.2, 11.7], [1.0, 1.0, 1.0], (112, 0)),
-                            _geo_cube([15.0, 6.2, 9.7], [1.0, 5.0, 5.0], handwheel_uvs),
+                            _geo_cube([14.2, 8.2, 11.7], [1.75, 1.0, 1.0], (32, 0)),
+                            _geo_cube([15.0, 9.7, 11.2], [1.0, 1.0, 2.0], (64, 0)),
+                            _geo_cube([15.0, 6.7, 11.2], [1.0, 1.0, 2.0], (64, 0)),
+                            _geo_cube([15.0, 7.7, 10.2], [1.0, 2.0, 1.0], (64, 0)),
+                            _geo_cube([15.0, 7.7, 13.2], [1.0, 2.0, 1.0], (64, 0)),
+                            _geo_cube([14.9, 7.7, 11.7], [1.0, 2.0, 1.0], (112, 0)),
+                            _geo_cube([14.8, 8.2, 11.2], [1.0, 1.0, 2.0], (112, 0)),
                         ],
                     },
                     {

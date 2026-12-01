@@ -753,9 +753,9 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
         for (int i = 0; i < count; i++) {
             float x = 8.0F + (i - (count - 1) * 0.5F) * 1.1F;
             float flicker = 1 + (float) motion * (.065F * Mth.sin(t + i * 1.9F) + .025F * Mth.sin(t * 1.7F + i));
-            float height = (.6F + flame * 2.5F) * (i % 2 == 0 ? .92F : 1F) * flicker;
+            float height = (.85F + flame * 2.65F) * (i % 2 == 0 ? .92F : 1F) * flicker;
             pose.pushPose();
-            pose.translate(x / 16F, 2.2F / 16F, 1.7F / 16F);
+            pose.translate(x / 16F, 2.65F / 16F, 1.7F / 16F);
             pose.mulPose(Axis.YP.rotationDegrees(yaw));
             RenderBits.uprightPlane(pose, buffers, "flame", (1.2F + flame * .3F) / 16F, height / 16F,
                     BrewingPalette.WHITE, BrewingPalette.FULL_BRIGHT);

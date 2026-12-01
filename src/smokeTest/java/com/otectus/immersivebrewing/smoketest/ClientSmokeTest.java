@@ -1180,6 +1180,16 @@ public final class ClientSmokeTest {
                     boolean rightWin = !isPillar && (dz >= -2 && dz <= 0 || dz >= 3 && dz <= 5) && (dy == 2 || dy == 3);
                     level.setBlock(room.offset(6, dy, dz), isPillar ? log : (rightWin ? pane : (dy <= 1 ? bricks : planks)), 3);
                 }
+                level.setBlock(room.offset(-1, 4, dz), log, 3);
+                level.setBlock(room.offset(5, 4, dz), log, 3);
+            }
+            var glassBlock = net.minecraft.world.level.block.Blocks.GLASS.defaultBlockState();
+            for (int dx = -6; dx <= 6; dx++) {
+                for (int dz = -4; dz <= 6; dz++) {
+                    boolean skylight = dx >= -4 && dx <= 4 && (dz == 2 || dz == 3);
+                    boolean beam = dx == -6 || dx == -1 || dx == 5 || dx == 6;
+                    level.setBlock(room.offset(dx, 5, dz), skylight ? glassBlock : (beam ? log : planks), 3);
+                }
             }
             // Greenery hedges outside windows + bookshelves + crafting table + back cabinet
             for (int dx = 0; dx <= 4; dx++) {
@@ -1386,9 +1396,8 @@ public final class ClientSmokeTest {
         }, () -> { driver.active = false; });
         add("showcase_shot_07", ticks(25), () -> shot(mc, "07-kettle-finished-batch"));
 
-        // 11 & 12: Notebook GUI shots (HUD visible, 1920x1080 GUI scale 3)
+        // 11 & 12: Notebook GUI shots (1920x1080 GUI scale 3; stay in SPECTATOR so no hotbar/hand pokes behind UI)
         add("showcase_notebook_11", ticks(8), () -> {
-            server(mc, (level, player) -> player.setGameMode(net.minecraft.world.level.GameType.CREATIVE));
             mc.options.hideGui = false;
             mc.setScreen(new NotebookScreen());
             VisualChecks.notebookTab(mc.screen, "start");
@@ -1400,6 +1409,7 @@ public final class ClientSmokeTest {
         add("showcase_shot_12", ticks(8), () -> shot(mc, "12-recipe-catalog"));
         add("showcase_done", () -> pendingShot == null, () -> {
             mc.setScreen(null);
+            server(mc, (level, player) -> player.setGameMode(net.minecraft.world.level.GameType.CREATIVE));
             checks.put("showcase_captured", true);
         });
     }
