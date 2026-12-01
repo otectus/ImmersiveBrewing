@@ -1,6 +1,11 @@
 {
   "textures": {
     "apparatus_common": "immersive_brewing:block/apparatus_common",
+    "station_kettle": "immersive_brewing:block/station_kettle",
+    "ember_bed": "immersive_brewing:block/ember_bed",
+    "brew_still": "immersive_brewing:block/brew_still",
+    "brew_flow": "immersive_brewing:block/brew_flow",
+    "fx_shadow": "immersive_brewing:block/fx_shadow",
     "apparatus_ceramic": "immersive_brewing:block/apparatus_ceramic",
     "apparatus_paper": "immersive_brewing:block/apparatus_paper",
     "apparatus_neutral": "immersive_brewing:block/apparatus_neutral",
@@ -29,6 +34,121 @@
       "faces": {
         "north": {
           "texture": "#apparatus_common",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        0
+      ],
+      "faces": {
+        "north": {
+          "texture": "#station_kettle",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        0
+      ],
+      "faces": {
+        "north": {
+          "texture": "#ember_bed",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        0
+      ],
+      "faces": {
+        "north": {
+          "texture": "#brew_still",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        0
+      ],
+      "faces": {
+        "north": {
+          "texture": "#brew_flow",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        0
+      ],
+      "faces": {
+        "north": {
+          "texture": "#fx_shadow",
           "uv": [
             0,
             0,

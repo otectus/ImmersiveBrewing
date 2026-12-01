@@ -1,6 +1,7 @@
 package com.otectus.immersivebrewing.client.presentation.geo;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.otectus.immersivebrewing.ImmersiveBrewing;
 import com.otectus.immersivebrewing.client.presentation.PresentationClock;
 import com.otectus.immersivebrewing.client.presentation.PresentationPolicy;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -33,14 +34,14 @@ import java.util.WeakHashMap;
  * block entity, so the stations of a Ponder level never share state with the world's.</p>
  */
 public final class BrewingRigs {
-    public static final RigRenderer KETTLE = new RigRenderer("kettle_apparatus");
+    public static final RigRenderer KETTLE = new RigRenderer("kettle_apparatus", ImmersiveBrewing.id("textures/block/station_kettle.png"));
     public static final RigRenderer MORTAR_TOOLS = new RigRenderer("mortar_tools");
     public static final RigRenderer MORTAR_STATION = new RigRenderer("mortar_station");
     public static final RigRenderer ALEMBIC = new RigRenderer("alembic_apparatus");
     public static final RigRenderer RACK = new RigRenderer("apothecary_rack");
     static final RigRenderer[] ALL = {KETTLE, MORTAR_TOOLS, MORTAR_STATION, ALEMBIC, RACK};
 
-    private static final String[] KETTLE_BONES = {"root", "burner_knob", "carriage", "nozzle_valve", "lid", "page"};
+    private static final String[] KETTLE_BONES = {"root", "burner_knob", "fuel_door", "carriage", "nozzle_valve", "lid", "page"};
     private static final String[] TOOL_BONES = {"root", "pestle", "scraper", "blade"};
     private static final String[] MORTAR_BONES = {"root", "cup", "cover"};
     private static final String[] ALEMBIC_BONES = {"root", "clamp", "fitting", "fitting_pointer", "burner_knob", "handwheel", "diverter", "drip"};
@@ -122,10 +123,16 @@ public final class BrewingRigs {
      */
     public static boolean kettle(BlockEntity be, PoseStack stack, MultiBufferSource buffers, int light, int burner, int steps, float carriageX,
                                  boolean spouting, boolean lidShown, int sealedState, int page) {
+        return kettle(be, stack, buffers, light, burner, steps, carriageX, spouting, lidShown, sealedState, page, 0);
+    }
+
+    public static boolean kettle(BlockEntity be, PoseStack stack, MultiBufferSource buffers, int light, int burner, int steps, float carriageX,
+                                 boolean spouting, boolean lidShown, int sealedState, int page, int fuelState) {
         Memory m = memory(be);
         double now = PresentationClock.now(be.getLevel());
         double angle = Math.toRadians(-(-135.0 + burner * (270.0 / Math.max(1, steps))));
         Track knob = follow(m, "burner", angle, now, TURN_TICKS);
+        Track fuel = follow(m, "fuel", fuelState, now, 0);
         Track seal = follow(m, "sealed", sealedState, now, 0);
         Track leaf = follow(m, "page", page, now, 0);
         Track spout = follow(m, "spout", spouting ? 1 : 0, now, 4);
@@ -133,6 +140,7 @@ public final class BrewingRigs {
             RigClip.rest(model, KETTLE_BONES);
             RigClip.turnY(model, "burner_knob", shown(knob, now));
             if (settles() && since(knob, now) < 6) RigClip.apply(model, KETTLE.animations(), "burner_click", since(knob, now), 1F, false);
+            if (settles() && since(fuel, now) < 12) RigClip.apply(model, KETTLE.animations(), "fuel_open", since(fuel, now), 1F, false);
             RigClip.move(model, "carriage", carriageX - 8.0, 0, 0);
             RigClip.applyProgress(model, KETTLE.animations(), "spout_open", (float) shown(spout, now), 1F);
             if (!lidShown) RigClip.hide(model, "lid");

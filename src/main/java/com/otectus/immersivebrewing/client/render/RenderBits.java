@@ -17,6 +17,11 @@ import org.joml.Matrix4f;
 public final class RenderBits {
     private static final ResourceLocation WATER = new ResourceLocation("minecraft", "block/water_still");
     private static final ResourceLocation CLOTH = new ResourceLocation("minecraft", "block/white_wool");
+    private static final ResourceLocation BREW_STILL = new ResourceLocation("immersive_brewing", "block/brew_still");
+    private static final ResourceLocation BREW_FLOW = new ResourceLocation("immersive_brewing", "block/brew_flow");
+    private static final ResourceLocation EMBER_BED = new ResourceLocation("immersive_brewing", "block/ember_bed");
+    private static final ResourceLocation KETTLE_SHEET = new ResourceLocation("immersive_brewing", "block/station_kettle");
+    private static final ResourceLocation FX_SHADOW = new ResourceLocation("immersive_brewing", "block/fx_shadow");
     private static final java.util.Map<String,ResourceLocation> EFFECT_TEXTURES=new java.util.HashMap<>();
     private static final float[] VESSEL_X = {-.55F,.55F,1,1,.55F,-.55F,-1,-1};
     private static final float[] VESSEL_Z = {-1,-1,-.55F,.55F,1,1,.55F,-.55F};
@@ -48,6 +53,12 @@ public final class RenderBits {
     public static TextureAtlasSprite cloth() {
         return Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(CLOTH);
     }
+
+    public static TextureAtlasSprite brewStill() { return atlas(BREW_STILL); }
+    public static TextureAtlasSprite brewFlow() { return atlas(BREW_FLOW); }
+    public static TextureAtlasSprite emberBed() { return atlas(EMBER_BED); }
+    public static TextureAtlasSprite kettleSheet() { return atlas(KETTLE_SHEET); }
+    public static TextureAtlasSprite shadow() { return atlas(FX_SHADOW); }
     public static TextureAtlasSprite paleStone() { return MaterialKind.PESTLE.sprite(); }
 
     /** RGB scaled toward black by {@code factor} (0..1 kept). */

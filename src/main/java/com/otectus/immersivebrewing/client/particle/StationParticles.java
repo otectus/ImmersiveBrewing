@@ -11,7 +11,9 @@ import com.otectus.immersivebrewing.blockentity.StationVisual;
 import com.otectus.immersivebrewing.client.presentation.PresentationPolicy;
 import com.otectus.immersivebrewing.client.presentation.StationAnchors;
 import com.otectus.immersivebrewing.block.StationBlock;
+import com.otectus.immersivebrewing.client.presentation.BrewingPalette;
 import com.otectus.immersivebrewing.registry.ModItems;
+import com.otectus.immersivebrewing.registry.ModParticles;
 import com.otectus.immersivebrewing.workshop.WorkshopParts;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.ParticleStatus;
@@ -39,13 +41,15 @@ import java.util.ArrayDeque;
  */
 public final class StationParticles {
     private static final double RANGE_SQ = 24 * 24;
-    private static final int NORMAL_GLOBAL_PER_SECOND = 128, NORMAL_STATION_PER_SECOND = 4;
-    private static final int REDUCED_GLOBAL_PER_SECOND = 32, REDUCED_STATION_PER_SECOND = 1;
+    private static final int NORMAL_GLOBAL_PER_SECOND = 128, NORMAL_STATION_PER_SECOND = 12;
+    private static final int REDUCED_GLOBAL_PER_SECOND = 32, REDUCED_STATION_PER_SECOND = 3;
     private static final Map<Long, Integer> stationSecond = new HashMap<>();
     private static long budgetSecond = Long.MIN_VALUE;
     private static int emittedThisSecond;
     private record Freshness(java.util.UUID incarnation, long revision, long received) {}
     private static final Map<Long, Freshness> FRESH = new HashMap<>();
+    private static final Map<Long, Integer> LAST_BURNER = new HashMap<>();
+    private static final Map<Long, ArrayDeque<Particle>> STATION_LIVE = new HashMap<>();
     private static final ArrayDeque<Particle> LIVE = new ArrayDeque<>();
     private static final int LIVE_NORMAL = 256, LIVE_REDUCED = 64;
     private static final DustParticleOptions HELD = new DustParticleOptions(new Vector3f(0.75F, 0.25F, 0.2F), 0.7F);
@@ -85,16 +89,33 @@ public final class StationParticles {
         }
         if (!visual.active() || now - old.received() > 1000) return;
         if (station instanceof BrewersKettleBlockEntity) {
+            int step = visual.kettle().draft();
+            Integer prevStep = LAST_BURNER.put(pos.asLong(), step);
+            if (prevStep != null && step > prevStep) {
+                for (int i = 0; i < 2; i++) {
+                    emitTinted(level, ModParticles.EMBER.get(), pos, world(station, StationAnchors.KETTLE_VENT), 0.12, 0.025, random, BrewingPalette.WHITE);
+                }
+            }
             if (visual.trouble() > 0.6F && random.nextFloat() < 0.25 * rate) {
-                emit(level, ParticleTypes.SPLASH, pos, world(station, StationAnchors.KETTLE_RIM), 0.25, 0.0, random);
-            } else if (random.nextFloat() < (0.08 + 0.22 * visual.heat()) * rate * steam(pos)) {
-                ParticleOptions particle=switch(visual.particle()) {
-                    case "bubble", "foam" -> ParticleTypes.BUBBLE_POP;
-                    case "glint" -> ParticleTypes.END_ROD;
-                    case "mote" -> new DustParticleOptions(new Vector3f((visual.accent()>>16&255)/255F,(visual.accent()>>8&255)/255F,(visual.accent()&255)/255F),.65F);
-                    default -> visual.heat()>0.55F?ParticleTypes.CLOUD:ParticleTypes.BUBBLE_POP;
-                };
-                emit(level, particle, pos, world(station, StationAnchors.KETTLE_RIM), visual.particle().equals("foam")?.4:.25, .015, random);
+                emitTinted(level, ModParticles.DROPLET.get(), pos, world(station, StationAnchors.KETTLE_RIM), 0.25, 0.025, random, BrewingPalette.withAlpha(visual.accent(), 255));
+            } else {
+                // Steam rate tied to temperature: none when cold, gentle wisp when warm, plume at boil.
+                float heat = visual.heat();
+                if (heat > 0.18F && random.nextFloat() < (0.04F + 0.28F * heat) * rate * steam(pos)) {
+                    emitTinted(level, ModParticles.STEAM.get(), pos, world(station, StationAnchors.KETTLE_RIM), 0.22, 0.018, random, BrewingPalette.WHITE);
+                }
+                if (random.nextFloat() < (0.08 + 0.22 * heat) * rate) {
+                    ParticleOptions particle = switch (visual.particle()) {
+                        case "glint", "shimmer" -> ModParticles.GLINT.get();
+                        case "mote" -> ModParticles.DUST.get();
+                        default -> ModParticles.BUBBLE.get();
+                    };
+                    int tint = "mote".equals(visual.particle()) ? visual.accent() : BrewingPalette.WHITE;
+                    emitTinted(level, particle, pos, world(station, StationAnchors.KETTLE_RIM), "foam".equals(visual.particle()) ? .35 : .25, .016, random, tint);
+                }
+            }
+            if (view.state() == null && visual.activity() == StationVisual.Activity.OUTPUT_READY && random.nextFloat() < 0.06 * rate) {
+                emitTinted(level, ModParticles.GLINT.get(), pos, world(station, StationAnchors.KETTLE_RIM), 0.28, 0.01, random, BrewingPalette.WHITE);
             }
         } else if (station instanceof AlembicBlockEntity) {
             if (view.operation() == Operation.PURIFY) {
@@ -139,28 +160,50 @@ public final class StationParticles {
         return StationAnchors.world(station.getBlockPos(), station.getBlockState().getValue(StationBlock.FACING), anchor);
     }
 
+    private static void emitTinted(Level level, ParticleOptions type, BlockPos station, Vec3 point, double spread, double rise,
+                                   RandomSource random, int tintRgb) {
+        if (!claim(station.asLong())) return;
+        spawn(station.asLong(), type, point.x + (random.nextDouble() - .5) * spread, point.y, point.z + (random.nextDouble() - .5) * spread, rise, tintRgb);
+    }
+
     private static void emit(Level level, ParticleOptions type, BlockPos station, Vec3 point, double spread, double rise, RandomSource random) {
         if (!claim(station.asLong())) return;
-        spawn(type, point.x + (random.nextDouble() - .5) * spread, point.y, point.z + (random.nextDouble() - .5) * spread, rise);
+        spawn(station.asLong(), type, point.x + (random.nextDouble() - .5) * spread, point.y, point.z + (random.nextDouble() - .5) * spread, rise, BrewingPalette.WHITE);
     }
 
     private static boolean claim(long station) {
-        int limit = PresentationPolicy.current().reducedMotion() ? REDUCED_STATION_PER_SECOND : NORMAL_STATION_PER_SECOND;
-        if (emittedThisSecond >= (PresentationPolicy.current().reducedMotion() ? REDUCED_GLOBAL_PER_SECOND : NORMAL_GLOBAL_PER_SECOND)
+        var policy = PresentationPolicy.current();
+        if (policy.particleDensity() <= 0 || policy.decorativeMotion() <= 0) return false;
+        int limit = policy.reducedMotion() ? REDUCED_STATION_PER_SECOND : NORMAL_STATION_PER_SECOND;
+        ArrayDeque<Particle> perStation = STATION_LIVE.computeIfAbsent(station, k -> new ArrayDeque<>());
+        perStation.removeIf(p -> !p.isAlive());
+        int liveCap = policy.reducedMotion() ? 4 : (policy.particleDensity() > 1.0 ? 24 : 12);
+        if (perStation.size() >= liveCap) return false;
+        if (emittedThisSecond >= (policy.reducedMotion() ? REDUCED_GLOBAL_PER_SECOND : NORMAL_GLOBAL_PER_SECOND)
                 || stationSecond.getOrDefault(station, 0) >= limit) return false;
         emittedThisSecond++; stationSecond.merge(station, 1, Integer::sum); return true;
     }
 
-    /** Settings and distance were checked above; retain actual live instances to enforce the global cap. */
+    /** Settings and distance were checked above; retain actual live instances to enforce the global and per-station caps. */
     private static void spawn(ParticleOptions type, double x, double y, double z, double rise) {
+        spawn(0L, type, x, y, z, rise, BrewingPalette.WHITE);
+    }
+
+    private static void spawn(long stationKey, ParticleOptions type, double x, double y, double z, double rise, int tintRgb) {
         Particle particle = Minecraft.getInstance().particleEngine.createParticle(type, x, y, z, 0, rise, 0);
-        if (particle != null) LIVE.addLast(particle);
+        if (particle != null) {
+            if ((tintRgb & 0xFFFFFF) != 0xFFFFFF) {
+                particle.setColor((tintRgb >> 16 & 255) / 255F, (tintRgb >> 8 & 255) / 255F, (tintRgb & 255) / 255F);
+            }
+            LIVE.addLast(particle);
+            if (stationKey != 0L) STATION_LIVE.computeIfAbsent(stationKey, k -> new ArrayDeque<>()).addLast(particle);
+        }
     }
 
     public static int liveCount() { LIVE.removeIf(p -> !p.isAlive()); return LIVE.size(); }
     public static int emittedThisSecond() { return emittedThisSecond; }
-    public static void remove(long pos) { FRESH.remove(pos); stationSecond.remove(pos); }
-    public static void clear() { LIVE.forEach(Particle::remove); LIVE.clear(); FRESH.clear(); stationSecond.clear(); emittedThisSecond = 0; budgetSecond = Long.MIN_VALUE; }
+    public static void remove(long pos) { FRESH.remove(pos); LAST_BURNER.remove(pos); STATION_LIVE.remove(pos); stationSecond.remove(pos); }
+    public static void clear() { LIVE.forEach(Particle::remove); LIVE.clear(); STATION_LIVE.clear(); FRESH.clear(); LAST_BURNER.clear(); stationSecond.clear(); emittedThisSecond = 0; budgetSecond = Long.MIN_VALUE; }
 
     private StationParticles() {}
 }

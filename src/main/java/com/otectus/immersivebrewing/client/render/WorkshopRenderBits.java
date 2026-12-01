@@ -88,24 +88,47 @@ public final class WorkshopRenderBits {
         RenderBits.surface(pose, buffers, (float) x0 * PX, (float) z0 * PX, (float) x1 * PX, (float) z1 * PX, (float) y * PX, argb, light);
     }
 
-    /** A falling stream between two model-pixel points: a thin vertical ribbon facing both ways. */
+    /** A falling stream between two model-pixel points: a tapered two-plane flow ribbon (1 px lip -> 2 px drop) plus landing ripple. */
     public static void stream(PoseStack pose, MultiBufferSource buffers, double fx, double fy, double fz, double tx, double ty, double tz, int argb, int light) {
         VertexConsumer vc = buffers.getBuffer(RenderBits.translucent());
-        var sprite = RenderBits.water();
+        TextureAtlasSprite sprite = RenderBits.brewFlow();
         Matrix4f m = pose.last().pose();
         float a = (argb >>> 24) / 255F, r = (argb >> 16 & 0xFF) / 255F, g = (argb >> 8 & 0xFF) / 255F, b = (argb & 0xFF) / 255F;
-        float w = 0.18F * PX;
-        for (int axis=0;axis<2;axis++) {
-            float ox=axis==0?w:0,oz=axis==1?w:0;
+        float topW = 0.45F * PX;
+        float botW = 0.90F * PX;
+        for (int axis = 0; axis < 2; axis++) {
+            float oxTop = axis == 0 ? topW : 0, ozTop = axis == 1 ? topW : 0;
+            float oxBot = axis == 0 ? botW : 0, ozBot = axis == 1 ? botW : 0;
             float[][] quad = {
-                    {(float)fx*PX-ox,(float)fy*PX,(float)fz*PX-oz},{(float)tx*PX-ox,(float)ty*PX,(float)tz*PX-oz},
-                    {(float)tx*PX+ox,(float)ty*PX,(float)tz*PX+oz},{(float)fx*PX+ox,(float)fy*PX,(float)fz*PX+oz}};
-            for(int pass=0;pass<2;pass++) for(int n=0;n<4;n++) {
-                int i=pass==0?n:3-n;float[] c=quad[i];
-                vc.vertex(m,c[0],c[1],c[2]).color(r,g,b,a).uv(sprite.getU(i<2?0:2),sprite.getV(i%3==0?0:12))
-                        .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(pose.last().normal(),axis==1?1:0,0,axis==0?1:0).endVertex();
+                    {(float) fx * PX - oxTop, (float) fy * PX, (float) fz * PX - ozTop},
+                    {(float) tx * PX - oxBot, (float) ty * PX, (float) tz * PX - ozBot},
+                    {(float) tx * PX + oxBot, (float) ty * PX, (float) tz * PX + ozBot},
+                    {(float) fx * PX + oxTop, (float) fy * PX, (float) fz * PX + ozTop}};
+            for (int pass = 0; pass < 2; pass++) for (int n = 0; n < 4; n++) {
+                int i = pass == 0 ? n : 3 - n;
+                float[] c = quad[i];
+                vc.vertex(m, c[0], c[1], c[2]).color(r, g, b, a)
+                        .uv(sprite.getU(i < 2 ? 0 : 16), sprite.getV(i == 0 || i == 3 ? 0 : 16))
+                        .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(pose.last().normal(), axis == 1 ? 1 : 0, 0, axis == 0 ? 1 : 0).endVertex();
             }
         }
+        int rippleColor = BrewingPalette.withAlpha(argb, Math.min(220, ((argb >>> 24) & 0xFF) * 3 / 4));
+        RenderBits.decal(pose, buffers, "ripple", (float) (tx - 1.1) * PX, (float) (tz - 1.1) * PX,
+                (float) (tx + 1.1) * PX, (float) (tz + 1.1) * PX, (float) (ty + 0.03) * PX, rippleColor, light);
+    }
+
+    /** Soft round contact shadow projected below a lifted or carried object, fading with height above surface. */
+    public static void contactShadow(PoseStack pose, MultiBufferSource buffers, double x, double surfaceY, double z,
+                                     double heightAbove, double baseRadius, int light) {
+        if (heightAbove < -0.5 || heightAbove > 6.5) return;
+        float falloff = (float) Math.max(0.0, 1.0 - Math.max(0.0, heightAbove) / 6.5);
+        int alpha = Math.round(falloff * 145F);
+        if (alpha <= 6) return;
+        double radius = baseRadius * (1.0 - 0.25 * (1.0 - falloff));
+        RenderBits.decal(pose, buffers, "shadow",
+                (float) (x - radius) * PX, (float) (z - radius) * PX,
+                (float) (x + radius) * PX, (float) (z + radius) * PX,
+                (float) (surfaceY + 0.025) * PX, BrewingPalette.withAlpha(BrewingPalette.LINE, alpha), light);
     }
 
     /**

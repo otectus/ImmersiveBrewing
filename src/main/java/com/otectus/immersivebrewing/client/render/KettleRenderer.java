@@ -7,6 +7,7 @@ import com.otectus.immersivebrewing.batch.JobState;
 import com.otectus.immersivebrewing.block.StationBlock;
 import com.otectus.immersivebrewing.blockentity.BrewersKettleBlockEntity;
 import com.otectus.immersivebrewing.blockentity.StationVisual;
+import com.otectus.immersivebrewing.client.presentation.BrewingPalette;
 import com.otectus.immersivebrewing.client.presentation.KettleSignatureVisuals;
 import com.otectus.immersivebrewing.client.presentation.KettleSurface;
 import com.otectus.immersivebrewing.client.presentation.PresentationPolicy;
@@ -18,12 +19,14 @@ import com.otectus.immersivebrewing.client.sound.StationSoundManager;
 import com.otectus.immersivebrewing.client.workshop.ClientWorkshop;
 import com.otectus.immersivebrewing.client.workshop.WorkshopTargets;
 import com.otectus.immersivebrewing.client.workshop.WorkshopTransfers;
+import com.otectus.immersivebrewing.config.ClientConfig;
 import com.otectus.immersivebrewing.network.packet.StationEffectEvent;
 import com.otectus.immersivebrewing.registry.ModItems;
 import com.otectus.immersivebrewing.workshop.KettleProcess;
 import com.otectus.immersivebrewing.workshop.ReactionFamily;
 import com.otectus.immersivebrewing.workshop.WorkshopKind;
 import com.otectus.immersivebrewing.workshop.WorkshopParts;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -31,6 +34,7 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -42,11 +46,12 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionUtils;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.joml.Matrix4f;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 
 import static com.otectus.immersivebrewing.client.render.WorkshopRenderBits.mirror;
@@ -62,16 +67,20 @@ import static com.otectus.immersivebrewing.client.render.WorkshopRenderBits.mirr
  * earlier version keeps its legacy presentation until it is finished.
  */
 public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEntity> {
+    private static final int SHEET_W = 128, SHEET_H = 64;
     private static final int[] FAMILY_SIGNATURE = {0, 3, 4, 5, 6, 7, 8, 9, 10};
     private static final float[] COVER_Z = {2.5F, 2.8F, 5.75F, 6, 9.25F, 9.5F, 13.55F, 13.8F, 15.3F};
     private static final float[] COVER_Y = {10.25F, 10.75F, 10.75F, 11.5F, 11.5F, 12.25F, 12.25F, 12.85F, 12.85F};
     /** Where the paddle rests: its blade tip, and the direction up its shaft through the handle loop. */
-    private static final Vec3 REST_TIP = new Vec3(1.3, 4.5, 12.6), REST_SHAFT = new Vec3(0, 10.7, -7.6).normalize();
+    private static final Vec3 REST_TIP = new Vec3(1.1, 4.8, 10.8), REST_SHAFT = new Vec3(0, 10.5, -5.0).normalize();
     /** Beyond this many blocks from the camera a kettle is drawn at reduced detail (see renderWorkshop). */
     private static final double FAR = 10;
     private static final Vec3 HELD_SHAFT = new Vec3(-0.28, 1, -0.66).normalize();
     /** The forearm reaches in from the player's side, low and from the right, never toward the lens. */
     private static final Vec3 ARM_TOWARD = new Vec3(-0.5, 0.22, -1).normalize();
+    private record WetLine(float highY, long droppedAtMs, int color) {}
+    private static final Map<BlockPos, Float> LAST_WATERLINE = new HashMap<>();
+    private static final Map<BlockPos, WetLine> WET_LINES = new HashMap<>();
 
     public KettleRenderer(BlockEntityRendererProvider.Context context) {}
 
@@ -80,6 +89,8 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
         StationVisualCache.clear();
         KettleSurface.clear();
         ToolMotion.clear();
+        LAST_WATERLINE.clear();
+        WET_LINES.clear();
     }
 
     @Override
@@ -158,6 +169,22 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
         // The liquid: the owned, unbottled servings, held back while a stream is still running into or out of it.
         double servings = WorkshopTransfers.servings(pos, charged);
         double surfaceY = WorkshopParts.kettleLevel(servings);
+        int liquidTint = liquidColor(view, k, profile);
+        long nowMs = Util.getMillis();
+        Float prevY = LAST_WATERLINE.put(pos, (float) surfaceY);
+        if (prevY != null && prevY - (float) surfaceY > 0.12F) {
+            WET_LINES.put(pos, new WetLine(prevY, nowMs, liquidTint));
+        }
+        WetLine wet = WET_LINES.get(pos);
+        if (wet != null) {
+            long age = nowMs - wet.droppedAtMs;
+            if (age > 4000L || surfaceY >= wet.highY) {
+                WET_LINES.remove(pos);
+            } else {
+                int wetAlpha = Math.round((1F - age / 4000F) * 110F);
+                drawWetBand(pose, buffers, wet.highY, BrewingPalette.withAlpha(wet.color, wetAlpha), light);
+            }
+        }
         KettleSurface surface = KettleSurface.get(pos);
         ToolMotion paddleMotion = ToolMotion.of(pos, WorkshopParts.K_PADDLE);
         double[] paddlePose = WorkshopRenderBits.toolPose(pos, view.snapshot(), WorkshopParts.K_PADDLE);
@@ -165,15 +192,24 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
         float[] contact = paddleIn ? new float[] {paddleMotion.x, paddleMotion.z, paddlePose.length > 3 && paddlePose[3] > 0 ? 1 : 0} : null;
         int heat = brewing ? KettleProcess.heatBand(k.getByte("temp") / 100.0) : 0;
         surface.step(contact, brewing ? k.getByte("circ") / 100.0 : 0, heat, brewing ? k.getByte("undissolved") / 100.0 : 0, motion, far);
+        boolean readyToFinish = brewing && (k.getByte("stage") == KettleProcess.Stage.READY.ordinal()
+                || (k.getByte("stage") == KettleProcess.Stage.RESTING.ordinal() && k.getByte("finalized") != 0));
         if (servings > 0.02) {
-            int color = liquidColor(view, k, profile);
+            int color = liquidTint;
             if (view.sealed()) color = RenderBits.darken(color, 0.75F);
             int alpha = (int) (150 + 80 * profile.clarity());
-            liquid(pose, buffers, surface, (float) surfaceY, alpha << 24 | color, light, time, partialTick, motion, far);
+            liquid(pose, buffers, surface, (float) surfaceY, BrewingPalette.withAlpha(color, alpha), light, time, partialTick, motion, far);
+            drawDepthCue(pose, buffers, (float) surfaceY, color, alpha, light);
             int family = Math.max(0, Math.min(ReactionFamily.values().length - 1, k.getByte("family")));
             if (brewing) material(pose, buffers, surface, k, ReactionFamily.values()[family], (float) surfaceY, time, partialTick, motion, light, profile);
+            if (readyToFinish && !far) drawSettledSheen(pose, buffers, (float) surfaceY, time, partialTick, motion, light);
             fragments(pose, buffers, level, surface, (float) surfaceY, light);
             renderHeat(pose, buffers, surface, heat, (float) surfaceY, time, partialTick, motion, light, profile.bubbles());
+            if (!far && brewing && ClientConfig.guidance() != ClientConfig.Guidance.MINIMAL
+                    && k.getByte("stage") == KettleProcess.Stage.REACTING.ordinal()
+                    && (k.getByte("trouble") > 25 || k.getByte("circ") < 35)) {
+                drawStirGuideArc(pose, buffers, (float) surfaceY, time, partialTick, motion);
+            }
         }
 
         // The paddle: in its holder's hand at the liquid (or swept along the bottom), else easing back to its rest.
@@ -196,6 +232,10 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
             Vec3 shaft = slerp(REST_SHAFT, lean(HELD_SHAFT, paddleMotion), paddleMotion.held);
             Vec3 tip = new Vec3(paddleMotion.x, paddleMotion.y, paddleMotion.z);
             drawPaddle(pose, buffers, level, paddle, tip, shaft, light);
+            if (holding && paddleMotion.held > 0.1F && ty > (servings > 0.02 ? surfaceY : WorkshopParts.KETTLE_FLOOR)) {
+                double refY = servings > 0.02 ? surfaceY : WorkshopParts.KETTLE_FLOOR;
+                WorkshopRenderBits.contactShadow(pose, buffers, tip.x, refY, tip.z, tip.y - refY, 0.9, light);
+            }
             if (holding) {
                 UUID holder = view.holderId(WorkshopParts.K_PADDLE);
                 if (holder == null && local && Minecraft.getInstance().player != null) holder = Minecraft.getInstance().player.getUUID();
@@ -233,18 +273,26 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
             }
         }
 
-        // The burner: a dial on the deck turning on a vertical spindle (readable from above), and the flame at the grate.
+        // The burner: a brass dial on the ceramic deck, stepped glowing ember bed, and scaled flame at the grate.
         int burner = brewing ? k.getByte("burner") : 0;
         float flame = brewing ? k.getByte("flame") / 100F : 0;
         drawBurnerSteps(pose, buffers, k, light);
+        if (burner > 0) {
+            drawEmberSlits(pose, buffers, burner);
+        }
         float flameYaw = be.getBlockState().getValue(StationBlock.FACING).toYRot()
                 - Minecraft.getInstance().gameRenderer.getMainCamera().getYRot();
-        drawFlame(pose, buffers, flame, time, partialTick, motion, flameYaw);
+        drawFlame(pose, buffers, burner, flame, time, partialTick, motion, flameYaw);
         ItemStack fuel = be.inventory().getStackInSlot(BrewersKettleBlockEntity.FUEL);
-        if (!fuel.isEmpty()) WorkshopRenderBits.item(pose, buffers, level, fuel, 3.0, 4.75, 1.9, 0.1F, 0, 90, light, 140);
+        if (!fuel.isEmpty() || be.fuelCharges() > 0) {
+            int fuelLight = be.fuelCharges() > 0 && burner > 0 ? BrewingPalette.FULL_BRIGHT : light;
+            WorkshopRenderBits.sheetBox(pose, buffers, RenderBits.kettleSheet(), 1.8, 2.3, 1.4, 3.8, 3.2, 2.5,
+                    56, 32, 64, 40, SHEET_W, SHEET_H, BrewingPalette.WHITE, fuelLight);
+        }
+        if (!fuel.isEmpty()) WorkshopRenderBits.item(pose, buffers, level, fuel, 2.8, 4.7, 1.9, 0.1F, 0, 90, light, 140);
         else {
             ItemStack ghost = WorkshopTargets.ghost(view, WorkshopParts.K_FUEL);
-            if (!ghost.isEmpty()) ApparatusBits.ghost(pose, buffers, level, ghost, 3.0, 5.0, 1.9, 0.12F, 90, time);
+            if (!ghost.isEmpty()) ApparatusBits.ghost(pose, buffers, level, ghost, 2.8, 4.9, 1.9, 0.12F, 90, time);
         }
 
         // The spout carriage slides along its pipe to the bottle being filled; its valve opens while an accepted fill flows.
@@ -252,26 +300,30 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
         boolean spouting = false;
         for (int i = 0; i < BrewersKettleBlockEntity.RACK_SIZE && !spouting; i++) spouting = WorkshopTransfers.filling(pos, WorkshopParts.K_RACK + i) > 0;
 
-        // Lid: leaning behind, tied over the mouth when sealed (linen) or held for recovery (dull red), fitted when finishing.
+        // Lid: leaning behind, tied over the mouth when sealed (linen + wax) or held for recovery (dull red), fitted when finishing.
         JobState state = view.state();
         boolean covered = state == JobState.SEALED || state == JobState.RECOVERY || view.finishing().getBoolean("closed");
-        // The knob, carriage, nozzle valve, lid and recipe leaf are a GeckoLib rig (ADR-7); the plain parts are the fallback.
+        int fuelState = be.fuelCharges() + fuel.getCount() * 100;
+        // The knob, fuel door, carriage, nozzle valve, lid and recipe leaf are a GeckoLib rig (ADR-7); plain sheet parts are fallback.
         boolean rigged = com.otectus.immersivebrewing.client.presentation.geo.BrewingRigs.kettle(be, pose, buffers, light, burner,
-                KettleProcess.BURNER_STEPS, carriage, spouting, !covered, covered ? 1 : 0, view.setup().getByte("page"));
+                KettleProcess.BURNER_STEPS, carriage, spouting, !covered, covered ? 1 : 0, view.setup().getByte("page"), fuelState);
         if (!rigged) {
             drawBurnerKnob(pose, buffers, burner, light);
             drawCarriage(pose, buffers, carriage, light);
         }
         if (state == JobState.SEALED || state == JobState.RECOVERY) {
-            cover(pose, buffers, RenderBits.cloth(), state == JobState.RECOVERY ? 0xFF9C4A40 : 0xFFD8C8A4, light);
+            cover(pose, buffers, RenderBits.kettleSheet(), state == JobState.RECOVERY ? BrewingPalette.EMBER_0 : BrewingPalette.WHITE,
+                    112, 8, 128, 16, light);
         } else if (view.finishing().getBoolean("closed")) {
-            cover(pose, buffers, RenderBits.MaterialKind.WOOD.sprite(), 0xFFFFFFFF, light);
+            cover(pose, buffers, RenderBits.kettleSheet(), BrewingPalette.WHITE, 64, 8, 80, 16, light);
         } else if (!rigged) {
             pose.pushPose();
-            pose.translate(5.5 / 16, 9.6 / 16, 15.2 / 16);
+            pose.translate(7.0 / 16, 12.2 / 16, 15.0 / 16);
             pose.mulPose(Axis.XP.rotationDegrees(-78));
-            WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.WOOD,-2.5,-0.25,0,2.5,0.25,5.4,light);
-            WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.IRON,-0.5,0.25,2.2,0.5,0.9,3.2,light);
+            WorkshopRenderBits.sheetBox(pose, buffers, RenderBits.kettleSheet(), -3.5, -0.5, 0, 3.5, 0.5, 7.0,
+                    0, 32, 10, 42, SHEET_W, SHEET_H, BrewingPalette.WHITE, light);
+            WorkshopRenderBits.sheetBox(pose, buffers, RenderBits.kettleSheet(), -0.5, 0.5, 3.0, 0.5, 1.3, 4.0,
+                    10, 32, 16, 38, SHEET_W, SHEET_H, BrewingPalette.WHITE, light);
             pose.popPose();
         }
 
@@ -310,7 +362,7 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
     private static void liquid(PoseStack pose, MultiBufferSource buffers, KettleSurface s, float y, int argb, int light, long time, float partialTick,
                                double motion, boolean flat) {
         VertexConsumer vc = buffers.getBuffer(RenderBits.translucent());
-        TextureAtlasSprite sprite = RenderBits.water();
+        TextureAtlasSprite sprite = RenderBits.brewStill();
         Matrix4f m = pose.last().pose();
         float x0 = KettleSurface.x0(), x1 = KettleSurface.x1(), z0 = KettleSurface.z0(), z1 = KettleSurface.z1();
         float a = (argb >>> 24) / 255F, r = (argb >> 16 & 0xFF) / 255F, g = (argb >> 8 & 0xFF) / 255F, b = (argb & 0xFF) / 255F;
@@ -334,6 +386,51 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
         }
     }
 
+    /** 1-texel dark depth cue where liquid meets the vessel walls. */
+    private static void drawDepthCue(PoseStack pose, MultiBufferSource buffers, float y, int rgb, int alpha, int light) {
+        int rim = BrewingPalette.withAlpha(RenderBits.darken(rgb, 0.55F), Math.min(230, alpha + 30));
+        float x0 = KettleSurface.x0(), x1 = KettleSurface.x1(), z0 = KettleSurface.z0(), z1 = KettleSurface.z1();
+        TextureAtlasSprite white = ApparatusBits.common();
+        float top = y + 0.015F;
+        WorkshopRenderBits.translucentSheetBox(pose, buffers, white, x0, top - 0.01, z0, x1, top, z0 + 0.35, 0, 16, 8, 24, 32, 32, rim, light);
+        WorkshopRenderBits.translucentSheetBox(pose, buffers, white, x0, top - 0.01, z1 - 0.35, x1, top, z1, 0, 16, 8, 24, 32, 32, rim, light);
+        WorkshopRenderBits.translucentSheetBox(pose, buffers, white, x0, top - 0.01, z0 + 0.35, x0 + 0.35, top, z1 - 0.35, 0, 16, 8, 24, 32, 32, rim, light);
+        WorkshopRenderBits.translucentSheetBox(pose, buffers, white, x1 - 0.35, top - 0.01, z0 + 0.35, x1, top, z1 - 0.35, 0, 16, 8, 24, 32, 32, rim, light);
+    }
+
+    /** Fading wet line on the inner wall when liquid level drops after pouring or bottling. */
+    private static void drawWetBand(PoseStack pose, MultiBufferSource buffers, float y, int argb, int light) {
+        TextureAtlasSprite white = ApparatusBits.common();
+        float x0 = KettleSurface.x0(), x1 = KettleSurface.x1(), z0 = KettleSurface.z0(), z1 = KettleSurface.z1();
+        WorkshopRenderBits.translucentSheetBox(pose, buffers, white, x0 + 0.05, y - 0.15, z0 + 0.05, x1 - 0.05, y + 0.12, z0 + 0.12,
+                0, 16, 8, 24, 32, 32, argb, light);
+        WorkshopRenderBits.translucentSheetBox(pose, buffers, white, x0 + 0.05, y - 0.15, z1 - 0.12, x1 - 0.05, y + 0.12, z1 - 0.05,
+                0, 16, 8, 24, 32, 32, argb, light);
+    }
+
+    /** Slow pale sheen sweep across settled ready liquid. */
+    private static void drawSettledSheen(PoseStack pose, MultiBufferSource buffers, float y, long time, float partialTick, double motion, int light) {
+        double phase = motion > 0 ? ((time + partialTick) * 0.03) % 1.0 : 0.45;
+        float z = Mth.lerp((float) phase, KettleSurface.z0() + 0.6F, KettleSurface.z1() - 0.6F);
+        int sheen = BrewingPalette.withAlpha(BrewingPalette.CERAMIC_4, 95);
+        WorkshopRenderBits.translucentSheetBox(pose, buffers, ApparatusBits.common(),
+                KettleSurface.x0() + 0.5, y + 0.03, z - 0.3, KettleSurface.x1() - 0.5, y + 0.06, z + 0.3,
+                0, 16, 8, 24, 32, 32, sheen, light);
+    }
+
+    /** Faint brass arc on the surface suggesting stirring when guidance is active. */
+    private static void drawStirGuideArc(PoseStack pose, MultiBufferSource buffers, float y, long time, float partialTick, double motion) {
+        int color = BrewingPalette.withAlpha(BrewingPalette.BRASS_4, 130);
+        double offset = motion > 0 ? (time + partialTick) * 0.08 : 0;
+        for (int i = 0; i < 6; i++) {
+            double a = offset + i * 0.45;
+            double px = WorkshopParts.KETTLE_CX + Math.cos(a) * 2.2;
+            double pz = WorkshopParts.KETTLE_CZ + Math.sin(a) * 2.6;
+            ApparatusBits.clearBox(pose, buffers, ApparatusBits.common(), px - 0.22, y + 0.05, pz - 0.22,
+                    px + 0.22, y + 0.08, pz + 0.22, color, BrewingPalette.FULL_BRIGHT);
+        }
+    }
+
     private static void vertex(VertexConsumer vc, Matrix4f m, TextureAtlasSprite sprite, float x, float y, float z, float r, float g, float b, float a,
                                float h, int light) {
         float shade = Mth.clamp(1 + h * 0.9F, 0.7F, 1.3F);
@@ -352,133 +449,146 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
         float swirl = motion > 0 ? s.swirl() : 0;
         var signature = KettleSignatureVisuals.of(FAMILY_SIGNATURE[family.ordinal()]);
         float cx = WorkshopParts.KETTLE_CX, cz = WorkshopParts.KETTLE_CZ;
-        TextureAtlasSprite plain = ApparatusBits.plain();
+        TextureAtlasSprite plain = ApparatusBits.common();
+        TextureAtlasSprite sheet = RenderBits.kettleSheet();
         switch (family) {
             case LIGHT_FOAM -> {
                 // Froth gathers at turbulent contact and the hot edges; it thins as the folds slow and the heat eases.
-                int n = (int) Math.round(Math.min(1, mix + heat) * 14);
+                int n = Math.max(3, (int) Math.round(Math.min(1, mix + heat) * 14));
                 for (int i = 0; i < n; i++) {
                     double a = swirl * 0.6 + i * 2.399;
-                    double r = 3.2 + (i % 3) * 0.5;
+                    double r = 3.1 + (i % 3) * 0.5;
                     float fx = (float) (cx + Math.cos(a) * r * 0.95), fz = (float) (cz + Math.sin(a) * r * 1.1);
                     fx = Mth.clamp(fx, KettleSurface.x0() + 0.3F, KettleSurface.x1() - 0.3F);
                     fz = Mth.clamp(fz, KettleSurface.z0() + 0.3F, KettleSurface.z1() - 0.3F);
-                    float sz = 0.35F + (i % 4) * 0.12F;
-                    decal(pose,buffers,"foam",fx,y+s.heightAt(fx,fz)+0.035,fz,sz*1.7,
-                            (int)(150+90*Math.min(1,mix+heat))<<24|profile.foam(),light);
+                    float sz = 0.4F + (i % 4) * 0.12F;
+                    decal(pose, buffers, "foam", fx, y + s.heightAt(fx, fz) + 0.035, fz, sz * 1.8,
+                            BrewingPalette.withAlpha(profile.foam(), (int) (160 + 85 * Math.min(1, mix + heat))), light);
                 }
             }
             case DENSE_SEDIMENT -> {
-                // Heavy grains on the floor under clearer liquid; a sweep along the bottom lifts them into the flow.
-                int n = 6 + (int) Math.round(trouble * 12);
+                // Dark roasted sediment gathers on the vessel floor; a deep sweep along the bottom lifts grains into the flow.
+                WorkshopRenderBits.sheetBox(pose, buffers, sheet, cx - 2.6, WorkshopParts.KETTLE_FLOOR + 0.02, cz - 3.0,
+                        cx + 2.6, WorkshopParts.KETTLE_FLOOR + 0.08, cz + 3.0, 80, 32, 88, 40, SHEET_W, SHEET_H,
+                        BrewingPalette.withAlpha(BrewingPalette.WHITE, 185), light);
+                int n = 6 + (int) Math.round(trouble * 10);
+                int grainColor = BrewingPalette.withAlpha(RenderBits.darken(signature.troubleColor(), 0.65F), 255);
                 for (int i = 0; i < n; i++) {
                     double a = swirl * 0.35 + i * 1.91;
-                    double r = 0.8 + (i * 37 % 10) / 10.0 * 3.4;
+                    double r = 0.8 + (i * 37 % 10) / 10.0 * 3.2;
                     float fx = (float) (cx + Math.cos(a) * r), fz = (float) (cz + Math.sin(a) * r * 1.2);
                     float lift = (float) (1 - trouble) * (float) circ * 2.2F;
                     float fy = WorkshopParts.KETTLE_FLOOR + 0.12F + lift * ((i % 3) / 2F);
-                    WorkshopRenderBits.box(pose, buffers, fx - 0.18, fy, fz - 0.18, fx + 0.18, fy + 0.16, fz + 0.18, 0xFF000000 | RenderBits.darken(signature.troubleColor(), 0.6F), light);
+                    WorkshopRenderBits.sheetBox(pose, buffers, sheet, fx - 0.2, fy, fz - 0.2, fx + 0.2, fy + 0.16, fz + 0.2,
+                            80, 32, 88, 40, SHEET_W, SHEET_H, grainColor, light);
                 }
             }
             case DELICATE_SHIMMER -> {
                 // Thin coherent streaks along the flow; harsh treatment breaks them into ragged pieces.
-                int n = 7;
+                int n = 8;
+                int tint = BrewingPalette.withAlpha(signature.healthyColor(), (int) (110 + 115 * (1 - trouble)));
                 for (int i = 0; i < n; i++) {
                     double a = swirl * 0.5 + i * (Math.PI * 2 / n);
                     double r = 1.4 + (i % 3) * 0.9;
                     float fx = (float) (cx + Math.cos(a) * r), fz = (float) (cz + Math.sin(a) * r * 1.2);
-                    float len = (float) (1.6 * (1 - trouble) + 0.3);
+                    float len = (float) (1.7 * (1 - trouble) + 0.35);
                     float ang = (float) (a + Math.PI / 2 + trouble * Math.sin(i * 3.1) * 1.4);
-                    streak(pose, buffers, plain, fx, y + s.heightAt(fx, fz) + 0.03F, fz, ang, len, 0.12F,
-                            (int) (90 + 120 * (1 - trouble)) << 24 | signature.healthyColor(), light);
+                    streak(pose, buffers, plain, fx, y + s.heightAt(fx, fz) + 0.03F, fz, ang, len, 0.14F, tint, light);
                 }
             }
             case MAGMA_STREAKS -> {
                 // Thick warm ribbons that soften as warmth reaches them and fold in as they are worked.
-                int n = 3 + (int) Math.round(trouble * 4);
+                int n = 4 + (int) Math.round(trouble * 4);
+                int tint = BrewingPalette.withAlpha(signature.troubleColor(), (int) (135 + 105 * trouble));
                 for (int i = 0; i < n; i++) {
-                    double a = swirl * 0.25 + i * 2.2;
-                    float fx = (float) (cx + Math.cos(a) * 2.2), fz = (float) (cz + Math.sin(a) * 2.6);
-                    float thick = (float) (0.2 + trouble * 0.35);
-                    streak(pose, buffers, plain, fx, y + s.heightAt(fx, fz) + 0.02F, fz, (float) (a + 1.2), 2.2F, thick,
-                            (int) (130 + 110 * trouble) << 24 | signature.troubleColor(), light);
+                    double a = swirl * 0.25 + i * 2.1;
+                    float fx = (float) (cx + Math.cos(a) * 2.1), fz = (float) (cz + Math.sin(a) * 2.5);
+                    float thick = (float) (0.24 + trouble * 0.35);
+                    streak(pose, buffers, plain, fx, y + s.heightAt(fx, fz) + 0.025F, fz, (float) (a + 1.2), 2.3F, thick, tint, light);
                 }
             }
             case SUSPENDED_BUBBLES -> {
                 // Trapped pockets swell under the surface and break; calm movement and rest let them go.
-                int n = 3 + (int) Math.round(trouble * 9);
+                int n = 4 + (int) Math.round(trouble * 9);
+                int bubbleColor = BrewingPalette.withAlpha(BrewingPalette.GLASS_BODY_RGB, 190);
                 for (int i = 0; i < n; i++) {
                     double phase = ((time + partialTick) * 0.04 * motion + i * 0.37) % 1.0;
                     double a = i * 2.7 + swirl * 0.3;
                     float fx = (float) (cx + Math.cos(a) * (0.8 + i % 4)), fz = (float) (cz + Math.sin(a) * (1 + i % 3) * 1.2);
-                    float r = (float) (0.15 + phase * 0.45 * (0.4 + trouble));
-                    float by = y - 0.9F + (float) phase * 0.9F;
-                    decal(pose,buffers,"bubble",fx,by,fz,r*1.6,0xB0D8EDF0,light);
+                    float r = (float) (0.22 + phase * 0.45 * (0.4 + trouble));
+                    float by = y - 0.8F + (float) phase * 0.85F;
+                    decal(pose, buffers, "bubble", fx, by, fz, r * 1.7, bubbleColor, light);
                 }
             }
             case DARK_WHORLS -> {
                 // Dense dark clouds trail each addition and thin out along the flow.
-                int n = (int) Math.round(trouble * 10);
+                int n = Math.max(3, (int) Math.round(trouble * 10));
+                int whorlColor = BrewingPalette.withAlpha(BrewingPalette.LINE, (int) (110 + 120 * trouble));
                 for (int i = 0; i < n; i++) {
                     double a = swirl * 0.8 + i * 0.62;
                     double r = 0.6 + i * 0.32;
                     float fx = (float) (cx + Math.cos(a) * r), fz = (float) (cz + Math.sin(a) * r * 1.25);
-                    float sz = (float) (0.4 + 0.25 * (i % 3));
-                    decal(pose,buffers,"foam",fx,y+s.heightAt(fx,fz)+0.025,fz,sz*1.5,(int)(90+120*trouble)<<24|0x24182D,light);
+                    float sz = (float) (0.45 + 0.25 * (i % 3));
+                    decal(pose, buffers, "foam", fx, y + s.heightAt(fx, fz) + 0.025, fz, sz * 1.5, whorlColor, light);
                 }
             }
             case ALIGNING_GLINTS -> {
                 // Grains dissolve, then glints line up along the flow once agitation stops.
                 int n = 10;
                 double order = 1 - Math.min(1, mix * 1.5 + circ * 0.6);
+                int glintColor = BrewingPalette.withAlpha(BrewingPalette.BRASS_4, 210);
                 for (int i = 0; i < n; i++) {
                     double a = i * 0.628 + swirl * 0.4;
                     double r = 1 + (i % 4) * 0.8;
                     float fx = (float) (cx + Math.cos(a) * r), fz = (float) (cz + Math.sin(a) * r * 1.2);
                     float ang = (float) (order * (a + Math.PI / 2) + (1 - order) * i * 1.3);
-                    streak(pose, buffers, plain, fx, y + s.heightAt(fx, fz) + 0.04F, fz, ang, 0.45F, 0.09F, 0xD0FFF4C0, light);
+                    streak(pose, buffers, plain, fx, y + s.heightAt(fx, fz) + 0.04F, fz, ang, 0.5F, 0.1F, glintColor, light);
                 }
             }
             case FLOATING_MOTES -> {
                 // Light flakes ride the surface and collect at the edges until gentle surface strokes draw them under.
-                int n = (int) Math.round(trouble * 16) + 2;
+                int n = (int) Math.round(trouble * 14) + 3;
+                int flakeTint = BrewingPalette.withAlpha(signature.healthyColor(), 225);
                 for (int i = 0; i < n; i++) {
                     double a = i * 2.399 + swirl * 0.2;
                     double edge = 0.55 + 0.4 * Math.min(1, trouble * 1.5);
                     float fx = (float) (cx + Math.cos(a) * WorkshopParts.KETTLE_HX * edge), fz = (float) (cz + Math.sin(a) * WorkshopParts.KETTLE_HZ * edge);
-                    decal(pose,buffers,"flake",fx,y+s.heightAt(fx,fz)+0.035,fz,0.4,0xE0000000|signature.healthyColor(),light);
+                    decal(pose, buffers, "flake", fx, y + s.heightAt(fx, fz) + 0.035, fz, 0.45, flakeTint, light);
                 }
             }
             case GENERIC -> { }
         }
         // The batch's presentation accents (bounded): glints riding the flow and motes on the surface.
         int glints = (int) Math.round(profile.glints() * 6), motes = (int) Math.round(profile.motes() * 8);
+        int accentGlint = BrewingPalette.withAlpha(BrewingPalette.CERAMIC_4, 176);
+        int accentMote = BrewingPalette.withAlpha(signature.healthyColor(), 192);
         for (int i = 0; i < glints; i++) {
             double a = i * 1.047 + swirl * 0.45;
             double r = 1.2 + (i % 3) * 0.9;
             float fx = (float) (cx + Math.cos(a) * r), fz = (float) (cz + Math.sin(a) * r * 1.2);
-            streak(pose, buffers, plain, fx, y + s.heightAt(fx, fz) + 0.05F, fz, (float) (a + Math.PI / 2), 0.35F, 0.07F, 0xB0FFF8D8, light);
+            streak(pose, buffers, plain, fx, y + s.heightAt(fx, fz) + 0.05F, fz, (float) (a + Math.PI / 2), 0.35F, 0.07F, accentGlint, light);
         }
         for (int i = 0; i < motes; i++) {
             double a = i * 2.399 + swirl * 0.25 + 0.7;
             double r = 1.0 + (i % 4) * 0.8;
             float fx = (float) (cx + Math.cos(a) * r), fz = (float) (cz + Math.sin(a) * r * 1.2);
             ApparatusBits.clearBox(pose, buffers, plain, fx - 0.12, y + s.heightAt(fx, fz), fz - 0.12, fx + 0.12, y + s.heightAt(fx, fz) + 0.05,
-                    fz + 0.12, 0xC0000000 | (signature.healthyColor() & 0xFFFFFF), light);
+                    fz + 0.12, accentMote, light);
         }
         // Heat trouble over any family: a rising head of froth over the whole surface.
         if (heat > 0.08) {
-            for(int i=0;i<(int)Math.round(heat*12);i++) {
-                double fx=KettleSurface.x0()+.6+(i*1.73)%(KettleSurface.x1()-KettleSurface.x0()-1.2);
-                double fz=KettleSurface.z0()+.6+(i*2.37)%(KettleSurface.z1()-KettleSurface.z0()-1.2);
-                decal(pose,buffers,"foam",fx,y+s.heightAt((float)fx,(float)fz)+.065,fz,1.25,(int)(70+heat*140)<<24|0xF4F1E7,light);
+            for (int i = 0; i < (int) Math.round(heat * 12); i++) {
+                double fx = KettleSurface.x0() + 0.6 + (i * 1.73) % (KettleSurface.x1() - KettleSurface.x0() - 1.2);
+                double fz = KettleSurface.z0() + 0.6 + (i * 2.37) % (KettleSurface.z1() - KettleSurface.z0() - 1.2);
+                decal(pose, buffers, "foam", fx, y + s.heightAt((float) fx, (float) fz) + 0.065, fz, 1.25,
+                        BrewingPalette.withAlpha(BrewingPalette.PAPER_3, (int) (70 + heat * 140)), light);
             }
         }
     }
 
-    private static void decal(PoseStack pose,MultiBufferSource buffers,String kind,double x,double y,double z,double radius,int argb,int light) {
-        RenderBits.decalClipped(pose,buffers,kind,(float)(x-radius)/16F,(float)(z-radius)/16F,(float)(x+radius)/16F,(float)(z+radius)/16F,
-                (float)y/16F,(KettleSurface.x0()+.02F)/16F,(KettleSurface.z0()+.02F)/16F,(KettleSurface.x1()-.02F)/16F,(KettleSurface.z1()-.02F)/16F,argb,light);
+    private static void decal(PoseStack pose, MultiBufferSource buffers, String kind, double x, double y, double z, double radius, int argb, int light) {
+        RenderBits.decalClipped(pose, buffers, kind, (float) (x - radius) / 16F, (float) (z - radius) / 16F, (float) (x + radius) / 16F, (float) (z + radius) / 16F,
+                (float) y / 16F, (KettleSurface.x0() + .02F) / 16F, (KettleSurface.z0() + .02F) / 16F, (KettleSurface.x1() - .02F) / 16F, (KettleSurface.z1() - .02F) / 16F, argb, light);
     }
 
     /** A thin flat streak on the surface: centre, angle (radians), length and width in model pixels. */
@@ -487,25 +597,28 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
         pose.pushPose();
         pose.translate(x / 16F, y / 16F, z / 16F);
         pose.mulPose(Axis.YP.rotation(-angle));
-        ApparatusBits.clearBox(pose, buffers, sprite, -length / 2, 0, -width / 2, length / 2, 0.05, width / 2, argb, light);
+        WorkshopRenderBits.translucentSheetBox(pose, buffers, ApparatusBits.common(), -length / 2, 0, -width / 2, length / 2, 0.05, width / 2,
+                0, 16, 8, 24, 32, 32, argb, light);
         pose.popPose();
     }
 
-    /** Dose representatives riding the flow, shaped by their material, shrinking as the dose incorporates. */
+    /** Dose representatives riding the flow, shaped by their material tile/tint, shrinking & sinking as the dose dissolves. */
     private static void fragments(PoseStack pose, MultiBufferSource buffers, Level level, KettleSurface s, float y, int light) {
-        TextureAtlasSprite plain = ApparatusBits.plain();
+        TextureAtlasSprite plain = ApparatusBits.common();
+        TextureAtlasSprite sheet = RenderBits.kettleSheet();
         int seed = 0;
         for (KettleSurface.Fragment f : s.fragments) {
             if (f.remaining < 0.04F || f.material == null) continue;
             seed++;
             float depthY = Mth.lerp(f.depth, y + s.heightAt(f.x, f.z), WorkshopParts.KETTLE_FLOOR + 0.25F);
             float size = f.size * (0.35F + 0.65F * f.remaining);
-            int color = 0xFF000000 | f.color;
+            int color = BrewingPalette.withAlpha(f.color, 255);
             switch (f.material) {
                 case CRYSTAL -> {
-                    float g = 0.16F * size;
-                    WorkshopRenderBits.box(pose, buffers, f.x - g, depthY, f.z - g, f.x + g, depthY + g * 1.4, f.z + g, color, light);
-                    if (f.depth < 0.9F) streak(pose, buffers, plain, f.x, y + 0.03F, f.z, f.angle, 0.8F * f.remaining, 0.25F, 0x40FFFFFF, light);
+                    float g = 0.22F * size;
+                    decal(pose, buffers, "shard", f.x, Math.min(y + 0.04F, depthY + 0.1F), f.z, g * 2.0, color, light);
+                    if (f.depth < 0.9F) streak(pose, buffers, plain, f.x, y + 0.03F, f.z, f.angle, 0.8F * f.remaining, 0.25F,
+                            BrewingPalette.withAlpha(BrewingPalette.WHITE, 64), light);
                 }
                 case FIBROUS, GENERIC -> {
                     pose.pushPose();
@@ -517,19 +630,23 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
                     Minecraft.getInstance().getItemRenderer().renderStatic(f.item, ItemDisplayContext.FIXED, light, OverlayTexture.NO_OVERLAY, pose, buffers, level, seed);
                     pose.popPose();
                     if (f.material == PresentationProfiles.Arrival.FIBROUS) {
-                        streak(pose, buffers, plain, f.x, y + 0.025F, f.z, f.angle + 1.57F, 1.2F * f.remaining, 0.3F, 0x50000000 | f.color, light);
+                        streak(pose, buffers, plain, f.x, y + 0.025F, f.z, f.angle + 1.57F, 1.2F * f.remaining, 0.3F,
+                                BrewingPalette.withAlpha(f.color, 80), light);
                     }
                 }
-                case PASTE -> streak(pose, buffers, plain, f.x, depthY + 0.05F, f.z, f.angle, 1.6F * size, 0.5F * size, 0xE0000000 | f.color, light);
+                case PASTE -> streak(pose, buffers, plain, f.x, depthY + 0.05F, f.z, f.angle, 1.6F * size, 0.5F * size,
+                        BrewingPalette.withAlpha(f.color, 224), light);
                 case LIQUID -> {
                     float r = 0.6F + (1 - f.remaining) * 2.2F;
-                    decal(pose,buffers,"foam",f.x,y+.03F,f.z,r,(int)(160*f.remaining)<<24|f.color,light);
+                    decal(pose, buffers, "foam", f.x, y + .03F, f.z, r,
+                            BrewingPalette.withAlpha(f.color, (int) (160 * f.remaining)), light);
                 }
                 case PARTICULATE -> {
+                    int grainTint = BrewingPalette.withAlpha(f.color, 224);
                     for (int i = 0; i < 3; i++) {
-                        float ox = (float) Math.cos(f.angle + i * 2.1) * 0.5F, oz = (float) Math.sin(f.angle + i * 2.1) * 0.5F;
-                        ApparatusBits.clearBox(pose, buffers, plain, f.x + ox - 0.12, depthY, f.z + oz - 0.12, f.x + ox + 0.12, depthY + 0.05,
-                                f.z + oz + 0.12, 0xE0000000 | f.color, light);
+                        float ox = (float) Math.cos(f.angle + i * 2.1) * 0.45F, oz = (float) Math.sin(f.angle + i * 2.1) * 0.45F;
+                        WorkshopRenderBits.sheetBox(pose, buffers, sheet, f.x + ox - 0.14, depthY, f.z + oz - 0.14, f.x + ox + 0.14, depthY + 0.1,
+                                f.z + oz + 0.14, 80, 32, 88, 40, SHEET_W, SHEET_H, grainTint, light);
                     }
                 }
             }
@@ -540,7 +657,6 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
     private static void renderHeat(PoseStack pose, MultiBufferSource buffers, KettleSurface s, int band, float y, long time, float partialTick,
                                    double motion, int light, double bubbles) {
         if (band < 1) return;
-        // A presentation profile's bubbles (0..1, 0.5 by default) scale how many break at once.
         int rings = (int) Math.round(band * 2 * (0.5 + bubbles));
         double t = (time + partialTick) * 0.25 * motion;
         for (int i = 0; i < rings; i++) {
@@ -548,13 +664,14 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
             float x = (float) (KettleSurface.x0() + 1 + ((i * 53) % 60) / 10.0), z = (float) (KettleSurface.z0() + 1 + ((i * 29) % 80) / 10.0);
             double r = 0.15 + phase * (0.25 + band * 0.12);
             int alpha = (int) ((1 - phase) * (60 + band * 25));
-            decal(pose,buffers,"bubble",x,y+s.heightAt(x,z)+0.045,z,r*1.5,alpha<<24|0xDCECEE,light);
+            decal(pose, buffers, "bubble", x, y + s.heightAt(x, z) + 0.045, z, r * 1.5,
+                    BrewingPalette.withAlpha(BrewingPalette.GLASS_BODY_RGB, alpha), light);
         }
     }
 
     // ---- tools, cups, controls ----
 
-    /** A paddle as an object: its shaft and blade (the item's own model for a paddle this does not know). */
+    /** A paddle as an object: shaft and blade sampling station_kettle.png (item model kept for modded paddles). */
     private static void drawPaddle(PoseStack pose, MultiBufferSource buffers, Level level, ItemStack paddle, Vec3 tip, Vec3 shaft, int light) {
         boolean iron = paddle.is(ModItems.IRON_BREWING_PADDLE.get());
         boolean wooden = paddle.is(ModItems.WOODEN_BREWING_PADDLE.get());
@@ -568,90 +685,115 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
             pose.popPose();
             return;
         }
-        RenderBits.MaterialKind blade = iron ? RenderBits.MaterialKind.STEEL : RenderBits.MaterialKind.WOOD;
-        // The same broad, stepped mixing blade and wooden handle as the inventory sprite.
-        WorkshopRenderBits.material(pose,buffers,blade,-0.9,0,-0.22,0.9,0.65,0.22,light);
-        WorkshopRenderBits.material(pose,buffers,blade,-1.25,0.65,-0.22,1.25,3.5,0.22,light);
-        WorkshopRenderBits.material(pose,buffers,blade,-0.9,3.5,-0.22,0.9,4.15,0.22,light);
-        WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.WOOD,-0.4,4.15,-0.4,0.4,13.0,0.4,light);
-        WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.WOOD,-0.48,9.8,-0.48,0.48,12.2,0.48,light);
+        TextureAtlasSprite sheet = RenderBits.kettleSheet();
+        float bladeU = iron ? 72 : 64;
+        WorkshopRenderBits.sheetBox(pose, buffers, sheet, -0.9, 0, -0.22, 0.9, 0.65, 0.22, bladeU, 36, bladeU + 8, 44, SHEET_W, SHEET_H, BrewingPalette.WHITE, light);
+        WorkshopRenderBits.sheetBox(pose, buffers, sheet, -1.25, 0.65, -0.22, 1.25, 3.5, 0.22, bladeU, 34, bladeU + 8, 42, SHEET_W, SHEET_H, BrewingPalette.WHITE, light);
+        WorkshopRenderBits.sheetBox(pose, buffers, sheet, -0.9, 3.5, -0.22, 0.9, 4.15, 0.22, bladeU, 32, bladeU + 8, 36, SHEET_W, SHEET_H, BrewingPalette.WHITE, light);
+        WorkshopRenderBits.sheetBox(pose, buffers, sheet, -0.4, 4.15, -0.4, 0.4, 13.0, 0.4, 64, 32, 72, 48, SHEET_W, SHEET_H, BrewingPalette.WHITE, light);
+        WorkshopRenderBits.sheetBox(pose, buffers, sheet, -0.48, 9.8, -0.48, 0.48, 12.2, 0.48, 64, 34, 72, 46, SHEET_W, SHEET_H, BrewingPalette.WHITE, light);
         pose.popPose();
     }
 
-    /** A pale ceramic dose cup with its dose (until it has been tipped). */
+    /** Shared ceramic dose cup with reagent mound/tint on top. */
     private static void drawCup(PoseStack pose, MultiBufferSource buffers, Level level, ItemStack dose, double cx, double y, double cz, boolean next, int light) {
-        WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.CERAMIC,cx-0.62,y,cz-0.7,cx+0.62,y+1.0,cz+0.7,light);
-        WorkshopRenderBits.box(pose, buffers, cx - 0.48, y + 1.0, cz - 0.56, cx + 0.48, y + 1.02, cz + 0.56, 0xFF7A6A58, light);
-        if (!dose.isEmpty()) WorkshopRenderBits.item(pose, buffers, level, dose, cx, y + 1.08, cz, 0.1F, 0, 90, light, 80);
+        int color = dose.isEmpty() ? BrewingPalette.PAPER_1 : PresentationProfiles.reagent(dose).color();
+        ApparatusBits.doseCup(pose, buffers, cx, y, cz, !dose.isEmpty(), color, 0.78F, light);
+        if (!dose.isEmpty()) {
+            WorkshopRenderBits.item(pose, buffers, level, dose, cx, y + 1.42, cz, 0.095F, 0, 90, light, 80);
+        }
     }
 
-    /** The burner dial's steps around the knob (the ideal ones longer); the knob itself is the rig's. */
+    /** The burner dial's brass ticks and optional guidance notch; the knob itself is the rig's. */
     private static void drawBurnerSteps(PoseStack pose, MultiBufferSource buffers, CompoundTag k, int light) {
-        double cx = 13.9, cz = 1.9, y = 4.3;
+        double cx = 13.9, cz = 1.9, y = 5.02;
         int low = k.contains("idealLow") ? (int) Math.round(k.getByte("idealLow") / 100.0 * KettleProcess.BURNER_STEPS) : -1;
         int high = k.contains("idealHigh") ? (int) Math.round(k.getByte("idealHigh") / 100.0 * KettleProcess.BURNER_STEPS) : -1;
+        boolean showGuide = ClientConfig.guidance() != ClientConfig.Guidance.MINIMAL;
+        TextureAtlasSprite sheet = RenderBits.kettleSheet();
         for (int s = 0; s <= KettleProcess.BURNER_STEPS; s++) {
             double a = Math.toRadians(-135 + s * (270.0 / KettleProcess.BURNER_STEPS));
             boolean ideal = s >= low && s <= high && low >= 0;
             double r0 = 1.05, r1 = ideal ? 1.45 : 1.3;
             double mx = cx + Math.sin(a) * (r0 + r1) / 2, mz = cz - Math.cos(a) * (r0 + r1) / 2;
-            WorkshopRenderBits.box(pose, buffers, mx - 0.07, y, mz - 0.07, mx + 0.07, y + 0.05, mz + 0.07, ideal ? 0xFFE8D7A0 : 0xFF3A322C, light);
+            boolean highlight = ideal && showGuide;
+            WorkshopRenderBits.sheetBox(pose, buffers, sheet, mx - 0.09, y, mz - 0.09, mx + 0.09, y + 0.06, mz + 0.09,
+                    highlight ? 104 : 48, highlight ? 32 : 0, highlight ? 112 : 56, highlight ? 40 : 8,
+                    SHEET_W, SHEET_H, BrewingPalette.WHITE, highlight ? BrewingPalette.FULL_BRIGHT : light);
         }
     }
 
-    /** The plain burner knob: a knurled knob on a vertical spindle and its pointer (the rig's fallback). */
+    /** Glowing ember bed behind the firebox's 3 front slits scaled smoothly across burner steps 1..8. */
+    private static void drawEmberSlits(PoseStack pose, MultiBufferSource buffers, int burner) {
+        float brightness = 0.45F + 0.55F * (Mth.clamp(burner, 1, KettleProcess.BURNER_STEPS) / (float) KettleProcess.BURNER_STEPS);
+        int emberTint = BrewingPalette.withAlpha(BrewingPalette.darken(BrewingPalette.WHITE, brightness), 255);
+        WorkshopRenderBits.sheetBox(pose, buffers, RenderBits.emberBed(), 5.0, 2.8, 1.92, 11.0, 4.8, 2.02,
+                0, 0, 16, 16, 16, 16, emberTint, BrewingPalette.FULL_BRIGHT);
+    }
+
+    /** The plain burner knob (fallback when rig unavailable). */
     private static void drawBurnerKnob(PoseStack pose, MultiBufferSource buffers, int burner, int light) {
-        double cx = 13.9, cz = 1.9, y = 4.3;
+        double cx = 13.5, cz = 1.9, y = 5.0;
         pose.pushPose();
         pose.translate(cx / 16, y / 16, cz / 16);
         pose.mulPose(Axis.YP.rotationDegrees(-(-135F + burner * (270F / KettleProcess.BURNER_STEPS))));
-        WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.IRON,-0.8,0,-0.8,0.8,1.0,0.8,light);
-        WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.COPPER,-0.15,1.0,-0.95,0.15,1.25,0.1,light);
+        TextureAtlasSprite sheet = RenderBits.kettleSheet();
+        WorkshopRenderBits.sheetBox(pose, buffers, sheet, -1.0, 0, -1.0, 1.0, 1.0, 1.0, 32, 32, 40, 48, SHEET_W, SHEET_H, BrewingPalette.WHITE, light);
+        WorkshopRenderBits.sheetBox(pose, buffers, sheet, -0.5, 1.0, -1.0, 0.5, 1.5, 0.0, 40, 32, 48, 40, SHEET_W, SHEET_H, BrewingPalette.WHITE, light);
         pose.popPose();
     }
 
-    /** Flame tongues at the grate: immediate on the burner (the liquid follows with its thermal delay). */
-    private static void drawFlame(PoseStack pose, MultiBufferSource buffers, float flame, long time, float partialTick, double motion, float yaw) {
-        if (flame < 0.03F) return;
+    /** Flame tongues scaled in count (2..5) and height with burner heat band. */
+    private static void drawFlame(PoseStack pose, MultiBufferSource buffers, int burner, float flame, long time, float partialTick, double motion, float yaw) {
+        if (flame < 0.03F || burner <= 0) return;
         flame = Mth.clamp(flame, 0, 1);
+        int band = Math.min(4, (burner + 1) / 2);
+        int count = Math.min(5, Math.max(2, 1 + band));
         float t = (time + partialTick) * 0.22F;
-        for (int i = 0; i < 5; i++) {
-            float x = 5.7F + i * .9F;
+        for (int i = 0; i < count; i++) {
+            float x = 8.0F + (i - (count - 1) * 0.5F) * 1.1F;
             float flicker = 1 + (float) motion * (.065F * Mth.sin(t + i * 1.9F) + .025F * Mth.sin(t * 1.7F + i));
-            float height = (.55F + flame * 2.45F) * (i % 2 == 0 ? .91F : 1) * flicker;
-            // Keep a clean silhouette from every facing; crossed flame planes turn into stars in the overhead view.
+            float height = (.6F + flame * 2.5F) * (i % 2 == 0 ? .92F : 1F) * flicker;
             pose.pushPose();
-            pose.translate(x / 16F, 4.16F / 16F, 2F / 16F);
+            pose.translate(x / 16F, 2.2F / 16F, 1.7F / 16F);
             pose.mulPose(Axis.YP.rotationDegrees(yaw));
-            RenderBits.uprightPlane(pose,buffers,"flame",(1.5F+flame*.3F)/16F,height/16F,0xFFFFFFFF,0xF000F0);
+            RenderBits.uprightPlane(pose, buffers, "flame", (1.2F + flame * .3F) / 16F, height / 16F,
+                    BrewingPalette.WHITE, BrewingPalette.FULL_BRIGHT);
             pose.popPose();
         }
     }
 
-    /** The spout's carriage on its pipe, its arm forward over the rail and the nozzle that pours into a bottle's mouth. */
+    /** The spout's carriage fallback (when rig unavailable). */
     private static void drawCarriage(PoseStack pose, MultiBufferSource buffers, float x, int light) {
-        WorkshopRenderBits.material(pose, buffers, RenderBits.MaterialKind.COPPER, x - 0.6, 8.9, 0.5, x + 0.6, 10.2, 1.9, light);
-        WorkshopRenderBits.material(pose, buffers, RenderBits.MaterialKind.COPPER, x - 0.25, 9.45, -1.4, x + 0.25, 9.8, 0.5, light);
-        WorkshopRenderBits.material(pose, buffers, RenderBits.MaterialKind.COPPER, x - 0.3, WorkshopParts.SPOUT_OUTLET_Y, -1.45, x + 0.3, 9.45, -0.75, light);
+        TextureAtlasSprite sheet = RenderBits.kettleSheet();
+        WorkshopRenderBits.sheetBox(pose, buffers, sheet, x - 1.0, 8.8, 0.5, x + 1.0, 10.4, 2.5, 16, 32, 24, 48, SHEET_W, SHEET_H, BrewingPalette.WHITE, light);
+        WorkshopRenderBits.sheetBox(pose, buffers, sheet, x - 0.5, 9.2, -1.5, x + 0.5, 10.2, 0.5, 16, 36, 24, 48, SHEET_W, SHEET_H, BrewingPalette.WHITE, light);
+        WorkshopRenderBits.sheetBox(pose, buffers, sheet, x - 0.5, WorkshopParts.SPOUT_OUTLET_Y, -1.6, x + 0.5, 9.5, -0.6, 24, 32, 32, 48, SHEET_W, SHEET_H, BrewingPalette.WHITE, light);
     }
 
     /** A cover over the open mouth, following the rim from the back down to the lowered near side. */
-    private static void cover(PoseStack pose, MultiBufferSource buffers, TextureAtlasSprite sprite, int argb, int light) {
+    private static void cover(PoseStack pose, MultiBufferSource buffers, TextureAtlasSprite sprite, int argb,
+                              int u0Px, int v0Px, int u1Px, int v1Px, int light) {
         VertexConsumer vc = buffers.getBuffer(RenderBits.translucent());
         Matrix4f m = pose.last().pose();
         float a = (argb >>> 24) / 255F, r = (argb >> 16 & 0xFF) / 255F, g = (argb >> 8 & 0xFF) / 255F, b = (argb & 0xFF) / 255F;
-        // Panels follow the rolled lip, rising just before each step instead of cutting through its exposed faces.
+        float u0 = sprite.getU(u0Px * 16F / SHEET_W), u1 = sprite.getU(u1Px * 16F / SHEET_W);
+        float v0 = sprite.getV(v0Px * 16F / SHEET_H), v1 = sprite.getV(v1Px * 16F / SHEET_H);
         for (int segment = 0; segment < COVER_Z.length - 1; segment++) {
             float dy = COVER_Y[segment + 1] - COVER_Y[segment], dz = COVER_Z[segment + 1] - COVER_Z[segment];
             float length = Mth.sqrt(dy * dy + dz * dz);
+            float vs = Mth.lerp((float) segment / (COVER_Z.length - 1), v0, v1);
+            float ve = Mth.lerp((float) (segment + 1) / (COVER_Z.length - 1), v0, v1);
             for (int pass = 0; pass < 2; pass++) {
                 for (int i = 0; i < 4; i++) {
                     int at = pass == 0 ? i : 3 - i;
                     float x = at < 2 ? 2.2F : 11.8F;
-                    int end = segment + (at == 1 || at == 2 ? 1 : 0);
+                    float u = at < 2 ? u0 : u1;
+                    boolean isEnd = at == 1 || at == 2;
+                    int end = segment + (isEnd ? 1 : 0);
                     float sign = pass == 0 ? 1 : -1;
                     vc.vertex(m, x / 16F, COVER_Y[end] / 16F, COVER_Z[end] / 16F).color(r, g, b, a)
-                            .uv(sprite.getU(x), sprite.getV(COVER_Z[end])).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light)
+                            .uv(u, isEnd ? ve : vs).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light)
                             .normal(pose.last().normal(), 0, sign * dz / length, -sign * dy / length).endVertex();
                 }
             }
@@ -662,39 +804,52 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
 
     private static void drawBook(PoseStack pose, MultiBufferSource buffers, Level level, WorkshopTargets.View view, int light, long time, boolean far) {
         pose.pushPose();
-        // The stand sits half a pixel further back than the page's coordinates below (clear of the dose tray's last row).
         pose.translate(0, 0, 0.5 / 16F);
-        pose.translate(14 / 16F, 8.3 / 16F, 13.5 / 16F);
+        pose.translate(14 / 16F, 8.5 / 16F, 13.5 / 16F);
         pose.mulPose(Axis.XP.rotationDegrees(-22.5F));
-        pose.translate(-14 / 16F, -8.3 / 16F, -13.5 / 16F);
-        // The open book: cover, two pages and a spine.
-        WorkshopRenderBits.material(pose, buffers, RenderBits.MaterialKind.WOOD, 12.4, 8.6, 11.8, 15.6, 8.75, 15.2, light);
-        WorkshopRenderBits.material(pose, buffers, RenderBits.MaterialKind.PAPER, 12.55, 8.75, 11.95, 13.95, 8.95, 15.05, light);
-        WorkshopRenderBits.material(pose, buffers, RenderBits.MaterialKind.PAPER, 14.05, 8.75, 11.95, 15.45, 8.95, 15.05, light);
-        WorkshopRenderBits.material(pose, buffers, RenderBits.MaterialKind.WOOD, 13.95, 8.75, 11.95, 14.05, 8.85, 15.05, light);
+        pose.translate(-14 / 16F, -8.5 / 16F, -13.5 / 16F);
         if (far) {
-            // Too far to read: the open book without its icons and print.
             pose.popPose();
             return;
         }
-        double top = 8.97;
+        double top = 9.02;
         ItemStack output = view.state() == null ? WorkshopTargets.pageOutput(view) : WorkshopTargets.jobOutput(view);
         CompoundTag page = view.setup();
-        // Pages turn toward the viewer: the right-hand page (viewer's right is low x) holds the potion, the left the steps.
         if (!output.isEmpty()) {
             WorkshopRenderBits.item(pose, buffers, level, output, 13.25, top, 14.1, 0.085F, 0, 90, light, 150);
             int servings = view.state() == null ? page.getByte("servings") : view.kettle().getByteArray("portions").length;
-            ApparatusBits.text(pose, buffers, Component.literal("×" + servings), 13.25, top + 0.02, 12.9, 0.55F, 0xFF3A2A1A, true, light);
+            ApparatusBits.text(pose, buffers, Component.literal("×" + servings), 13.25, top + 0.02, 12.9, 0.55F, BrewingPalette.WALNUT_0, true, light);
             boolean ready = view.state() != null || page.getBoolean("ready");
-            ApparatusBits.text(pose, buffers, Component.literal(ready ? "✔" : "✘"), 13.25, top + 0.02, 12.25, 0.5F, ready ? 0xFF2E6B2E : 0xFF9A2A20, true, light);
+            ApparatusBits.text(pose, buffers, Component.literal(ready ? "✔" : "✘"), 13.25, top + 0.02, 12.25, 0.5F,
+                    ready ? BrewingPalette.PATINA_0 : BrewingPalette.EMBER_0, true, light);
         } else if (view.state() == null) {
-            ApparatusBits.text(pose, buffers, Component.literal("?"), 13.25, top + 0.02, 13.6, 1.2F, 0xFF6A5A48, true, light);
+            ApparatusBits.text(pose, buffers, Component.literal("?"), 13.25, top + 0.02, 13.6, 1.2F, BrewingPalette.WALNUT_2, true, light);
+        }
+        // Quality reward pips (1..5 brass pips) on completion while finished bottles wait
+        if (view.state() == null && view.be() instanceof BrewersKettleBlockEntity kettle && kettle.lastResult() != null) {
+            boolean anyRackFinished = false;
+            for (int s = 0; s < BrewersKettleBlockEntity.RACK_SIZE; s++) {
+                if (kettle.finishedAt(BrewersKettleBlockEntity.RACK + s)) {
+                    anyRackFinished = true;
+                    break;
+                }
+            }
+            if (anyRackFinished) {
+                int q = kettle.lastResult().quality();
+                int pips = q >= 90 ? 5 : q >= 75 ? 4 : q >= 60 ? 3 : q >= 40 ? 2 : 1;
+                TextureAtlasSprite sheet = RenderBits.kettleSheet();
+                for (int p = 0; p < pips; p++) {
+                    double px = 12.6 + p * 0.48;
+                    WorkshopRenderBits.sheetBox(pose, buffers, sheet, px, top + 0.01, 11.75, px + 0.34, top + 0.14, 12.1,
+                            96, 32, 104, 40, SHEET_W, SHEET_H, BrewingPalette.WHITE, BrewingPalette.FULL_BRIGHT);
+                }
+            }
         }
         ListTag ids = view.state() == null ? page.getList("steps", Tag.TAG_STRING) : view.snapshot().getList("doseItems", Tag.TAG_STRING);
         byte[] counts = page.getByteArray("counts");
         int done = view.state() == null ? -1 : view.kettle().contains("doses") ? view.kettle().getByte("doses") : view.finishing().getByte("doses");
         int rows = Math.min(3, ids.size());
-        int first = done < 0 ? 0 : Math.min(Math.max(0,done-1),Math.max(0,ids.size()-rows));
+        int first = done < 0 ? 0 : Math.min(Math.max(0, done - 1), Math.max(0, ids.size() - rows));
         for (int row = 0; row < rows; row++) {
             int i = first + row;
             ResourceLocation id = ResourceLocation.tryParse(ids.getString(i));
@@ -703,16 +858,17 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
             double z = 14.8 - row * 0.9;
             WorkshopRenderBits.item(pose, buffers, level, new ItemStack(item), 15.0, top, z, 0.0625F, 0, 90, light, 160 + i);
             String note = done >= 0 ? (i < done ? "✔" : i == done ? "▶" : "") : "×" + (i < counts.length ? counts[i] : 1);
-            ApparatusBits.text(pose, buffers, Component.literal(note), 14.3, top + 0.02, z - 0.15, 0.58F, 0xFF3A2A1A, true, light);
+            ApparatusBits.text(pose, buffers, Component.literal(note), 14.3, top + 0.02, z - 0.15, 0.58F, BrewingPalette.WALNUT_0, true, light);
         }
         if (view.state() == null && page.contains("fuel") && page.getShort("fuel") > 0) {
             WorkshopRenderBits.item(pose, buffers, level, new ItemStack(Items.BLAZE_POWDER), 15.0, top, 11.85 + 0.3, 0.035F, 0, 90, light, 170);
             ApparatusBits.text(pose, buffers, Component.literal(String.valueOf(page.getShort("fuel"))), 14.45, top + 0.02, 12.0, 0.4F,
-                    page.getShort("fuelHave") >= page.getShort("fuel") ? 0xFF3A2A1A : 0xFF9A2A20, true, light);
+                    page.getShort("fuelHave") >= page.getShort("fuel") ? BrewingPalette.WALNUT_0 : BrewingPalette.EMBER_0, true, light);
         }
         int pages = page.getByte("pages");
         if (view.state() == null && pages > 1) {
-            ApparatusBits.text(pose, buffers, Component.literal((page.getByte("page") + 1) + "/" + pages), 14.0, top + 0.02, 11.55, 0.4F, 0xFF5A4A38, true, light);
+            ApparatusBits.text(pose, buffers, Component.literal((page.getByte("page") + 1) + "/" + pages), 14.0, top + 0.02, 11.55, 0.4F,
+                    BrewingPalette.WALNUT_1, true, light);
         }
         pose.popPose();
     }
@@ -745,14 +901,16 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
         float fill = t.committed ? 1 - t.flow() : 1;
         boolean emptied = t.committed && (t.phase == WorkshopTransfers.Phase.RETURN || t.phase == WorkshopTransfers.Phase.SETTLE);
         ItemStack shown = emptied ? new ItemStack(Items.GLASS_BOTTLE) : stack;
+        double shadowY = t.z > 2.5 ? WorkshopParts.KETTLE_NEAR_RIM : WorkshopParts.RAIL_TOP;
+        WorkshopRenderBits.contactShadow(pose, buffers, t.x, shadowY, t.z, t.y - shadowY, 1.0, light);
         ApparatusBits.bottle(pose, buffers, level, shown, t.x, t.y, t.z, emptied ? 0 : fill, !emptied && t.phase.ordinal() < WorkshopTransfers.Phase.TIP.ordinal(),
                 t.tilt, 0, light);
         if (t.phase == WorkshopTransfers.Phase.FLOW && t.committed) {
-            // The stream leaves the neck and lands where the liquid is; the surface rings from that point.
             Vec3 neck = neck(t, 4.0);
             surface.impact((float) neck.x, (float) neck.z + 0.4F);
             int color = PotionUtils.getColor(stack);
-            WorkshopRenderBits.stream(pose, buffers, neck.x, neck.y, neck.z, surface.impactX(), surfaceY + 0.05, surface.impactZ(), 0xD8000000 | color, light);
+            WorkshopRenderBits.stream(pose, buffers, neck.x, neck.y, neck.z, surface.impactX(), surfaceY + 0.05, surface.impactZ(),
+                    BrewingPalette.withAlpha(color, 216), light);
             surface.impulse(surface.impactX(), surface.impactZ(), 0.05F, 0.9F);
         }
         if (WorkshopTransfers.showsHand(t, view)) {
@@ -766,6 +924,8 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
         int step = t.part - WorkshopParts.K_CUP;
         ItemStack dose = WorkshopTargets.doseItem(view, step);
         boolean emptied = t.committed && t.phase.ordinal() >= WorkshopTransfers.Phase.FLOW.ordinal();
+        double shadowY = t.x < 12.0 ? Math.max(surfaceY, WorkshopParts.KETTLE_NEAR_RIM) : 4.4;
+        WorkshopRenderBits.contactShadow(pose, buffers, t.x, shadowY, t.z, t.y - shadowY, 0.95, light);
         pose.pushPose();
         pose.translate(t.x / 16F, t.y / 16F, t.z / 16F);
         if (t.tilt != 0) {
@@ -776,8 +936,6 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
         drawCup(pose, buffers, level, emptied ? ItemStack.EMPTY : dose, 0, 0, 0, true, light);
         pose.popPose();
         if (t.phase == WorkshopTransfers.Phase.FLOW && t.committed) {
-            // The material leaves the lip as itself: grains, pieces, a dollop, a stream, a cluster of flakes. A dose the
-            // reagent table does not know arrives as the batch's presentation profile says, if it names a family.
             PresentationProfiles.Profile profile = PresentationProfiles.forStation(view.be().getBlockPos());
             PresentationProfiles.Reagent reagent = PresentationProfiles.reagent(dose);
             if (reagent.material() == PresentationProfiles.Arrival.GENERIC && profile != null && profile.material() != PresentationProfiles.Arrival.GENERIC) {
@@ -800,13 +958,17 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
             }
             float f = t.flow();
             if (reagent.material() == PresentationProfiles.Arrival.LIQUID) {
-                WorkshopRenderBits.stream(pose, buffers, lip.x, lip.y, lip.z, surface.impactX(), surfaceY + 0.05, surface.impactZ(), 0xD0000000 | reagent.color(), light);
+                WorkshopRenderBits.stream(pose, buffers, lip.x, lip.y, lip.z, surface.impactX(), surfaceY + 0.05, surface.impactZ(),
+                        BrewingPalette.withAlpha(reagent.color(), 208), light);
             } else {
+                TextureAtlasSprite sheet = RenderBits.kettleSheet();
+                int doseTint = BrewingPalette.withAlpha(reagent.color(), 255);
                 for (int i = 0; i < 4; i++) {
                     float p = (f * 2 + i * 0.25F) % 1F;
                     double y = Mth.lerp(p * p, (float) lip.y, surfaceY);
                     double x = Mth.lerp(p, (float) lip.x, surface.impactX()), z = Mth.lerp(p, (float) lip.z, surface.impactZ());
-                    WorkshopRenderBits.box(pose, buffers, x - 0.12, y, z - 0.12, x + 0.12, y + 0.18, z + 0.12, 0xFF000000 | reagent.color(), light);
+                    WorkshopRenderBits.sheetBox(pose, buffers, sheet, x - 0.14, y, z - 0.14, x + 0.14, y + 0.18, z + 0.14,
+                            80, 32, 88, 40, SHEET_W, SHEET_H, doseTint, light);
                 }
             }
         }
@@ -825,25 +987,27 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
         int color = !inSlot.isEmpty() && inSlot.getItem() instanceof net.minecraft.world.item.PotionItem ? PotionUtils.getColor(inSlot)
                 : colors.length == 0 ? 0x385DC6 : colors[colors.length - 1];
         double mouth = WorkshopParts.RAIL_TOP + 4.25 + 0.6;
-        WorkshopRenderBits.stream(pose, buffers, x, WorkshopParts.SPOUT_OUTLET_Y, WorkshopParts.RAIL_Z, x, mouth, WorkshopParts.RAIL_Z, 0xE0000000 | color, light);
+        WorkshopRenderBits.stream(pose, buffers, x, WorkshopParts.SPOUT_OUTLET_Y, WorkshopParts.RAIL_Z, x, mouth, WorkshopParts.RAIL_Z,
+                BrewingPalette.withAlpha(color, 224), light);
     }
 
     private static void drawPlace(BrewersKettleBlockEntity be, WorkshopTransfers.Transfer t, PoseStack pose, MultiBufferSource buffers, Level level, int light) {
         int part = t.part;
         if (part >= WorkshopParts.K_RACK && part < WorkshopParts.K_RACK + 6) {
             ItemStack s = be.inventory().getStackInSlot(BrewersKettleBlockEntity.RACK + part - WorkshopParts.K_RACK);
+            WorkshopRenderBits.contactShadow(pose, buffers, t.x, WorkshopParts.RAIL_TOP, t.z, t.y - WorkshopParts.RAIL_TOP, 0.95, light);
             ApparatusBits.bottle(pose, buffers, level, s, t.x, t.y, t.z, s.is(Items.GLASS_BOTTLE) ? 0 : 1, !s.is(Items.GLASS_BOTTLE), 0, 0, light);
         } else if (part >= WorkshopParts.K_TRAY && part < WorkshopParts.K_TRAY + BrewersKettleBlockEntity.TRAY_SIZE) {
             ItemStack s = be.inventory().getStackInSlot(BrewersKettleBlockEntity.TRAY + part - WorkshopParts.K_TRAY);
+            WorkshopRenderBits.contactShadow(pose, buffers, t.x, 4.5, t.z, t.y - 4.5, 0.75, light);
             WorkshopRenderBits.item(pose, buffers, level, s, t.x, t.y + 0.15, t.z, 0.13F, 0, 90, light, 100);
         } else if (part == WorkshopParts.K_FUEL) {
-            WorkshopRenderBits.item(pose, buffers, level, be.inventory().getStackInSlot(BrewersKettleBlockEntity.FUEL), 3.0, t.y + 1, 1.9, 0.1F, 0, 90, light, 140);
+            WorkshopRenderBits.item(pose, buffers, level, be.inventory().getStackInSlot(BrewersKettleBlockEntity.FUEL), 2.8, t.y + 1, 1.9, 0.1F, 0, 90, light, 140);
         }
     }
 
     /** A point on a tipped object's upright axis (its neck or lip), after the tilt, in model pixels. */
     private static Vec3 neck(WorkshopTransfers.Transfer t, double height) {
-        // The tip turns about the base's far edge (0.8 px toward the vessel), so the neck swings out over the liquid.
         return objectPoint(t, height, 0, 0.8);
     }
 
@@ -867,7 +1031,6 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
     // ---- the legacy presentation (batches started before the hands-on overhaul) ----
 
     private void renderLegacy(BrewersKettleBlockEntity be, float partialTick, PoseStack pose, MultiBufferSource buffers, int light) {
-        var mc = Minecraft.getInstance();
         ItemStack sample = ItemStack.EMPTY;
         for (int i = 0; i < BrewersKettleBlockEntity.RACK_SIZE; i++) {
             ItemStack s = be.inventory().getStackInSlot(BrewersKettleBlockEntity.RACK + i);
@@ -886,16 +1049,18 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
             int color = visual.kettle().currentColor() != 0 ? visual.kettle().currentColor() : (shown.isEmpty() ? 0x385DC6 : PotionUtils.getColor(shown));
             if (!active) color = RenderBits.darken(color, 0.7F);
             float level = Math.min(StationAnchors.KETTLE_BOWL.maxY(), StationAnchors.KETTLE_BOWL.minY() + servings * .045F);
-            RenderBits.surface(pose, buffers, StationAnchors.KETTLE_BOWL.minX(), StationAnchors.KETTLE_BOWL.minZ(), StationAnchors.KETTLE_BOWL.maxX(),
-                    StationAnchors.KETTLE_BOWL.maxZ(), level, 0xC0000000 | color, light);
+            RenderBits.surface(pose, buffers, RenderBits.brewStill(), StationAnchors.KETTLE_BOWL.minX(), StationAnchors.KETTLE_BOWL.minZ(), StationAnchors.KETTLE_BOWL.maxX(),
+                    StationAnchors.KETTLE_BOWL.maxZ(), level, BrewingPalette.withAlpha(color, 192), light);
             long additionAge = StationSoundManager.acknowledgementAge(be, StationEffectEvent.Kind.ADDITION);
             if (PresentationPolicy.current().animate() && additionAge >= 0 && additionAge < 250) {
                 float radius = .025F + (additionAge / 250F) * .12F;
                 float cx = WorkshopParts.KETTLE_CX / 16F, cz = WorkshopParts.KETTLE_CZ / 16F;
-                RenderBits.decal(pose,buffers,"ripple",cx-radius,cz-radius,cx+radius,cz+radius,level+.004F,0xA0FFFFFF,light);
+                RenderBits.decal(pose, buffers, "ripple", cx - radius, cz - radius, cx + radius, cz + radius, level + .004F,
+                        BrewingPalette.withAlpha(BrewingPalette.WHITE, 160), light);
             }
             if (state == JobState.SEALED || state == JobState.RECOVERY) {
-                cover(pose, buffers, RenderBits.cloth(), state == JobState.RECOVERY ? 0xFF9C4A40 : 0xFFD8C8A4, light);
+                cover(pose, buffers, RenderBits.kettleSheet(), state == JobState.RECOVERY ? BrewingPalette.EMBER_0 : BrewingPalette.WHITE,
+                        112, 8, 128, 16, light);
             }
         }
         ItemStack paddle = be.inventory().getStackInSlot(BrewersKettleBlockEntity.PADDLE);

@@ -58,7 +58,10 @@ PALETTE_RGB: set[tuple[int, int, int]] = {
     (0x17, 0x13, 0x1A),
 }
 
-TINTABLE_PREFIXES = ("brew_still", "brew_flow", "fx_shadow", "steam_", "bubble_", "droplet", "dust_", "chip")
+TINTABLE_PREFIXES = (
+    "brew_still", "brew_flow", "fx_shadow", "fx_bubble", "fx_flake", "fx_foam", "fx_ripple", "fx_shard",
+    "steam_", "bubble_", "droplet", "dust_", "chip",
+)
 M3_HALF_PX_ALLOW = ("paper", "page", "tag", "blade", "glass", "wall", "sight", "hook", "wire", "liquid", "film", "meniscus", "twine")
 MODEL_BUDGETS = {
     "brewers_kettle.json": 48,
@@ -126,7 +129,12 @@ def _texture_size(tex_ref: str, assets_root: Path) -> tuple[int, int] | None:
     if not p.is_file():
         return None
     with Image.open(p) as im:
-        return im.size
+        tw, th = im.size
+    mcmeta = Path(f"{p}.mcmeta")
+    if mcmeta.is_file() and th > tw:
+        # Animated strip texture: Minecraft UVs [0..16] span one frame (tw x tw).
+        return (tw, tw)
+    return (tw, th)
 
 
 def _resolve_texture(var: str, textures: dict[str, str]) -> str | None:

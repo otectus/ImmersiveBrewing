@@ -948,7 +948,10 @@ def files():
         out[DATA / f'loot_tables/blocks/{block}.json'] = loot(block)
         out[ASSETS / f'blockstates/{block}.json'] = blockstate(block)
     # Additional model dependency keeps presentation-only materials and cutout effect masks in the block atlas.
-    presentation = ['apparatus_common', 'apparatus_ceramic', 'apparatus_paper', 'apparatus_neutral', 'apparatus_steel', 'apparatus_wood'] + ['fx_' + n for n in ('bubble','ripple','foam','flame','shard','flake','spark')]
+    presentation = [
+        'apparatus_common', 'station_kettle', 'ember_bed', 'brew_still', 'brew_flow', 'fx_shadow',
+        'apparatus_ceramic', 'apparatus_paper', 'apparatus_neutral', 'apparatus_steel', 'apparatus_wood',
+    ] + ['fx_' + n for n in ('bubble', 'ripple', 'foam', 'flame', 'shard', 'flake', 'spark')]
     out[ASSETS / 'models/block/presentation_assets.json'] = {
         'textures': {name: f'{MOD}:block/{name}' for name in presentation},
         'elements': [part([0, 0, 0], [16, 16, 0], {'north': '#' + name}) for name in presentation]}

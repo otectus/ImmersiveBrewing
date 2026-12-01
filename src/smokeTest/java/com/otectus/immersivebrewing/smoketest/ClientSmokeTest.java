@@ -33,6 +33,7 @@ import com.otectus.immersivebrewing.registry.ModItems;
 import com.otectus.immersivebrewing.session.SessionKind;
 import com.otectus.immersivebrewing.session.SimHandles;
 import com.otectus.immersivebrewing.testing.KettleBot;
+import com.otectus.immersivebrewing.workshop.WorkshopParts;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
@@ -116,6 +117,7 @@ public final class ClientSmokeTest {
     private static final boolean JOURNEY_RUN = "journey".equals(VARIANT);
     /** {@code edges}: only the presentation edges ({@link HostEdgeChecks}), without the walkthrough. */
     private static final boolean EDGES_ONLY = "edges".equals(VARIANT);
+    private static final boolean V1_KETTLE_STATES = "v1_kettle_states".equals(VARIANT);
     private static final RealJourney JOURNEY = new RealJourney(name -> shot(Minecraft.getInstance(), name), ClientSmokeTest::log);
     private static final java.util.Set<String> journeyScreens = java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<>());
     private static final int[] journeyAcks = new int[3];
@@ -325,6 +327,10 @@ public final class ClientSmokeTest {
 
         if (JOURNEY_RUN) {
             journeyPlan(mc);
+            return;
+        }
+        if (V1_KETTLE_STATES) {
+            v1KettleStatesPlan(mc);
             return;
         }
         if (EDGES_ONLY) {
@@ -850,6 +856,193 @@ public final class ClientSmokeTest {
     // ---- Real-input journeys (variant journey, handoff 15.3 and 22.7) ----
 
     private static boolean observerSawCarry, observerSawPaddle, observerSawLiquid;
+
+    private static void v1KettleStatesPlan(Minecraft mc) {
+        BlockPos kPos = kettlePos();
+        BlockPos k2Pos = kPos.offset(4, 0, 0);
+        final FakePlayerHolder driver = new FakePlayerHolder();
+        add("v1_setup", ticks(5), () -> server(mc, (level, player) -> {
+            level.setDayTime(6000);
+            for (int dx = -2; dx <= 6; dx++) {
+                for (int dz = -2; dz <= 2; dz++) {
+                    level.setBlock(kPos.offset(dx, -1, dz), net.minecraft.world.level.block.Blocks.SPRUCE_PLANKS.defaultBlockState(), 3);
+                }
+            }
+            level.setBlock(kPos, ModBlocks.BREWERS_KETTLE.get().defaultBlockState().setValue(StationBlock.FACING, Direction.SOUTH), 3);
+            var kettle = (BrewersKettleBlockEntity) level.getBlockEntity(kPos);
+            for (int i = 0; i < kettle.inventory().getSlots(); i++) kettle.inventory().setStackInSlot(i, ItemStack.EMPTY);
+            level.setBlock(k2Pos, ModBlocks.BREWERS_KETTLE.get().defaultBlockState().setValue(StationBlock.FACING, Direction.SOUTH), 3);
+            var kettle2 = (BrewersKettleBlockEntity) level.getBlockEntity(k2Pos);
+            for (int i = 0; i < kettle2.inventory().getSlots(); i++) kettle2.inventory().setStackInSlot(i, ItemStack.EMPTY);
+            player.connection.teleport(kPos.getX() + 0.5, kPos.getY() + 0.15, kPos.getZ() + 2.15, 180F, 33F);
+            mc.options.hideGui = true;
+        }));
+        add("v1_shot_empty_cold", ticks(12), () -> shot(mc, "01_empty_cold"));
+
+        add("v1_stage_supplies", ticks(10), () -> server(mc, (level, player) -> {
+            var kettle = (BrewersKettleBlockEntity) level.getBlockEntity(kPos);
+            for (int i = 0; i < 3; i++) kettle.inventory().setStackInSlot(BrewersKettleBlockEntity.RACK + i, PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.WATER));
+            kettle.inventory().setStackInSlot(BrewersKettleBlockEntity.TRAY, new ItemStack(Items.NETHER_WART));
+            kettle.inventory().setStackInSlot(BrewersKettleBlockEntity.TRAY + 1, new ItemStack(Items.SUGAR));
+            kettle.inventory().setStackInSlot(BrewersKettleBlockEntity.FUEL, new ItemStack(Items.BLAZE_POWDER, 4));
+            kettle.inventory().setStackInSlot(BrewersKettleBlockEntity.PADDLE, new ItemStack(ModItems.WOODEN_BREWING_PADDLE.get()));
+            kettle.changed();
+        }));
+        add("v1_shot_supplies_staged", ticks(15), () -> shot(mc, "02_supplies_staged"));
+
+        add("v1_start_charged", ticks(10), () -> server(mc, (level, player) -> {
+            var kettle = (BrewersKettleBlockEntity) level.getBlockEntity(kPos);
+            var plans = com.otectus.immersivebrewing.recipe.PlanIndex.get(level.getServer().getRecipeManager()).plansFrom(kettle.rack().input());
+            var swift = PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.SWIFTNESS);
+            var plan = plans.stream().filter(p -> ItemStack.isSameItemSameTags(p.output(), swift))
+                    .min(java.util.Comparator.comparingInt(p -> p.steps().size())).orElseThrow();
+            var fp = driver.ensure(level, kPos);
+            kettle.openWorkingView(fp);
+            kettle.startBrew(fp, plan.key(), 1F, 1F);
+            var hand = new com.otectus.immersivebrewing.testing.WorkshopHand(fp, kPos);
+            for (int i = 0; i < 3; i++) hand.act(WorkshopParts.K_RACK + i, com.otectus.immersivebrewing.workshop.WorkshopAction.POUR, i);
+            hand.act(WorkshopParts.K_BURNER, com.otectus.immersivebrewing.workshop.WorkshopAction.SET_CONTROL, 0);
+        }));
+        add("v1_shot_charged_cold", ticks(35), () -> shot(mc, "03_charged_cold"));
+
+        for (int b = 1; b <= 4; b++) {
+            final int step = b;
+            add("v1_burner_" + step, ticks(10), () -> server(mc, (level, player) -> {
+                var kettle = (BrewersKettleBlockEntity) level.getBlockEntity(kPos);
+                var fp = driver.ensure(level, kPos);
+                new com.otectus.immersivebrewing.testing.WorkshopHand(fp, kPos)
+                        .act(WorkshopParts.K_BURNER, com.otectus.immersivebrewing.workshop.WorkshopAction.SET_CONTROL, step * 2);
+                if (kettle.liveProcess() != null) kettle.markWorkshopDirty(true);
+            }));
+            add("v1_shot_burner_" + step, ticks(12), () -> shot(mc, String.format("%02d_burner_step_%d", 3 + step, step)));
+        }
+
+        add("v1_dose_reacting", ticks(5), () -> server(mc, (level, player) -> {
+            driver.active = true;
+            driver.stopAtReady = true;
+            driver.tender = com.otectus.immersivebrewing.testing.KettleTender.competent();
+        }));
+        add("v1_wait_reacting", () -> {
+            server(mc, (level, player) -> driver.tick(level, kPos));
+            return stage(mc, kPos) == com.otectus.immersivebrewing.workshop.KettleProcess.Stage.REACTING.ordinal();
+        }, () -> {
+            driver.active = false;
+            shot(mc, "08_reacting_foam");
+        });
+
+        add("v1_second_family_setup", ticks(10), () -> server(mc, (level, player) -> {
+            var kettle2 = (BrewersKettleBlockEntity) level.getBlockEntity(k2Pos);
+            for (int i = 0; i < 3; i++) kettle2.inventory().setStackInSlot(BrewersKettleBlockEntity.RACK + i, PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.WATER));
+            kettle2.inventory().setStackInSlot(BrewersKettleBlockEntity.TRAY, new ItemStack(Items.NETHER_WART));
+            kettle2.inventory().setStackInSlot(BrewersKettleBlockEntity.TRAY + 1, new ItemStack(Items.MAGMA_CREAM));
+            kettle2.inventory().setStackInSlot(BrewersKettleBlockEntity.FUEL, new ItemStack(Items.BLAZE_POWDER, 4));
+            kettle2.inventory().setStackInSlot(BrewersKettleBlockEntity.PADDLE, new ItemStack(ModItems.IRON_BREWING_PADDLE.get()));
+            var plans = com.otectus.immersivebrewing.recipe.PlanIndex.get(level.getServer().getRecipeManager()).plansFrom(kettle2.rack().input());
+            var fr = PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.FIRE_RESISTANCE);
+            var plan = plans.stream().filter(p -> ItemStack.isSameItemSameTags(p.output(), fr))
+                    .min(java.util.Comparator.comparingInt(p -> p.steps().size())).orElseThrow();
+            var fp2 = driver.ensure2(level, k2Pos);
+            kettle2.openWorkingView(fp2);
+            kettle2.startBrew(fp2, plan.key(), 1F, 1F);
+            var hand = new com.otectus.immersivebrewing.testing.WorkshopHand(fp2, k2Pos);
+            for (int i = 0; i < 3; i++) hand.act(WorkshopParts.K_RACK + i, com.otectus.immersivebrewing.workshop.WorkshopAction.POUR, i);
+            hand.act(WorkshopParts.K_BURNER, com.otectus.immersivebrewing.workshop.WorkshopAction.SET_CONTROL, 6);
+            driver.active2 = true;
+            player.connection.teleport(k2Pos.getX() + 0.5, k2Pos.getY() + 0.15, k2Pos.getZ() + 2.15, 180F, 33F);
+        }));
+        add("v1_wait_second_family", () -> {
+            server(mc, (level, player) -> driver.tick2(level, k2Pos));
+            return stage(mc, k2Pos) == com.otectus.immersivebrewing.workshop.KettleProcess.Stage.REACTING.ordinal();
+        }, () -> {
+            driver.active2 = false;
+            shot(mc, "09_reacting_streaks");
+        });
+
+        add("v1_sealed_setup", ticks(10), () -> server(mc, (level, player) -> {
+            player.connection.teleport(kPos.getX() + 0.5, kPos.getY() + 0.15, kPos.getZ() + 2.15, 180F, 33F);
+            var fp = driver.ensure(level, kPos);
+            new com.otectus.immersivebrewing.testing.WorkshopHand(fp, kPos).act(WorkshopParts.K_LID, com.otectus.immersivebrewing.workshop.WorkshopAction.SEAL, 0);
+        }));
+        add("v1_shot_sealed", ticks(18), () -> shot(mc, "10_sealed"));
+
+        add("v1_unseal_and_finish", ticks(10), () -> server(mc, (level, player) -> {
+            var kettle = (BrewersKettleBlockEntity) level.getBlockEntity(kPos);
+            var fp = driver.ensure(level, kPos);
+            kettle.openWorkingView(fp);
+            new com.otectus.immersivebrewing.testing.WorkshopHand(fp, kPos).act(WorkshopParts.K_LID, com.otectus.immersivebrewing.workshop.WorkshopAction.UNSEAL, 0);
+            driver.active = true;
+            driver.stopAtReady = true;
+        }));
+        add("v1_wait_settled", () -> {
+            server(mc, (level, player) -> driver.tick(level, kPos));
+            return stage(mc, kPos) == com.otectus.immersivebrewing.workshop.KettleProcess.Stage.READY.ordinal();
+        }, () -> {
+            driver.active = false;
+            shot(mc, "11_settled_ready");
+        });
+
+        add("v1_trigger_fill", ticks(15), () -> server(mc, (level, player) -> {
+            var fp = driver.ensure(level, kPos);
+            new com.otectus.immersivebrewing.testing.WorkshopHand(fp, kPos).act(WorkshopParts.K_RACK, com.otectus.immersivebrewing.workshop.WorkshopAction.FILL, 0);
+        }));
+        add("v1_shot_filling", ticks(6), () -> shot(mc, "12_filling"));
+
+        add("v1_fill_rest", ticks(20), () -> server(mc, (level, player) -> {
+            var fp = driver.ensure(level, kPos);
+            new com.otectus.immersivebrewing.testing.WorkshopHand(fp, kPos).batch(WorkshopParts.K_SPOUT, com.otectus.immersivebrewing.workshop.WorkshopAction.FILL, -1);
+        }));
+        add("v1_wait_finished_settle", () -> {
+            return !workshop(mc, kPos).contains("state") && rackFinished(mc, kPos) == 3;
+        }, () -> {
+        });
+        add("v1_shot_finished", ticks(25), () -> shot(mc, "13_finished_waiting"));
+        add("v1_done", () -> pendingShot == null, () -> checks.put("v1_states_captured", true));
+    }
+
+    private static final class FakePlayerHolder {
+        net.minecraftforge.common.util.FakePlayer fp, fp2;
+        com.otectus.immersivebrewing.testing.KettleTender tender = com.otectus.immersivebrewing.testing.KettleTender.competent();
+        com.otectus.immersivebrewing.testing.KettleTender tender2 = com.otectus.immersivebrewing.testing.KettleTender.competent();
+        boolean active, active2, stopAtReady;
+
+        net.minecraftforge.common.util.FakePlayer ensure(net.minecraft.server.level.ServerLevel level, BlockPos pos) {
+            if (fp == null) {
+                fp = new net.minecraftforge.common.util.FakePlayer(level, new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "V1Review"));
+            }
+            fp.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 2.0);
+            return fp;
+        }
+
+        net.minecraftforge.common.util.FakePlayer ensure2(net.minecraft.server.level.ServerLevel level, BlockPos pos) {
+            if (fp2 == null) {
+                fp2 = new net.minecraftforge.common.util.FakePlayer(level, new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "V1Review2"));
+            }
+            fp2.setPos(pos.getX() + 0.5, pos.getY(), pos.getZ() + 2.0);
+            return fp2;
+        }
+
+        void tick(net.minecraft.server.level.ServerLevel level, BlockPos pos) {
+            if (!active) return;
+            if (level.getBlockEntity(pos) instanceof BrewersKettleBlockEntity kettle && kettle.ledger() != null) {
+                if (stopAtReady && kettle.liveProcess() != null
+                        && kettle.liveProcess().stage() == com.otectus.immersivebrewing.workshop.KettleProcess.Stage.READY) {
+                    return;
+                }
+                tender.tick(kettle, new com.otectus.immersivebrewing.testing.WorkshopHand(ensure(level, pos), pos));
+            }
+        }
+
+        void tick2(net.minecraft.server.level.ServerLevel level, BlockPos pos) {
+            if (!active2) return;
+            if (level.getBlockEntity(pos) instanceof BrewersKettleBlockEntity kettle && kettle.ledger() != null) {
+                if (kettle.liveProcess() != null
+                        && kettle.liveProcess().stage() == com.otectus.immersivebrewing.workshop.KettleProcess.Stage.REACTING) {
+                    return;
+                }
+                tender2.tick(kettle, new com.otectus.immersivebrewing.testing.WorkshopHand(ensure2(level, pos), pos));
+            }
+        }
+    }
 
     private static void journeyPlan(Minecraft mc) {
         BlockPos kettle = base.offset(0, 0, 12), mortar = base.offset(-4, 0, 12), alembic = base.offset(4, 0, 12), watched = base.offset(9, 0, 12);

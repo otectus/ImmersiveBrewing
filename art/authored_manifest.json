@@ -2,6 +2,18 @@
   "description": "Assets and renderers converted to the 1.5.0 authored standard so far; lintArt (--only-authored) gates every listed entry.",
   "textures": [
     "src/main/resources/assets/immersive_brewing/textures/block/apparatus_common.png",
+    "src/main/resources/assets/immersive_brewing/textures/block/station_kettle.png",
+    "src/main/resources/assets/immersive_brewing/textures/block/ember_bed.png",
+    "src/main/resources/assets/immersive_brewing/textures/block/brew_still.png",
+    "src/main/resources/assets/immersive_brewing/textures/block/brew_flow.png",
+    "src/main/resources/assets/immersive_brewing/textures/block/fx_shadow.png",
+    "src/main/resources/assets/immersive_brewing/textures/block/fx_bubble.png",
+    "src/main/resources/assets/immersive_brewing/textures/block/fx_flake.png",
+    "src/main/resources/assets/immersive_brewing/textures/block/fx_flame.png",
+    "src/main/resources/assets/immersive_brewing/textures/block/fx_foam.png",
+    "src/main/resources/assets/immersive_brewing/textures/block/fx_ripple.png",
+    "src/main/resources/assets/immersive_brewing/textures/block/fx_shard.png",
+    "src/main/resources/assets/immersive_brewing/textures/block/fx_spark.png",
     "src/main/resources/assets/immersive_brewing/textures/particle/steam_0.png",
     "src/main/resources/assets/immersive_brewing/textures/particle/steam_1.png",
     "src/main/resources/assets/immersive_brewing/textures/particle/steam_2.png",
@@ -23,8 +35,13 @@
     "src/main/resources/assets/immersive_brewing/textures/particle/glint_1.png",
     "src/main/resources/assets/immersive_brewing/textures/particle/glint_2.png"
   ],
-  "models": [],
-  "rigs": [],
+  "models": [
+    "src/main/resources/assets/immersive_brewing/models/block/brewers_kettle.json",
+    "src/main/resources/assets/immersive_brewing/models/block/brewers_kettle_lit.json"
+  ],
+  "rigs": [
+    "src/main/resources/assets/immersive_brewing/geo/kettle_apparatus.geo.json"
+  ],
   "particles": [
     "src/main/resources/assets/immersive_brewing/particles/steam.json",
     "src/main/resources/assets/immersive_brewing/particles/bubble.json",
@@ -35,6 +52,7 @@
     "src/main/resources/assets/immersive_brewing/particles/glint.json"
   ],
   "java": [
-    "src/main/java/com/otectus/immersivebrewing/client/render/ApparatusBits.java"
+    "src/main/java/com/otectus/immersivebrewing/client/render/ApparatusBits.java",
+    "src/main/java/com/otectus/immersivebrewing/client/render/KettleRenderer.java"
   ]
 }

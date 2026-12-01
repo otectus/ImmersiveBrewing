@@ -1364,6 +1364,22 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
         return ledger != null && (ledger.state() == JobState.RUNNING || ledger.state() == JobState.RESERVED);
     }
 
+    /** Current active burner heat band (0..4) for dynamic block light level calculation. */
+    public int currentBurnerStep() {
+        int raw;
+        if (level != null && level.isClientSide) {
+            var visual = view().visual();
+            if (!visual.active()) return 0;
+            raw = visual.kettle().draft();
+        } else if (ledger != null && ledger.physical()) {
+            KettleProcess live = ledger.operation() == Operation.BREW ? liveProcess() : null;
+            raw = ledger.state() == JobState.RUNNING && live != null ? live.burner() : 0;
+        } else {
+            return litNow() ? 2 : 0;
+        }
+        return raw <= 0 ? 0 : Math.min(4, (raw + 1) / 2);
+    }
+
     // ---- menu ----
 
     @Override
@@ -2065,6 +2081,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
                 participate(player);
                 effect(com.otectus.immersivebrewing.network.packet.StationEffectEvent.Kind.VALVE, ledger.jobId(), (int) p.ticks(), p.burner(), 0);
                 markWorkshopDirty(true);
+                if (level != null) level.getChunkSource().getLightEngine().checkBlock(worldPosition);
                 return WorkshopResult.ACCEPTED;
             }
             case GRAB -> {

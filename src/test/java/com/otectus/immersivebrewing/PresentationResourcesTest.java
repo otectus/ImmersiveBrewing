@@ -73,12 +73,15 @@ class PresentationResourcesTest {
         Class<?> rigs = Class.forName("com.otectus.immersivebrewing.client.presentation.geo.BrewingRigs", false, getClass().getClassLoader());
         String[][] fields = {{"KETTLE_BONES", "kettle_apparatus"}, {"TOOL_BONES", "mortar_tools"}, {"MORTAR_BONES", "mortar_station"},
                 {"ALEMBIC_BONES", "alembic_apparatus"}, {"RACK_BONES", "apothecary_rack"}};
+        String rigsSource = Files.readString(JAVA.resolve("client/presentation/geo/BrewingRigs.java"));
         for (String[] f : fields) {
             Field field = rigs.getDeclaredField(f[0]);
             field.setAccessible(true);
             Set<String> have = bones(f[1]);
             for (String bone : (String[]) field.get(null)) assertTrue(have.contains(bone), f[1] + " lacks bone " + bone);
-            assertTrue(Files.exists(ASSETS.resolve("textures/rig/" + f[1] + ".png")), f[1] + " has no texture");
+            Matcher texMatch = Pattern.compile("new RigRenderer\\(\"" + Pattern.quote(f[1]) + "\",\\s*ImmersiveBrewing\\.id\\(\"([^\"]+)\"\\)\\)").matcher(rigsSource);
+            String texRel = texMatch.find() ? texMatch.group(1) : "textures/rig/" + f[1] + ".png";
+            assertTrue(Files.exists(ASSETS.resolve(texRel)), f[1] + " has no texture at " + texRel);
         }
         // Every clip the renderers sample exists in the rig they sample it from.
         String source = Files.readString(JAVA.resolve("client/presentation/geo/BrewingRigs.java"));
