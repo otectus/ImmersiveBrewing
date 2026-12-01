@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.0
+
+- **Removed Diegesis integration.** The close-up workshop now uses Immersive Brewing's built-in camera (`WorkshopCamera`) and `WorkshopScreen` exclusively, with no dependency on, detection of, or runtime interaction with Diegesis.
+- **Removed host selection and packet `WorkshopHostC2S`.** `ModNetwork` protocol bumped to `8` (clients running older protocols are refused cleanly). Removed `ClientConfig`'s `cinematicHost` setting (`CINEMATIC_HOST` / `workshop.cinematicHost`) and simplified `WorkshopCamera` by removing the `Flight` enum.
+- **Preserved MIT notice for adapted utilities.** Moved `SeeThroughItems` into `client/render/` and replaced `META-INF/licenses/Diegesis-MIT.txt` with `META-INF/licenses/THIRD-PARTY-MIT.txt` covering `CameraMixin` and `SeeThroughItems`.
+- **No gameplay or world-save changes.** Block IDs, item IDs, block entity IDs, recipes, quality scoring, NBT data, ledgers, and existing 1.3.2 world saves load unchanged; any installed Diegesis mod is safely ignored.
+
 ## 1.3.2
 
 Moves to the current Diegesis for Minecraft 1.20.1 Forge, 1.0.0-beta.19.4, reworks the edges of the close-up view with it,

@@ -30,10 +30,14 @@ com.otectus.immersivebrewing.block                   6 files
 com.otectus.immersivebrewing.blockentity             14 files
 com.otectus.immersivebrewing.client                  11 files
 com.otectus.immersivebrewing.client.compat.jei       9 files
+com.otectus.immersivebrewing.client.compat.ponder    9 files
+com.otectus.immersivebrewing.client.guide            19 files
 com.otectus.immersivebrewing.client.journal          1 file
 com.otectus.immersivebrewing.client.particle         1 file
-com.otectus.immersivebrewing.client.presentation     8 files
-com.otectus.immersivebrewing.client.render           7 files
+com.otectus.immersivebrewing.client.presentation     12 files
+com.otectus.immersivebrewing.client.presentation.anim 4 files
+com.otectus.immersivebrewing.client.presentation.geo 4 files
+com.otectus.immersivebrewing.client.render           9 files
 com.otectus.immersivebrewing.client.screen           17 files
 com.otectus.immersivebrewing.client.sound            2 files
 com.otectus.immersivebrewing.client.tutorial         1 file
@@ -46,7 +50,7 @@ com.otectus.immersivebrewing.event                   6 files
 com.otectus.immersivebrewing.guide                   2 files
 com.otectus.immersivebrewing.integration             1 file
 com.otectus.immersivebrewing.integration.smithing    1 file
-com.otectus.immersivebrewing.interaction             6 files
+com.otectus.immersivebrewing.interaction             7 files
 com.otectus.immersivebrewing.item                    8 files
 com.otectus.immersivebrewing.menu                    6 files
 com.otectus.immersivebrewing.minigame                4 files
@@ -157,9 +161,9 @@ _No datagen providers detected — assets and data JSON are hand-written._
 | kind | count |
 |---|---|
 | blockstates | 4 |
-| block models | 7 |
+| block models | 8 |
 | item models | 12 |
-| block textures | 12 |
+| block textures | 26 |
 | item textures | 8 |
 | recipes | 11 |
 | block loot tables | 4 |
@@ -178,66 +182,21 @@ Run `check_mod.py` for a full consistency check (missing models, lang keys, text
 
 
 
+
 ## Current focus
 
-1.3.2 Diegesis is optional on both sides (ADR-6, "1.3.2: Diegesis is optional on both sides"): `mods.toml` `mandatory=false`;
-`integration/diegesis/DiegesisPresence` (library-free) gates every path into the library classes (`BrewingStations`,
-`BrewingStationLogic`; client `DiegesisClientHost`, `BrewingStationBehavior`, `NoticeCaptions`, `StationScenes`, `LibraryTint`),
-enforced by `tools/check_linkage.py` (`ISOLATED`). `WorkshopHosts.desired` also needs the server to have Diegesis (Forge's
-connection data). `SeeThroughItems` draws Brewing's own see-through twin without the library. `-PnoDiegesis` (dev runtime without
-it); Diegesis GameTests registered by `DiegesisGameTests` only when loaded; `HostBoundaryGameTests` either way; matrix cases
-`gametest-`, `server-`, `client-without-diegesis`, `multiplayer-without-diegesis`, `multiplayer-mixed-<v>`,
-`optional-client-<v>-server-none` (the agent's `ClientSmokeTest.libraryHosts`; the runner passes `serverDiegesis=none`). Also: the
-client ends a view at `WorkshopPresence.viewReach()` (the server's synced `maxStationDistance` + 1.5), not a fixed 7.5; the
-planner's servings stay within `maxBatchServings`. Validated: the whole matrix, 47 cases, passed on candidate `af60ec17` (commit
-`ed23845`), dedicated-server cases included, and the release record approves it (report, "Validation of the final candidate").
+1.4.0 removes all Diegesis integration (ADR-8, `docs/reports/1.4.0-diegesis-removal.md`):
+- Deleted `integration/diegesis/*`, `client/workshop/host/*`, `WorkshopHostC2S`, `StationSceneOptions`, `assets/immersive_brewing/diegesis/stations/*.json`, `ClientConfig`'s `cinematicHost`, `WorkshopCamera.Flight`, and the `Diegesis*`/`HostBoundary`/`LibraryIntegration` test suites.
+- `WorkshopCamera` (`WorkshopCamera.framing`, `settled()`, `arriving()`) and `WorkshopScreen` present every working view (`CLOSE_UP`, `EYE`, `INSTANT`) on client without detecting or interacting with Diegesis.
+- Moved `SeeThroughItems` into `client/render/`; renamed `META-INF/licenses/Diegesis-MIT.txt` -> `META-INF/licenses/THIRD-PARTY-MIT.txt` (MIT notice for `CameraMixin` and `SeeThroughItems`).
+- Bumped `ModNetwork.VERSION` to `"8"`; removed Diegesis fixtures/canary tooling (`tools/check_linkage.py`, `tools/dependency_canary.py`, `.github/workflows/dependency-canary.yml`); kept `tools/dependency_contract.py` for Patchouli/GeckoLib/Ponder/playerAnimator/sister-mod contracts.
+- Old 1.3.2 handoffs moved into `docs/handoffs/`.
 
-1.3.2 Diegesis 1.0.0-beta.19.4 (accepted: beta.15 to beta.19.4): the audit of everything added since beta.13, what was adopted
-and what was not, results and open gates in `docs/reports/1.3.2-diegesis-beta19.md`; decisions in ADR-5 (superseded parts
-marked) and ADR-6's 1.3.2 update.
-
-- `DiegesisClientHost.begin` posts Forge's client use event alone (never a use); `adopt` moves a station already shown onto the
-  fit (`StationSceneOptions.Bound`/`shift`, `BOUND` by view); re-entry while flying back; `fail` hands a view to the native
-  camera after telling the server, which hears "native" until that view closes (`WorkshopHosts.sync`;
-  `DiegesisHost.closedByLibrary` then keeps the view).
-- The planner opens for a player who asked (`ClientPacketHandler.plannerAsked`) or for a route chosen elsewhere; later parts of a
-  search only update it (`KettlePlanScreen.update`).
-- `NoticeCaptions` (`DiegesisClient.addBehavior`, `StationNotices.unseen`), `SeeThroughItems` (`DiegesisClient.tinted`, used by
-  `ApparatusBits.ghost`), `WorkshopCamera.Flight` (whose flight path a cut is judged by).
-- GameTests run in a fresh flat world (`prepareGameTestWorld`); smoke variant `edges` (`HostEdgeChecks`) plays the host's edges,
-  `keyboard_closeup` the walkthrough by keyboard in the Diegesis host.
-
-Before that, 1.3.1 Diegesis beta.13 support and dependency release safeguards (never published; included in 1.3.2)
-(`Immersive_Brewing_Diegesis_Beta13_Fix_and_Prevention_Handoff.md`): process in `docs/RELEASING.md`, results and pending
-gates in `docs/reports/1.3.1-dependency-compatibility.md`.
-
-- Contract: ranges in `gradle.properties`; fixtures, roles and the dependency policy in `tools/compat-fixtures.json`;
-  `tools/dependency_contract.py` (audit, fixtures, inventory, install manifest/README table, release record) with
-  `tools/contract/MavenRangeOracle.java` (the loader's maven-artifact 3.8.5); `tools/check_linkage.py` (class-file linkage
-  against each Diegesis file); Gradle `verifyDependencyGraph`, `verifyDependencyContract`, `testDependencyContract`
-  (tools/tests), all under `check`.
-- Diegesis compiles against the floor (`curse.maven:diegesis-api-1790227`, a separate module name so ForgeGradle's deobf does not
-  conflict it away) and runs one certified fixture (`-PdiegesisRuntime=`); `-PdiegesisCandidate=` makes a marked exploratory build.
-- Admission: `BrewingStations.admits` and the FOCUS intent re-ask use permission (`WorkshopIntents.mayUse`: mayInteract and
-  the Forge hook, cancelled or DENY) and end the view on refusal; `DiegesisClientHost` records fallback reasons,
-  `WorkshopHosts.libraryOwns` is the strict positive check.
-- Config getters (`ClientConfig`/`ServerConfig`/`CommonConfig.get`) fall back to the default when Forge's value cache
-  returns null during a concurrent reload (a client crash the 1.3.1 matrix found).
-- Sister-mod ids: Immersive Enchanting's 1.3.0 renames it Immersive Enchantment, mod id `immersive_enchantment` (a clean
-  break). Both ids are optional rows (`immersive_enchanting` `[1.0,)`, `immersive_enchantment` `[1.3,)`) and
-  `client/guide/ServerCard` lists both; the paddles' enchanting integration (`BrewingPaddleItem`) checks no id.
-- Runtime matrix: `tools/run_dependency_matrix.py` (production servers/clients from `tools/prod_env.py`, the reobfuscated agent
-  from `smokeTestJar`, `MultiplayerSmokeTest` for two clients); canary `tools/dependency_canary.py`; workflows
-  `dependency-matrix.yml`, `dependency-canary.yml`, `release.yml`.
-
-Before that, 1.3.0 presentation libraries (`Immersive_Brewing_Patchouli_Ponder_GeckoLib_PlayerAnimator_Diegesis_Integration_Handoff.md`):
-ADR-6's 1.3.0 update and ADR-7, results and pending checks in `docs/reports/1.3.0-presentation-libraries.md`, assets in
-`docs/ASSET_MANIFEST.md`.
-
-Before that: the 1.2.0 close-up workshop (`Immersive_Brewing_Cinematic_Hands_On_Overhaul_Handoff.md`) on top of the hands-on workshop
-(`Immersive_Brewing_Hands_On_Overhaul_Handoff.md`): feature map, automated checks, real-input journeys and footage are
-in `docs/reports/1.2.0-close-up-workshop.md`; human playtests, two real clients under latency, shader/camera-mod
-combinations, audio listening and native-language review remain.
+Earlier history (`docs/reports/`):
+- 1.3.2 (`docs/reports/1.3.2-diegesis-beta19.md`, `docs/handoffs/`): kept `WorkshopPresence.viewReach()` (`maxStationDistance + 1.5`), planner bounds (`maxBatchServings`), `KettlePlanScreen.update`, and `prepareGameTestWorld`.
+- 1.3.1 (`docs/reports/1.3.1-dependency-compatibility.md`): `tools/compat-fixtures.json`, `tools/dependency_contract.py`, `tools/contract/MavenRangeOracle.java`, null-safe `ClientConfig`/`ServerConfig`/`CommonConfig.get`, `immersive_enchantment` `[1.3,)`, and `tools/run_dependency_matrix.py`.
+- 1.3.0 (`docs/reports/1.3.0-presentation-libraries.md`): ADR-7 presentation libraries (GeckoLib, playerAnimator, Patchouli, Ponder; Diegesis later removed in 1.4.0).
+- 1.2.0 (`docs/reports/1.2.0-close-up-workshop.md`): close-up workshop + hands-on workshop (`docs/handoffs/`).
 
 ## Hands-on workshop map (1.2)
 
@@ -259,9 +218,10 @@ combinations, audio listening and native-language review remain.
 
 ## Close-up workshop map (1.2.0)
 
-- Camera (client): `client/workshop/WorkshopCamera` (lifecycle, obstruction, glide), `WorkshopProjector` (matrices of
+- Camera (client): `client/workshop/WorkshopCamera` (lifecycle, obstruction, glide, `framing`), `WorkshopProjector` (matrices of
   the drawn frame for picking), `mixin/CameraMixin` (`Camera.setup` tail, MIT notice
-  `META-INF/licenses/Diegesis-MIT.txt`); shared fit maths `workshop/CameraFit` and authored shots `workshop/WorkshopShots`.
+  `META-INF/licenses/THIRD-PARTY-MIT.txt`); shared fit maths `workshop/CameraFit` and authored shots `workshop/WorkshopShots`.
+  `client/render/SeeThroughItems` draws translucent ghost hints.
 - Direct setup (server): `blockentity/KettleSetupService` (preview, pages, ghosts, pins, revision); accepted through
   `BrewersKettleBlockEntity.acceptSetup` and the shared `setOut` transaction; `recipe/CatalogSearch.select` pins a page.
 - Transfers: carry leases and poses in `BrewersKettleBlockEntity` (`carry`, paced pour/fill queues); client
@@ -276,12 +236,7 @@ combinations, audio listening and native-language review remain.
 
 ## Presentation libraries map (1.3.0)
 
-- Diegesis (optional since 1.3.2; common): `integration/diegesis/` `DiegesisPresence` (the gate), `BrewingStations` (empty-schema stations, single-use tickets),
-  `BrewingStationLogic` (refuses everything), `DiegesisHost` (server half: ticket on `WorkshopPresence.enter`, close both
-  ways), `HostPreference` (per-player host, `WorkshopHostC2S`). Client: `client/workshop/host/` `WorkshopHosts` (which host,
-  inspect, settled), `DiegesisClientHost` (gate, use event, shared stations, child screens, HUD), `StationScenes` (reload listener over
-  `diegesis/stations/`, overlay `workshop/StationSceneOptions`). Native camera `WorkshopCamera.framing` is shared by both.
-- Protocol 7: `StationEffectEvent.actor` stamped through `interaction/EffectActor`; rack effects from `RackWorkshop`.
+- Protocol 8 (1.4.0): removed `WorkshopHostC2S`; keeps `StationEffectEvent.actor` (from Protocol 7) stamped through `interaction/EffectActor` and rack effects from `RackWorkshop`.
 - GeckoLib: `client/presentation/geo/` `BrewingRigs` (one call per renderer, false = draw plain parts), `RigRenderer`,
   `RigClip` (phase sampling), `StationRig` (per-station memory); sources `art/brewing_rigs.py` → `tools/generate_rigs.py`.
 - playerAnimator: `client/presentation/anim/` `BrewerPoses` (layer `immersive_brewing:work`, priority 1100),
@@ -291,8 +246,7 @@ combinations, audio listening and native-language review remain.
   `*Card` components; sources `tools/notebook/` → `tools/generate_book.py`. `NotebookScreen` is the workspace.
 - Ponder: `client/compat/ponder/` `BrewingPonderPlugin`, `LessonScenes`, `SceneKit`, `DemoBench`, `Timeline`,
   `FrameInstruction`, `ActorInstruction`, `BrewerActor`; structures from `tools/generate_ponder.py`.
-- Tests: `StationSceneOptionsTest`, `PoseRulesTest`, `ProtocolSevenCodecTest`, `PresentationResourcesTest`,
-  `LibraryIntegrationGameTests`, `DiegesisAdmissionGameTests`, `DiegesisSessionGameTests`; smoke variants `nativehost`, `edges`, `keyboard_closeup`.
+- Tests: `PoseRulesTest`, `ProtocolEightCodecTest`, `PresentationResourcesTest`, `DependencyInventoryGameTests`; smoke variants `edges`, `keyboard_closeup`.
 
 ## Roadmap
 
@@ -301,18 +255,16 @@ combinations, audio listening and native-language review remain.
 - [x] A presentation hook for the `presentation` field of workshop profiles (client presentation profiles).
 - [ ] Shader and camera-mod combinations with the close-up camera; audio listening review; human review of the
   recorded journeys.
-- [ ] 1.3.0: two real clients with Diegesis sessions side by side, body poses under latency, Ponder with Create
-  installed, native-language review of the book and lessons.
-- [x] 1.3.2: the dedicated-server matrix cases (the EULA accepted by the user on 2026-11-26; run on the final candidate).
-- [ ] 1.3.2: a real controller mod; Spatial GUI with either host (Diegesis beta.19.4 keeps screens flat in its host only).
+- [ ] 1.3.0: body poses under latency, Ponder with Create installed, native-language review of the book and lessons.
+- [x] 1.4.0: Diegesis removal (`WorkshopCamera` sole host, protocol 8, production matrix verified).
 - [ ] Later content (spec 30): herb drying, poultices, coatings, fermentation, alchemist jewelry.
 
 ## Decisions
 
+- 1.4.0: Diegesis integration removed completely (ADR-8); `WorkshopCamera` + `WorkshopScreen` present all views, and `THIRD-PARTY-MIT.txt` covers `CameraMixin` and `SeeThroughItems`.
 - 1.2: new work is hands-on at the apparatus; the 1.1 minigame sessions only finish batches saved by 1.1
-  (`LEGACY_RESUME`). Brewing owns a local part-volume substitute for Diegesis (ADR-5), since 1.3.0 worked through both hosts.
-- 1.2.0 close-up: Brewing owns its camera layer; Diegesis 1.0.0-beta.8 is published but not adopted (a second scene and
-  authority engine, a beta hard dependency); its camera hook is adapted under MIT (ADR-6). `cameraStyle` AUTO keeps a
+  (`LEGACY_RESUME`). Brewing owns `WorkshopParts`/`WorkshopGeometry` and `client/workshop` for picking, navigation, and camera (ADR-5/ADR-8).
+- 1.2.0 close-up: Brewing owns its camera layer (`CameraMixin` adapted under MIT, ADR-6). `cameraStyle` AUTO keeps a
   legacy `cameraMode = DIRECT` at the eyes. The Kettle's spout pipe sits forward and low so the dose cups and the
   tray's first row are visible past it (found by the real-input journey: the cups were not pickable).
 - 1.2: station lifecycle updates are owed and flushed from the station tick, never sent while building an update

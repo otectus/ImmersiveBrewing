@@ -1,7 +1,7 @@
-# Asset manifest (1.3.0 presentation libraries)
+# Asset manifest (presentation libraries)
 
-Every asset authored for the Diegesis, GeckoLib, playerAnimator, Patchouli and Ponder integration (ADR-6's 1.3.0 update
-and ADR-7 in `docs/ARCHITECTURE.md`). All of it is generated from code in this repository and is part of the same
+Every asset authored for the GeckoLib, playerAnimator, Patchouli and Ponder integration (ADR-7 and ADR-8 in `docs/ARCHITECTURE.md`).
+All of it is generated from code in this repository and is part of the same
 GPL-3.0 work; nothing is copied from the libraries or other mods. Generated files are never edited by hand: change the
 source and regenerate. Paths below are relative to `src/main/resources/assets/immersive_brewing/` unless they start with
 `data/`. Resource packs may override any of them (`docs/DATAPACKS.md`, *Presentation assets*).
@@ -11,19 +11,6 @@ source and regenerate. Paths below are relative to `src/main/resources/assets/im
 | `tools/generate_rigs.py` | `art/brewing_rigs.py`, `art/brewing_poses.py` | `geo/`, `animations/`, `textures/rig/`, `player_animation/` | `python3 tools/generate_rigs.py --check` (also validates bone and clip names, keyframe times and that no body clip keys the legs, root or movement) |
 | `tools/generate_book.py` | `tools/notebook/outline.py` (structure, English), `tools/notebook/{es_es,pt_br,ru_ru,zh_cn}.py` | `data/immersive_brewing/patchouli_books/brewers_notebook/book.json`, `patchouli_books/brewers_notebook/en_us/`, the book, lesson and Ponder keys of `lang/*.json` | `python3 tools/generate_book.py --check` (links, `$(k:…)` key names, recipes, lesson captions used by the storyboards, placeholders and formatting codes per locale) |
 | `tools/generate_ponder.py` | the script itself (block layouts) | `ponder/*.nbt` | `python3 tools/generate_ponder.py --check` (reads each structure back) |
-| by hand | — | `diegesis/stations/*.json` | `StationSceneOptionsTest`, `LibraryIntegrationGameTests.authoredScenesParseWithBrewingsInvariants` |
-
-## Diegesis station scenes
-
-| File | Station id | Notes |
-| --- | --- | --- |
-| `diegesis/stations/brewers_kettle.json` | `immersive_brewing:brewers_kettle` | Over the rim from the front; inspect glance into the vessel |
-| `diegesis/stations/apothecary_mortar.json` | `immersive_brewing:apothecary_mortar` | Into the bowl; inspect glance at the bowl's floor |
-| `diegesis/stations/alembic.json` | `immersive_brewing:alembic` | The still, valves and receiver; inspect glance at the diverter |
-| `diegesis/stations/apothecary_rack.json` | `immersive_brewing:apothecary_rack` | The six positions and the cradle |
-
-Authored defaults in station pixels; each view replaces the shots with the obstruction-aware fit and lays Brewing's
-invariants over the rest (`workshop/StationSceneOptions`). A complete replacement scene goes in `diegesis/scenes/`.
 
 ## GeckoLib rigs
 
@@ -104,5 +91,5 @@ and `immersive_brewing.ponder.shared.<lesson>.<n>` (from `PONDER` in `tools/note
 
 ## Licences and notices
 
-`META-INF/licenses/Diegesis-MIT.txt` stays with the MIT-licensed camera hook adapted for the native host (ADR-6). No
+`META-INF/licenses/THIRD-PARTY-MIT.txt` stays with the MIT-licensed camera hook and see-through item helper (ADR-6, ADR-8). No
 library code, texture, model or text is redistributed; the libraries are dependencies resolved by the player's pack.

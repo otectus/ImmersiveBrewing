@@ -8,9 +8,7 @@ Immersive Brewing adds a workshop beside the brewing stand rather than a new pot
 exactly the potion the game's own brewing would make, plus a small record of how well it was made. A score of 50 is
 the ordinary potion; better work lasts a little longer and drinks a little faster, worse work a little less.
 
-Install on both the client and the server, with the two required libraries, Patchouli and GeckoLib. Diegesis adds the
-cinematic close-up and is optional on both sides: without it, on your client or on the server, Brewing's own camera presents
-the same close-up and nothing about the work changes. Ponder (with the Flywheel it needs, as Create packs already have) adds
+Install on both the client and the server, with the two required libraries, Patchouli and GeckoLib. Ponder (with the Flywheel it needs, as Create packs already have) adds
 the demonstrations and playerAnimator adds brewers' body poses; both are optional, and Immersive Brewing needs neither on a
 server, though Ponder's own network check does (see the note under the table). The table is generated from the build's
 dependency contract and checked against every release jar, so it is exactly what the jar accepts:
@@ -36,24 +34,14 @@ Immersive Brewing 1.4.0 for Minecraft 1.20.1 and Forge `[47,)` (tested on 47.4.2
 Ponder: Ponder 1.0.91's own network channel refuses a connection when only one side has Ponder (its absent-version test never matches on Forge 47), so a server needs Ponder whenever its players' clients have it, and clients need it when the server has it (Flywheel stays client-only: Ponder requires it on clients only). Immersive Brewing itself uses nothing of Ponder on a server.
 <!-- dependency-contract:end -->
 
-Diegesis is optional, and in beta: each Immersive Brewing release accepts the Diegesis files it was tested with, and a newer
-beta is added only after it has been tested (`docs/RELEASING.md`). If Forge reports that `immersive_brewing` only supports
-another Diegesis, install the recommended file above wherever Diegesis is installed, or leave Diegesis out: from 1.3.2
-Immersive Brewing works without it. Immersive Brewing **1.3.0** requires Diegesis and accepts only
-Diegesis 1.0.0-beta.10 to beta.12: with 1.3.0, use [Diegesis 1.0.0-beta.12 for Forge 1.20.1](https://www.curseforge.com/minecraft/mc-mods/diegesis/files/9658942),
-or update both mods together (beta.15 changed Diegesis's network format, so older and newer Diegesis files do not mix on one
-server). Check the whole pack first (another mod may need a newer Diegesis), keep one copy only, and never use a Fabric or
-NeoForge build. No world needs to be deleted, and dependency checks need not be bypassed.
-
 This branch is in development (the version it builds is set in `gradle.properties`); this document does not announce a
 release. The hands-on workshop is described in
 [`docs/reports/1.2.0-hands-on-overhaul.md`](docs/reports/1.2.0-hands-on-overhaul.md) and its close-up camera, direct
 setup and continuous transfers, with their validation status, in
 [`docs/reports/1.2.0-close-up-workshop.md`](docs/reports/1.2.0-close-up-workshop.md).
-The 1.3.0 presentation libraries (Diegesis, GeckoLib, playerAnimator, Patchouli and Ponder) and their validation are
+The presentation libraries (GeckoLib, playerAnimator, Patchouli and Ponder) and their validation are
 recorded in [`docs/reports/1.3.0-presentation-libraries.md`](docs/reports/1.3.0-presentation-libraries.md), with every
-authored asset listed in [`docs/ASSET_MANIFEST.md`](docs/ASSET_MANIFEST.md). The move to Diegesis 1.0.0-beta.19.4 and to Diegesis
-as an optional dependency, with what was adopted from it and what was not, is in [`docs/reports/1.3.2-diegesis-beta19.md`](docs/reports/1.3.2-diegesis-beta19.md).
+authored asset listed in [`docs/ASSET_MANIFEST.md`](docs/ASSET_MANIFEST.md).
 The texture, model, interface and working-view refinements, with comparison sheets and runtime checks, are recorded in
 [`docs/reports/1.2.0-visual-refinement.md`](docs/reports/1.2.0-visual-refinement.md). The follow-up review of vanilla-style
 materials, connected geometry, panel borders and HUD framing is in
@@ -75,9 +63,8 @@ station while holding something puts one of it where it belongs (bottles in the 
 bowl, fuel in the burner, a paddle on its rest, water in the jacket). Every action is a request the server checks
 against the station's own part volumes, your reach and line of sight; a refused action changes nothing and says why.
 
-With Diegesis on your client and on the server, the close-up is presented by Diegesis, with Brewing's own framing and
-controls: the station stays Brewing's (its parts, leases, processes and saved jobs), and the library only moves the camera.
-Without it, Brewing's own camera presents the same close-up with the same framing and controls. The apparatus moves with what you
+Brewing's own camera presents the close-up with its obstruction-aware framing and controls, keeping the camera on the
+station while the drawer, recipe search or Notebook is open over it. The apparatus moves with what you
 do: the burner's dial clicks into its step, the Kettle's lid lifts, the recipe page turns, the spout's carriage rides to
 the bottle being filled, the pestle presses and the scraper bends, the Alembic's clamp, fitting and diverter swing and
 its condensate drips, the rack's tags swing and the carrier cradle's latch closes.
@@ -189,7 +176,7 @@ closes the working view and puts every tool down; losing window focus releases a
 resumed automatically.
 
 Client options (`config/immersive_brewing-client.toml`) include the camera style (the close-up glide, the same view as a
-cut, or your own eyes with no camera movement), which host presents the close-up (Diegesis or the built-in camera), how
+cut, or your own eyes with no camera movement), how
 much other brewers' bodies move (full, reduced or off), whether the Notebook opens as the book or the classic workspace, how much the view says (minimal, guided or detailed), whether your arm
 is drawn at the grip, hold-to-grab, toggle work, keyboard-only tool movement, tool sensitivity, dead zone and visual
 smoothing, a left-handed (mirrored) presentation, part labels, standard/high-contrast/colour-blind palettes, reduced
@@ -293,13 +280,11 @@ underlying recipe unsupported.
 * `docs/ASSET_MANIFEST.md`: every rig, clip, scene, book page and Ponder structure, where it is authored and how it is
   regenerated; resource packs may override any of them.
 
-## Migrating worlds from 1.2 to 1.3
+## Migrating worlds from 1.2 or 1.3 to 1.4
 
 - Saves are unchanged: no block entity, job ledger, guide data, carrier or rack payload gains or loses a field.
-- The network protocol changed (version 7: effects name the player who caused them, and clients tell the server which
-  close-up host they use); client and server need the same build.
-- Patchouli and GeckoLib are now required on both sides. Diegesis, required on both sides in 1.3.0, is optional on both
-  sides from 1.3.2. Ponder and playerAnimator are optional client libraries.
+- The network protocol changed (version 8: removed the presentation-host packet; Brewing's own camera is the sole host); client and server need the same build.
+- Patchouli and GeckoLib are required on both sides. Ponder and playerAnimator are optional client libraries.
 - The Notebook item opens the Patchouli book; the earlier screen is its workspace, and a saved tab opens the matching
   chapter. Its grant and recipe are unchanged.
 

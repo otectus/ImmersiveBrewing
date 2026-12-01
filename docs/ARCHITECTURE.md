@@ -1,10 +1,10 @@
 # Immersive Brewing - Architecture
 
 Decisions, their evidence and every deviation from `docs/Immersive_Brewing_Development_Spec.md` (design 1.0) and, for
-the hands-on workshop, from `Immersive_Brewing_Hands_On_Overhaul_Handoff.md` (ADR-5) and, for the close-up camera,
-direct setup and continuous transfers, from `Immersive_Brewing_Cinematic_Hands_On_Overhaul_Handoff.md` (ADR-6), and, for
-the 1.3.0 presentation libraries (Diegesis, GeckoLib, playerAnimator, Patchouli, Ponder), from
-`Immersive_Brewing_Patchouli_Ponder_GeckoLib_PlayerAnimator_Diegesis_Integration_Handoff.md` (ADR-6's 1.3.0 update and
+the hands-on workshop, from `docs/handoffs/Immersive_Brewing_Hands_On_Overhaul_Handoff.md` (ADR-5) and, for the close-up camera,
+direct setup and continuous transfers, from `docs/handoffs/Immersive_Brewing_Cinematic_Hands_On_Overhaul_Handoff.md` (ADR-6), and, for
+the 1.3.0 presentation libraries (GeckoLib, playerAnimator, Patchouli, Ponder; Diegesis later removed in 1.4.0 per ADR-8), from
+`docs/handoffs/Immersive_Brewing_Patchouli_Ponder_GeckoLib_PlayerAnimator_Diegesis_Integration_Handoff.md` (ADR-6's 1.3.0 update and
 ADR-7; asset inventory in `docs/ASSET_MANIFEST.md`). The
 dependency-ordered build plan is `docs/IMPLEMENTATION_PLAN.md`; datapack formats are in `docs/DATAPACKS.md`, the Java
 API in `docs/API.md`, configuration scope/snapshots in `docs/CONFIGURATION.md`, and test commands/evidence in
@@ -27,9 +27,7 @@ Baseline: Minecraft 1.20.1, Forge 47.4.23, Java 17, ForgeGradle 6.0.54, official
 | `session` | The 1.1 server sessions (controller locks, the tick clock, input validation, sealing and resuming), used only to finish migrated batches |
 | `block`, `blockentity`, `menu`, `item` | Stations and their bounded inventories, capabilities, persistence and synced views |
 | `network` | Versioned, bounded packets: intent from clients, state and results from the server |
-| `client` | Screens, renderers, particles, sounds, key mappings, the synced server catalog and JEI plugin (everything client-only). `client.workshop` is the working view: part picking and keyboard cycling, the local hand, camera framing, first-use teaching and the client-only practice bench |
-| `integration.diegesis` | The Diegesis stations (common, ADR-6 1.3.0): registration with an empty schema, the single-use session ticket, the logic that refuses every library mutation, the server half of the host boundary and each client's host preference; `DiegesisPresence`, the library-free check every path into the library asks first (Diegesis is optional, ADR-6 1.3.2) |
-| `client.workshop.host` | The client half of the host boundary: which host presents a view, the Diegesis behaviour, scene loading with Brewing's framing, child screens and HUD handling |
+| `client` | Screens, renderers, particles, sounds, key mappings, the synced server catalog and JEI plugin (everything client-only). `client.workshop` is the working view: part picking and keyboard cycling, the local hand, camera framing (`WorkshopCamera`), first-use teaching and the client-only practice bench |
 | `client.presentation.{geo,anim}` | GeckoLib rigs (`BrewingRigs`, `RigRenderer`, `RigClip`) and the brewer's body poses on playerAnimator (`BrewerPoses`, `BrewerLayer`, pure `PoseRules`); `PresentationClock` and `PresentationScope` keep demonstrations on their own clock and caches (ADR-7) |
 | `client.guide`, `client.compat.ponder` | The Patchouli Notebook (opener, navigator, live cards, Watch and workspace buttons) and the Ponder demonstrations (plugin, scene kit, storyboards, process drivers) (ADR-7) |
 | `compat`, `integration` | Jade (found by annotation); Smithing's exclusion IMC (reached only after a `ModList` check). The smithed paddle and the Tanning strap are conditioned data recipes; Enchanting and Jewelry need no code (coexistence). `PotionMods` names the four third-party potion mods whose data lives under `compat/` (no class of theirs is referenced) |
@@ -175,7 +173,7 @@ automation score or new progression rewards.
 working view lets the player pick the station's parts and sends intents, and the block entity owns the work. The
 quality formula, recipes, adapters, potion data, items, carriers, racks and recovery are unchanged.
 
-**Diegesis (superseded by ADR-6, the 1.3.0 and 1.3.2 updates).** For 1.2 the pinned Diegesis source (commit `c60c89b`)
+**Diegesis (1.2 evaluation; adopted in 1.3.0/1.3.2, removed in 1.4.0 per ADR-8).** For 1.2 the pinned Diegesis source (commit `c60c89b`)
 was evaluated as the handoff asks and not used: it had no keyboard target navigation, always moved the camera, ticked
 station logic only while a station is in use, and had no published artifact this toolchain could resolve. Following the
 handoff's fallback, Brewing owned a small local substitute: server-defined part volumes per facing (`WorkshopParts`,
@@ -292,9 +290,9 @@ of its own, and Brewing already has a server-owned part, intent, lease and proce
 saved job depends on; running both would make two authorities for the same click. It would also be a beta, hard
 client-and-server dependency for a single camera hook. Its camera mechanism (the `Camera.setup` tail injection that
 places the camera after vanilla and camera mods) was adapted for `CameraMixin`; Diegesis is MIT-licensed (Copyright (c)
-2026 Pocky) and the notice ships as `META-INF/licenses/Diegesis-MIT.txt`. Nothing else is taken from it.
+2026 Pocky) and the notice ships as `META-INF/licenses/THIRD-PARTY-MIT.txt` (named `Diegesis-MIT.txt` before 1.4.0, covering `CameraMixin` and `SeeThroughItems`). Nothing else is taken from it.
 
-**1.3.0: Diegesis adopted as the presentation host.** The library handoff asked for the default close-up to run through
+**1.3.0–1.3.2 (historical, removed in 1.4.0 per ADR-8): Diegesis adopted as an optional presentation host.** The library handoff asked for the default close-up to run through
 real Diegesis stations, and Diegesis 1.0.0-beta.10 offers what that needs through public API: station registration with
 an empty schema, scene resources, behaviours and the session lifecycle, child screens and focus queries. The objection
 above (two authorities for one click) is answered by keeping the library to presentation only:
@@ -339,7 +337,7 @@ above (two authorities for one click) is answered by keeping the library to pres
 - *Neighbour switching* keeps its validation: the server moves the presence after its checks and issues a new ticket; the
   client lets the previous session fly back and begins the next one.
 
-The `CameraMixin` adapted under MIT stays for the native host, and the Diegesis notice stays with it.
+The `CameraMixin` adapted under MIT stays for the native camera, and the MIT notice stays with it (`META-INF/licenses/THIRD-PARTY-MIT.txt` in 1.4.0+).
 
 **1.3.2: Diegesis 1.0.0-beta.15 to beta.19.4.** Everything the library added or changed since beta.13 was audited item by
 item (`docs/reports/1.3.2-diegesis-beta19.md` lists each with its verdict). The boundary above is unchanged: an empty
@@ -526,15 +524,12 @@ changed config or another mod answering first leaves a plan reported and never o
 
 ## ADR-7: Presentation libraries (1.3.0)
 
-**Decision.** Diegesis hosts the close-up view (ADR-6), GeckoLib animates the apparatus mechanisms, playerAnimator poses
+**Decision.** Historically (1.3.0–1.3.2) Diegesis hosted the close-up view (removed in 1.4.0 per ADR-8; `WorkshopCamera` now presents every view); GeckoLib animates the apparatus mechanisms, playerAnimator poses
 the brewers' bodies, Patchouli is the Notebook's reference, and Ponder plays demonstrations. Each library has one job and
 none is an alternate crafting engine: no clip end, rendered frame, page read or demonstration ever moves an item, claims a
 part, ticks a job, records history or awards anything.
 
-**Dependencies.** Diegesis (`[1.0.0-beta.15,1.0.0-beta.19.4]` since 1.3.2; 1.3.0 accepted beta.10 to beta.12, and 1.3.1,
-never published, beta.10 to beta.13), optional on both sides since 1.3.2 (ADR-6, 1.3.2 update; required before), compiled
-against beta.15 and certified file by file with the release jar (`docs/RELEASING.md`). The floor is real: `DiegesisClient.addBehavior` and the library's network protocol 3 begin there. The
-ceiling is the last tested beta. Patchouli (`1.20.1-85`) and GeckoLib
+**Dependencies.** Diegesis was optional in 1.3.2 and removed completely in 1.4.0 (ADR-8). Patchouli (`1.20.1-85`) and GeckoLib
 (`4.8.4`) are required on both sides. Ponder (`1.0.91`, with the Flywheel it needs) and playerAnimator (`1.0.2-rc1`) are
 optional client libraries, range-checked when present, the same ranges as the sister mods so one pack resolves one copy;
 Create is not required. Brewing needs nothing of Ponder on a server, but Ponder 1.0.91's own network channel refuses a
@@ -545,9 +540,9 @@ imports client code (client-bound packets, client mixins and the mod constructor
 
 **One description of what is seen.** The synced workshop snapshot (with its lease list naming each holder and pose),
 accepted station effects and the transfer schedule remain the presentation source for every consumer: renderers, rigs,
-body poses, Notebook cards and Ponder fixtures read them and never infer stages of their own. Protocol 7 adds two things
-to the existing envelope: `StationEffectEvent.actor` (the player whose validated action caused the effect, stamped by the
-server through `EffectActor` around the station call; none for the station's own tick) and `WorkshopHostC2S`. Racks emit
+body poses, Notebook cards and Ponder fixtures read them and never infer stages of their own. Protocol 7 added
+`StationEffectEvent.actor` (the player whose validated action caused the effect, stamped by the
+server through `EffectActor` around the station call; none for the station's own tick) and `WorkshopHostC2S` (removed in Protocol 8, 1.4.0). Racks emit
 the same accepted effects for placements, takes, group takes, packing and unpacking.
 
 **GeckoLib.** Five rigs (`kettle_apparatus`, `mortar_tools`, `mortar_station`, `alembic_apparatus`, `apothecary_rack`) are
@@ -603,6 +598,15 @@ a book opened at a station leaves the working view first (Ponder is not a child 
 demonstrations are separate: practice and demonstrations can never send `WorkshopIntentC2S`, and a demonstration never
 reads the local hand or practice state.
 
+## ADR-8: Single presentation host (1.4.0)
+
+**Decision.** Remove all compile-time and runtime integration with Diegesis. `WorkshopCamera` paired with `WorkshopScreen` is the sole presentation host for every working view (`CLOSE_UP`, `EYE`, `INSTANT`), and the mod neither depends on nor detects Diegesis at runtime.
+
+**Consequences.**
+- Removed `integration.diegesis.*`, `client.workshop.host.*`, `WorkshopHostC2S`, `StationSceneOptions`, `assets/immersive_brewing/diegesis/stations/*.json`, `ClientConfig`'s `cinematicHost` (`CINEMATIC_HOST` / `workshop.cinematicHost`) option, and `WorkshopCamera.Flight`.
+- Moved `SeeThroughItems` into `client/render/` and replaced `META-INF/licenses/Diegesis-MIT.txt` with `META-INF/licenses/THIRD-PARTY-MIT.txt` covering `CameraMixin` and `SeeThroughItems` (adapted from MIT-licensed code).
+- Bumped `ModNetwork.VERSION` from `"7"` to `"8"`. Old client configs containing `cinematicHost` under `[workshop]` are ignored cleanly on load, and servers/clients running Diegesis alongside 1.4.0 run without interaction.
+
 ## Deviations from the spec
 
 | Spec | Deviation | Effect | Reason |
@@ -617,10 +621,10 @@ reads the local hand or practice state.
 | 16.1 brew profiles | A profile sets phases, bands, disturbances and inertia; phase timing comes from the plan's difficulty tier (spec 8.3), not the profile. `presentation.accent` and the bounded `steam`/`foam`/`bubble`/`glint`/`mote` vocabulary are synced and rendered | Packs tune a reaction's feel and safe presentation, not its length; accessible palettes and particle/reduced-motion settings remain authoritative | One timing rule for every plan keeps durations within the spec's caps while presentation stays cosmetic |
 | 17 Smithing durability | No durability multiplier of our own: Smithing's `ItemStack.hurt` hook scales paddle wear from its quality data | Tested: a masterwork smithed paddle wears less | The spec forbids a second, conflicting multiplier |
 | Plan file names | `ControllerLock`, `InputValidator`, `GraceWindow` live in `SessionManager`/`ActiveSession`; `StationItemHandler`/`StationFluidHandler` are `AutomationHandler` and the Kettle's `WaterHandler`; `integration/tanning` is data only | None | Fewer, smaller classes with the same responsibilities |
-| Handoff 12 Diegesis | A local part-volume and working-view substitute instead of the Diegesis library | Same interaction model; keyboard navigation and a no-camera mode are available | Diegesis lacks both and had no resolvable artifact (ADR-5). Superseded in 1.3.0: the library presents the view, over the same parts and keys |
-| Cinematic handoff, Diegesis | Not adopted in 1.2.0; its camera hook is adapted under MIT | Brewing kept one authority for parts, intents and jobs | Superseded in 1.3.0: Diegesis is the presentation host with an empty schema and no authority (ADR-6, 1.3.0 update) |
+| Handoff 12 Diegesis | A local part-volume and working-view substitute instead of the Diegesis library | Same interaction model; keyboard navigation and a no-camera mode are available | Diegesis lacks both and had no resolvable artifact (ADR-5). Superseded in 1.3.0, removed in 1.4.0 (ADR-8) |
+| Cinematic handoff, Diegesis | Not adopted in 1.2.0; its camera hook is adapted under MIT | Brewing kept one authority for parts, intents and jobs | Adopted as optional host in 1.3.0/1.3.2, removed in 1.4.0 (ADR-8); MIT notice kept in `THIRD-PARTY-MIT.txt` |
 | Library handoff, Ponder and playerAnimator | Optional client dependencies instead of required ones | Without them: Watch buttons disabled with a reason, no body poses; everything else unchanged | One pack resolves one copy with Create's bundled Ponder and the sister mods' ranges; servers never need them (ADR-7) |
-| Library handoff, Diegesis camera modes | INSTANT and EYE keep the native camera | The same domain, input and geometry in both hosts | The public API has no stationary-camera guarantee, as of beta.19.4 too (ADR-6, 1.3.0 and 1.3.2 updates) |
+| Library handoff, Diegesis camera modes | INSTANT and EYE keep the native camera | The same domain, input and geometry in both hosts | Removed in 1.4.0 (ADR-8); `WorkshopCamera` now handles every mode directly |
 | Handoff, keyboard tool work | Holding the Work key moves the held tool in a steady circle around the work point at a speed set by the effort (gentle, normal, firm); the arrow and page keys move the work point | Keyboard play reaches the same work rates as the mouse with single keys | No key chords, and the server's bounds apply to both |
 | Handoff, datapack reload | `/reload` does not seal hands-on batches; their setup is in the payload and completion revalidates the recipe | A reload mid-batch changes nothing; unresolvable work is held | The handoff's "invalidate only what can no longer be validated" |
 | Assistance | The time multiplier has no hands-on counterpart; the band multiplier widens the Kettle's ideal heat band | Assistance keeps the full scoring range | Hands-on work has no cue clock to slow down |

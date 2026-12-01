@@ -198,10 +198,9 @@ PAGES = {
         "nunca mueve la cámara. El movimiento reducido convierte el primer plano en un corte. Donde no hay sitio para un "
         "primer plano (techo bajo, una pared detrás) la vista trabaja desde tus ojos y lo dice; las paredes nunca se vuelven "
         "transparentes.",
-        "Con Diegesis en el cliente y el servidor, él presenta el primer plano y mantiene la cámara en la estación mientras "
-        "el cajón, la búsqueda de recetas o este cuaderno están abiertos encima. Sin él, o con $(thing)cinematicHost$() en "
-        "NATIVE, lo hace la cámara integrada; el trabajo es el mismo.$(br2)Tu salud, comida, armadura, aire y barra rápida "
-        "siguen visibles con cualquier estilo.",
+        "La cámara permanece en la estación mientras el cajón, la búsqueda de recetas o este cuaderno están abiertos encima, "
+        "y vuelve a la vista de trabajo al cerrarlos.$(br2)Tu salud, comida, armadura, aire y barra rápida siguen visibles "
+        "con cualquier estilo.",
     ],
     'controls/leaving': [
         "Escape, la tecla de inventario o una tecla de movimiento con las manos vacías salen de la vista de trabajo. Salir deja "

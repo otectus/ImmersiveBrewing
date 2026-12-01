@@ -162,10 +162,9 @@ PAGES = {
         "(opções do cliente): $(thing)CLOSE_UP$() desliza ao entrar e sair, $(thing)INSTANT$() corta, $(thing)EYE$() nunca "
         "move a câmera. O movimento reduzido transforma o close num corte. Onde não há espaço para um close (teto baixo, uma "
         "parede atrás) a vista trabalha a partir dos olhos e avisa; paredes nunca ficam transparentes.",
-        "Com o Diegesis no cliente e no servidor, ele apresenta o close e mantém a câmera na estação enquanto a gaveta, a "
-        "busca de receitas ou este caderno estão abertos por cima. Sem ele, ou com $(thing)cinematicHost$() em NATIVE, a "
-        "câmera integrada o apresenta; o trabalho é o mesmo.$(br2)Sua vida, comida, armadura, ar e barra rápida "
-        "continuam visíveis em qualquer estilo.",
+        "A câmera permanece na estação enquanto a gaveta, a busca de receitas ou este caderno estão abertos por cima, e volta "
+        "à vista de trabalho quando você os fecha.$(br2)Sua vida, comida, armadura, ar e barra rápida continuam visíveis em "
+        "qualquer estilo.",
     ],
     'controls/leaving': [
         "Esc, a tecla de inventário ou uma tecla de movimento de mãos vazias saem da vista de trabalho. Sair larga suas "
