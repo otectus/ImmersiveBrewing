@@ -1,41 +1,41 @@
 package com.otectus.immersivebrewing.config;
 
-import net.minecraftforge.common.ForgeConfigSpec;
+import net.neoforged.neoforge.common.ModConfigSpec;
 
 /**
  * Presentation and accessibility (spec 23.2). Nothing here changes a score; the one exception that touches gameplay,
  * {@link #REQUEST_ASSIST}, is only a request the server may approve within its own caps.
  */
 public final class ClientConfig {
-    public static final ForgeConfigSpec SPEC;
+    public static final ModConfigSpec SPEC;
 
     public enum Palette { STANDARD, HIGH_CONTRAST, COLORBLIND_SAFE }
 
-    public static final ForgeConfigSpec.BooleanValue TOGGLE_STIR;
-    public static final ForgeConfigSpec.BooleanValue TOGGLE_PRESSURE;
-    public static final ForgeConfigSpec.BooleanValue MOUSE_STIRRING;
-    public static final ForgeConfigSpec.BooleanValue REDUCED_INPUT;
-    public static final ForgeConfigSpec.EnumValue<Palette> PALETTE;
-    public static final ForgeConfigSpec.BooleanValue LARGE_MARKERS;
-    public static final ForgeConfigSpec.BooleanValue REDUCED_MOTION;
-    public static final ForgeConfigSpec.BooleanValue SCREEN_SHAKE;
-    public static final ForgeConfigSpec.DoubleValue PARTICLE_DENSITY;
-    public static final ForgeConfigSpec.DoubleValue ANIMATION_INTENSITY;
-    public static final ForgeConfigSpec.DoubleValue APPARATUS_VOLUME;
-    public static final ForgeConfigSpec.DoubleValue CUE_VOLUME;
-    public static final ForgeConfigSpec.BooleanValue WRITTEN_CUES;
-    public static final ForgeConfigSpec.BooleanValue NUMERIC_DISPLAY;
-    public static final ForgeConfigSpec.BooleanValue SHOW_TUTORIAL;
-    public static final ForgeConfigSpec.BooleanValue STATION_NOTICES;
-    public static final ForgeConfigSpec.IntValue NOTICE_SECONDS;
-    public static final ForgeConfigSpec.EnumValue<HudAnchor> PINNED_HUD_ANCHOR;
-    public static final ForgeConfigSpec.IntValue PINNED_HUD_Y_OFFSET;
-    public static final ForgeConfigSpec.BooleanValue PINNED_HUD_COMPACT;
-    public static final ForgeConfigSpec.BooleanValue PINNED_HUD_HIDE_SCREEN;
-    public static final ForgeConfigSpec.BooleanValue INSPECTION_HINTS;
-    public static final ForgeConfigSpec.BooleanValue REQUEST_ASSIST;
-    public static final ForgeConfigSpec.DoubleValue ASSIST_TIME;
-    public static final ForgeConfigSpec.DoubleValue ASSIST_BAND;
+    public static final ModConfigSpec.BooleanValue TOGGLE_STIR;
+    public static final ModConfigSpec.BooleanValue TOGGLE_PRESSURE;
+    public static final ModConfigSpec.BooleanValue MOUSE_STIRRING;
+    public static final ModConfigSpec.BooleanValue REDUCED_INPUT;
+    public static final ModConfigSpec.EnumValue<Palette> PALETTE;
+    public static final ModConfigSpec.BooleanValue LARGE_MARKERS;
+    public static final ModConfigSpec.BooleanValue REDUCED_MOTION;
+    public static final ModConfigSpec.BooleanValue SCREEN_SHAKE;
+    public static final ModConfigSpec.DoubleValue PARTICLE_DENSITY;
+    public static final ModConfigSpec.DoubleValue ANIMATION_INTENSITY;
+    public static final ModConfigSpec.DoubleValue APPARATUS_VOLUME;
+    public static final ModConfigSpec.DoubleValue CUE_VOLUME;
+    public static final ModConfigSpec.BooleanValue WRITTEN_CUES;
+    public static final ModConfigSpec.BooleanValue NUMERIC_DISPLAY;
+    public static final ModConfigSpec.BooleanValue SHOW_TUTORIAL;
+    public static final ModConfigSpec.BooleanValue STATION_NOTICES;
+    public static final ModConfigSpec.IntValue NOTICE_SECONDS;
+    public static final ModConfigSpec.EnumValue<HudAnchor> PINNED_HUD_ANCHOR;
+    public static final ModConfigSpec.IntValue PINNED_HUD_Y_OFFSET;
+    public static final ModConfigSpec.BooleanValue PINNED_HUD_COMPACT;
+    public static final ModConfigSpec.BooleanValue PINNED_HUD_HIDE_SCREEN;
+    public static final ModConfigSpec.BooleanValue INSPECTION_HINTS;
+    public static final ModConfigSpec.BooleanValue REQUEST_ASSIST;
+    public static final ModConfigSpec.DoubleValue ASSIST_TIME;
+    public static final ModConfigSpec.DoubleValue ASSIST_BAND;
 
     public enum HudAnchor { LEFT, RIGHT }
 
@@ -82,26 +82,26 @@ public final class ClientConfig {
         OFF
     }
 
-    public static final ForgeConfigSpec.EnumValue<BodyAnimation> BODY_ANIMATION;
-    public static final ForgeConfigSpec.BooleanValue NOTEBOOK_CLASSIC;
+    public static final ModConfigSpec.EnumValue<BodyAnimation> BODY_ANIMATION;
+    public static final ModConfigSpec.BooleanValue NOTEBOOK_CLASSIC;
 
-    public static final ForgeConfigSpec.EnumValue<CameraMode> CAMERA_MODE;
-    public static final ForgeConfigSpec.EnumValue<CameraStyle> CAMERA_STYLE;
-    public static final ForgeConfigSpec.DoubleValue CAMERA_SECONDS;
-    public static final ForgeConfigSpec.IntValue CLOSE_UP_FOV;
-    public static final ForgeConfigSpec.EnumValue<Guidance> GUIDANCE;
-    public static final ForgeConfigSpec.EnumValue<HandStyle> HANDS;
-    public static final ForgeConfigSpec.DoubleValue ARM_OPACITY;
-    public static final ForgeConfigSpec.BooleanValue HOLD_TO_GRAB;
-    public static final ForgeConfigSpec.DoubleValue TOOL_SENSITIVITY;
-    public static final ForgeConfigSpec.DoubleValue TOOL_DEAD_ZONE;
-    public static final ForgeConfigSpec.DoubleValue TOOL_SMOOTHING;
-    public static final ForgeConfigSpec.BooleanValue MIRROR_TOOLS;
-    public static final ForgeConfigSpec.BooleanValue PART_HINTS;
-    public static final ForgeConfigSpec.IntValue TUTORIAL_STAGE;
+    public static final ModConfigSpec.EnumValue<CameraMode> CAMERA_MODE;
+    public static final ModConfigSpec.EnumValue<CameraStyle> CAMERA_STYLE;
+    public static final ModConfigSpec.DoubleValue CAMERA_SECONDS;
+    public static final ModConfigSpec.IntValue CLOSE_UP_FOV;
+    public static final ModConfigSpec.EnumValue<Guidance> GUIDANCE;
+    public static final ModConfigSpec.EnumValue<HandStyle> HANDS;
+    public static final ModConfigSpec.DoubleValue ARM_OPACITY;
+    public static final ModConfigSpec.BooleanValue HOLD_TO_GRAB;
+    public static final ModConfigSpec.DoubleValue TOOL_SENSITIVITY;
+    public static final ModConfigSpec.DoubleValue TOOL_DEAD_ZONE;
+    public static final ModConfigSpec.DoubleValue TOOL_SMOOTHING;
+    public static final ModConfigSpec.BooleanValue MIRROR_TOOLS;
+    public static final ModConfigSpec.BooleanValue PART_HINTS;
+    public static final ModConfigSpec.IntValue TUTORIAL_STAGE;
 
     static {
-        ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
+        ModConfigSpec.Builder b = new ModConfigSpec.Builder();
         // 1.2: the minigame options keep their keys and carry a player's choice into the hands-on workshop.
         b.comment("Controls").push("controls");
         TOGGLE_STIR = b.comment("Tap the Work key to start or stop working a held tool (stirring, grinding) instead of holding it.",
@@ -187,7 +187,7 @@ public final class ClientConfig {
         SPEC = b.build();
     }
 
-    public static <T> T get(ForgeConfigSpec.ConfigValue<T> value) {
+    public static <T> T get(ModConfigSpec.ConfigValue<T> value) {
         if (!SPEC.isLoaded()) return value.getDefault();
         // Forge's ConfigValue fills its cache and returns it non-atomically, and a reload (the file watcher, after a
         // preference such as tutorial progress was saved) clears the cache from another thread: a read in between returns

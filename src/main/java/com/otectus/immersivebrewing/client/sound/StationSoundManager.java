@@ -19,7 +19,7 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.TickEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
 
 import java.util.*;
 
@@ -59,8 +59,7 @@ public final class StationSoundManager {
         e.anchor = StationAnchors.world(station.getBlockPos(), station.getBlockState().getValue(StationBlock.FACING), local);
     }
 
-    public static void tick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
+    public static void tick(ClientTickEvent.Post event) {
         var mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) { clear(); return; }
         ensureWorld();

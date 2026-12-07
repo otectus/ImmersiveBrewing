@@ -34,7 +34,9 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import com.otectus.immersivebrewing.potion.PotionContentsService;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -44,10 +46,9 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.alchemy.PotionUtils;
+import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.registries.ForgeRegistries;
 import org.joml.Matrix4f;
 
 import java.util.HashMap;
@@ -421,8 +422,8 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
     private static void vertex(VertexConsumer vc, Matrix4f m, TextureAtlasSprite sprite, float x, float y, float z, float r, float g, float b, float a,
                                float h, int light) {
         float shade = Mth.clamp(1 + h * 0.9F, 0.7F, 1.3F);
-        vc.vertex(m, x / 16F, y / 16F, z / 16F).color(Math.min(1, r * shade), Math.min(1, g * shade), Math.min(1, b * shade), a)
-                .uv(sprite.getU(x), sprite.getV(z)).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(-h * 0.4F, 1, 0).endVertex();
+        vc.addVertex(m, x / 16F, y / 16F, z / 16F).setColor(Math.min(1, r * shade), Math.min(1, g * shade), Math.min(1, b * shade), a)
+                .setUv(sprite.getU(x / 16F), sprite.getV(z / 16F)).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(-h * 0.4F, 1, 0);
     }
 
     /**
@@ -849,7 +850,7 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
         for (int row = 0; row < rows; row++) {
             int i = first + row;
             ResourceLocation id = ResourceLocation.tryParse(ids.getString(i));
-            var item = id == null ? null : ForgeRegistries.ITEMS.getValue(id);
+            var item = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
             if (item == null) continue;
             double z = 14.8 - row * 0.9;
             WorkshopRenderBits.item(pose, buffers, level, new ItemStack(item), 15.0, top, z, 0.0625F, 0, 90, light, 160 + i);
@@ -893,7 +894,7 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
         CompoundTag k = view.kettle();
         int portion = WorkshopTargets.portionAt(k, slot);
         ItemStack stack = portion >= 0 ? WorkshopTargets.portionItem(view, portion) : be.inventory().getStackInSlot(BrewersKettleBlockEntity.RACK + slot);
-        if (stack.isEmpty()) stack = PotionUtils.setPotion(new ItemStack(Items.POTION), net.minecraft.world.item.alchemy.Potions.WATER);
+        if (stack.isEmpty()) stack = PotionContents.createItemStack(Items.POTION, net.minecraft.world.item.alchemy.Potions.WATER);
         float fill = t.committed ? 1 - t.flow() : 1;
         boolean emptied = t.committed && (t.phase == WorkshopTransfers.Phase.RETURN || t.phase == WorkshopTransfers.Phase.SETTLE);
         ItemStack shown = emptied ? new ItemStack(Items.GLASS_BOTTLE) : stack;
@@ -904,7 +905,7 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
         if (t.phase == WorkshopTransfers.Phase.FLOW && t.committed) {
             Vec3 neck = neck(t, 4.0);
             surface.impact((float) neck.x, (float) neck.z + 0.4F);
-            int color = PotionUtils.getColor(stack);
+            int color = PotionContentsService.colorRgb(stack);
             WorkshopRenderBits.stream(pose, buffers, neck.x, neck.y, neck.z, surface.impactX(), surfaceY + 0.05, surface.impactZ(),
                     BrewingPalette.withAlpha(color, 216), light);
             surface.impulse(surface.impactX(), surface.impactZ(), 0.05F, 0.9F);
@@ -980,7 +981,7 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
         float x = WorkshopTransfers.carriageX(be.getBlockPos());
         int[] colors = view.snapshot().getIntArray("stageColors");
         ItemStack inSlot = be.inventory().getStackInSlot(BrewersKettleBlockEntity.RACK + t.part - WorkshopParts.K_RACK);
-        int color = !inSlot.isEmpty() && inSlot.getItem() instanceof net.minecraft.world.item.PotionItem ? PotionUtils.getColor(inSlot)
+        int color = !inSlot.isEmpty() && inSlot.getItem() instanceof net.minecraft.world.item.PotionItem ? PotionContentsService.colorRgb(inSlot)
                 : colors.length == 0 ? 0x385DC6 : colors[colors.length - 1];
         double mouth = WorkshopParts.RAIL_TOP + 4.25 + 0.6;
         WorkshopRenderBits.stream(pose, buffers, x, WorkshopParts.SPOUT_OUTLET_Y, WorkshopParts.RAIL_Z, x, mouth, WorkshopParts.RAIL_Z,
@@ -1042,7 +1043,7 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
         int servings = state != null ? Math.max(1, be.view().servings()) : 0;
         if (servings > 0) {
             ItemStack shown = !be.view().output().isEmpty() ? be.view().output() : sample;
-            int color = visual.kettle().currentColor() != 0 ? visual.kettle().currentColor() : (shown.isEmpty() ? 0x385DC6 : PotionUtils.getColor(shown));
+            int color = visual.kettle().currentColor() != 0 ? visual.kettle().currentColor() : (shown.isEmpty() ? 0x385DC6 : PotionContentsService.colorRgb(shown));
             if (!active) color = RenderBits.darken(color, 0.7F);
             float level = Math.min(StationAnchors.KETTLE_BOWL.maxY(), StationAnchors.KETTLE_BOWL.minY() + servings * .045F);
             RenderBits.surface(pose, buffers, RenderBits.brewStill(), StationAnchors.KETTLE_BOWL.minX(), StationAnchors.KETTLE_BOWL.minZ(), StationAnchors.KETTLE_BOWL.maxX(),
@@ -1067,6 +1068,14 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
     public boolean shouldRenderOffScreen(BrewersKettleBlockEntity be) {
         // Culled on the apparatus's real extent instead (the block entity's render box covers the rail and the paddle).
         return false;
+    }
+
+    /** The apparatus's real extent for culling: the bottle rail reaches toward the player, the paddle rises above. */
+    @Override
+    public net.minecraft.world.phys.AABB getRenderBoundingBox(BrewersKettleBlockEntity be) {
+        BlockPos pos = be.getBlockPos();
+        return new net.minecraft.world.phys.AABB(pos.getX() - 0.25, pos.getY(), pos.getZ() - 0.25,
+                pos.getX() + 1.25, pos.getY() + 1.25, pos.getZ() + 1.25);
     }
 
     @Override

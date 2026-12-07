@@ -138,8 +138,8 @@ public class AlembicScreen extends StationScreen<AlembicMenu> {
     }
 
     @Override
-    public boolean mouseScrolled(double mx,double my,double delta) {
-        return comparison.wheel(mx,my,delta)||super.mouseScrolled(mx,my,delta);
+    public boolean mouseScrolled(double mx,double my,double scrollX,double scrollY) {
+        return comparison.wheel(mx,my,scrollY)||super.mouseScrolled(mx,my,scrollX,scrollY);
     }
 
     @Override

@@ -15,30 +15,30 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.level.block.entity.BrewingStandBlockEntity;
-import net.minecraftforge.event.AddReloadListenerEvent;
-import net.minecraftforge.event.OnDatapackSyncEvent;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.living.LivingDeathEvent;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.event.level.ChunkEvent;
-import net.minecraftforge.event.server.ServerStartedEvent;
-import net.minecraftforge.event.server.ServerStoppedEvent;
-import net.minecraftforge.event.server.ServerStoppingEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.AddReloadListenerEvent;
+import net.neoforged.neoforge.event.OnDatapackSyncEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.level.ChunkEvent;
+import net.neoforged.neoforge.event.server.ServerStartedEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 import java.util.Optional;
 
 /**
- * Server lifecycle wiring on the Forge bus (spec 20.4): the session clock, every interruption that seals a session
- * (logout, death, dimension change, chunk unload, server stop, datapack reload), definition sync, the one-time
- * notebook grant and startup checks. Config changes ({@link ConfigEvents}, mod bus) only rebuild caches.
+ * Server lifecycle wiring on the NeoForge bus (spec 20.4).
  */
-@Mod.EventBusSubscriber(modid = ImmersiveBrewing.MOD_ID)
+@EventBusSubscriber(modid = ImmersiveBrewing.MOD_ID, bus = EventBusSubscriber.Bus.GAME)
 public final class CommonEvents {
-    public static final ResourceLocation TIPPED_ARROW = new ResourceLocation("minecraft", "tipped_arrow");
+    public static final ResourceLocation TIPPED_ARROW = ResourceLocation.fromNamespaceAndPath("minecraft", "tipped_arrow");
     private static volatile boolean tippedArrowOverrideActive = true;
 
     @SubscribeEvent
@@ -47,18 +47,16 @@ public final class CommonEvents {
     }
 
     @SubscribeEvent
-    public static void onServerTick(TickEvent.ServerTickEvent event) {
-        if (event.phase == TickEvent.Phase.END) {
-            SessionManager.tick(event.getServer());
-            com.otectus.immersivebrewing.recipe.CatalogSearch.tick(event.getServer());
-            com.otectus.immersivebrewing.interaction.WorkshopPresence.tick(event.getServer());
-            com.otectus.immersivebrewing.interaction.WorkshopIntents.tick(event.getServer());
-            com.otectus.immersivebrewing.workshop.WorkshopMetrics.endTick();
-        }
+    public static void onServerTick(ServerTickEvent.Post event) {
+        SessionManager.tick(event.getServer());
+        com.otectus.immersivebrewing.recipe.CatalogSearch.tick(event.getServer());
+        com.otectus.immersivebrewing.interaction.WorkshopPresence.tick(event.getServer());
+        com.otectus.immersivebrewing.interaction.WorkshopIntents.tick(event.getServer());
+        com.otectus.immersivebrewing.workshop.WorkshopMetrics.endTick();
     }
 
     @SubscribeEvent
-    public static void onServerStarting(net.minecraftforge.event.server.ServerStartingEvent event) {
+    public static void onServerStarting(net.neoforged.neoforge.event.server.ServerStartingEvent event) {
         BrewingDataLoader.applyServerConfig();
     }
 
@@ -87,10 +85,6 @@ public final class CommonEvents {
         BrewingDataLoader.reset();
     }
 
-    /**
-     * Fires for one joining player, or for everyone (player null) after {@code /reload}. A reload seals every running
-     * session with its old snapshot first (spec 16.6), then the new dataset is synced.
-     */
     @SubscribeEvent
     public static void onDatapackSync(OnDatapackSyncEvent event) {
         MinecraftServer server = event.getPlayerList().getServer();
@@ -107,10 +101,9 @@ public final class CommonEvents {
 
     @SubscribeEvent
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
-        if(event.getEntity() instanceof ServerPlayer player) com.otectus.immersivebrewing.recipe.CatalogSearch.leave(player);
-        if (event.getEntity() instanceof ServerPlayer player) SessionManager.sealPlayer(player, "session.immersive_brewing.end.disconnected");
         if (event.getEntity() instanceof ServerPlayer player) {
-            // Leases release at once; any batch follows the attended-workshop rule (it seals if nobody else is near).
+            com.otectus.immersivebrewing.recipe.CatalogSearch.leave(player);
+            SessionManager.sealPlayer(player, "session.immersive_brewing.end.disconnected");
             com.otectus.immersivebrewing.interaction.WorkshopPresence.drop(player);
             com.otectus.immersivebrewing.interaction.WorkshopIntents.forget(player.getUUID());
         }
@@ -118,8 +111,8 @@ public final class CommonEvents {
 
     /** Damage immediately releases focus and every held tool (handoff 4); the batch is protected by the normal policy. */
     @SubscribeEvent
-    public static void onHurt(net.minecraftforge.event.entity.living.LivingDamageEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player && event.getAmount() > 0
+    public static void onHurt(LivingDamageEvent.Post event) {
+        if (event.getEntity() instanceof ServerPlayer player && event.getNewDamage() > 0
                 && com.otectus.immersivebrewing.interaction.WorkshopPresence.of(player.getUUID()) != null) {
             com.otectus.immersivebrewing.interaction.WorkshopPresence.leave(player, "workshop.immersive_brewing.focus.end.hurt");
         }
@@ -127,16 +120,18 @@ public final class CommonEvents {
 
     @SubscribeEvent
     public static void onDeath(LivingDeathEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) SessionManager.sealPlayer(player, "session.immersive_brewing.end.died");
-        if (event.getEntity() instanceof ServerPlayer player) com.otectus.immersivebrewing.interaction.WorkshopPresence.leave(player,
-                "workshop.immersive_brewing.focus.end.died");
+        if (event.getEntity() instanceof ServerPlayer player) {
+            SessionManager.sealPlayer(player, "session.immersive_brewing.end.died");
+            com.otectus.immersivebrewing.interaction.WorkshopPresence.leave(player, "workshop.immersive_brewing.focus.end.died");
+        }
     }
 
     @SubscribeEvent
     public static void onDimensionChange(PlayerEvent.PlayerChangedDimensionEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) SessionManager.sealPlayer(player, "session.immersive_brewing.end.dimension");
-        if (event.getEntity() instanceof ServerPlayer player) com.otectus.immersivebrewing.interaction.WorkshopPresence.leave(player,
-                "workshop.immersive_brewing.focus.end.dimension");
+        if (event.getEntity() instanceof ServerPlayer player) {
+            SessionManager.sealPlayer(player, "session.immersive_brewing.end.dimension");
+            com.otectus.immersivebrewing.interaction.WorkshopPresence.leave(player, "workshop.immersive_brewing.focus.end.dimension");
+        }
     }
 
     @SubscribeEvent
@@ -144,10 +139,9 @@ public final class CommonEvents {
         if (event.getLevel() instanceof ServerLevel level) SessionManager.sealChunk(level, event.getChunk().getPos());
     }
 
-    /** The Notebook arrives once, the first time a Mortar or Kettle reaches the player's inventory (spec 25.1). */
     @SubscribeEvent
-    public static void onPickup(PlayerEvent.ItemPickupEvent event) {
-        grantIfStation(event.getEntity(), event.getStack());
+    public static void onPickup(ItemEntityPickupEvent.Post event) {
+        grantIfStation(event.getPlayer(), event.getOriginalStack());
     }
 
     @SubscribeEvent
@@ -160,16 +154,12 @@ public final class CommonEvents {
         if (stack.is(ModItems.APOTHECARY_MORTAR.get()) || stack.is(ModItems.BREWERS_KETTLE.get())) PlayerGuide.grantNotebookOnce(sp);
     }
 
-    /**
-     * Tipped arrows keep brewing metadata only through this mod's override of {@code minecraft:tipped_arrow}. When
-     * another pack replaced it, arrows crafted from graded potions are ordinary; say so once in the log and the report.
-     */
     public static void checkTippedArrowOverride(MinecraftServer server) {
-        Optional<? extends Recipe<?>> recipe = server.getRecipeManager().byKey(TIPPED_ARROW);
-        tippedArrowOverrideActive = recipe.isPresent() && recipe.get() instanceof BrewingTippedArrowRecipe;
+        Optional<RecipeHolder<?>> recipe = server.getRecipeManager().byKey(TIPPED_ARROW);
+        tippedArrowOverrideActive = recipe.isPresent() && recipe.get().value() instanceof BrewingTippedArrowRecipe;
         if (!tippedArrowOverrideActive) {
             ImmersiveBrewing.LOGGER.warn("Immersive Brewing: {} is not this mod's recipe ({}); tipped arrows crafted from graded potions will not keep their quality",
-                    TIPPED_ARROW, recipe.map(r -> r.getClass().getName()).orElse("missing"));
+                    TIPPED_ARROW, recipe.map(r -> r.value().getClass().getName()).orElse("missing"));
         }
     }
 

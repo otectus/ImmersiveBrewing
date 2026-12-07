@@ -81,7 +81,7 @@ public class MortarRenderer implements BlockEntityRenderer<ApothecaryMortarBlock
         TrackKey trackKey = level == null ? null : new TrackKey(level.dimension(), pos.asLong(), be.visual().incarnation(), view.job());
         if (trackKey != null) TRACKS.keySet().removeIf(key -> key.dimension().equals(trackKey.dimension()) && key.pos() == trackKey.pos() && !key.equals(trackKey));
         ItemStack input = be.inventory().getStackInSlot(ApothecaryMortarBlockEntity.INPUT);
-        ItemStack reagent = view.snapshot().contains("reagent") ? ItemStack.of(view.snapshot().getCompound("reagent")) : input;
+        ItemStack reagent = view.snapshot().contains("reagent") ? com.otectus.immersivebrewing.batch.LedgerCodec.loadStack(view.snapshot().getCompound("reagent")) : input;
 
         // The pestle first (the material answers where it is).
         double[] pestle = WorkshopRenderBits.toolPose(pos, view.snapshot(), WorkshopParts.M_PESTLE);
@@ -350,5 +350,13 @@ public class MortarRenderer implements BlockEntityRenderer<ApothecaryMortarBlock
     @Override
     public boolean shouldRenderOffScreen(ApothecaryMortarBlockEntity be) {
         return false;
+    }
+
+    /** Culling extent: the dose cup's ledge reaches toward the player and the pestle stands above the bowl. */
+    @Override
+    public net.minecraft.world.phys.AABB getRenderBoundingBox(ApothecaryMortarBlockEntity be) {
+        BlockPos pos = be.getBlockPos();
+        return new net.minecraft.world.phys.AABB(pos.getX() - 0.15, pos.getY(), pos.getZ() - 0.15,
+                pos.getX() + 1.15, pos.getY() + 1.15, pos.getZ() + 1.15);
     }
 }

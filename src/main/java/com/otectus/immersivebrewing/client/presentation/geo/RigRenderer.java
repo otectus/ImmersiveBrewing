@@ -7,10 +7,10 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
+import software.bernie.geckolib.animatable.GeoAnimatable;
+import software.bernie.geckolib.animation.AnimationState;
 import software.bernie.geckolib.cache.GeckoLibCache;
 import software.bernie.geckolib.cache.object.BakedGeoModel;
-import software.bernie.geckolib.core.animatable.GeoAnimatable;
-import software.bernie.geckolib.core.animation.AnimationState;
 import software.bernie.geckolib.model.GeoModel;
 import software.bernie.geckolib.renderer.GeoObjectRenderer;
 
@@ -68,7 +68,7 @@ public final class RigRenderer extends GeoObjectRenderer<GeoAnimatable> {
         rig.pose = pose;
         stack.pushPose();
         try {
-            defaultRender(stack, owner, buffers, null, null, 0F, Minecraft.getInstance().getFrameTime(), light);
+            defaultRender(stack, owner, buffers, null, null, 0F, Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true), light);
             return true;
         } catch (RuntimeException e) {
             failed = true;
@@ -83,7 +83,7 @@ public final class RigRenderer extends GeoObjectRenderer<GeoAnimatable> {
     /** No offset: the caller's frame is the rig's frame. */
     @Override
     public void preRender(PoseStack poseStack, GeoAnimatable animatable, BakedGeoModel model, MultiBufferSource bufferSource, VertexConsumer buffer,
-                          boolean isReRender, float partialTick, int packedLight, int packedOverlay, float red, float green, float blue, float alpha) {
+                          boolean isReRender, float partialTick, int packedLight, int packedOverlay, int colour) {
         this.objectRenderTranslations = new org.joml.Matrix4f(poseStack.last().pose());
     }
 
@@ -127,7 +127,7 @@ public final class RigRenderer extends GeoObjectRenderer<GeoAnimatable> {
 
         /** No controller pass (GeckoLib's clock is model-wide): the caller's pose is applied on every render. */
         @Override
-        public void handleAnimations(GeoAnimatable animatable, long instanceId, AnimationState<GeoAnimatable> state) {
+        public void handleAnimations(GeoAnimatable animatable, long instanceId, AnimationState<GeoAnimatable> state, float partialTick) {
             Consumer<BakedGeoModel> current = pose;
             if (current != null) current.accept(getBakedModel(model));
         }

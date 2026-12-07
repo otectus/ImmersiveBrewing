@@ -2,9 +2,9 @@ package com.otectus.immersivebrewing.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
-import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
+import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.minecraft.client.Minecraft;
-import net.minecraftforge.client.settings.IKeyConflictContext;
+import net.neoforged.neoforge.client.settings.IKeyConflictContext;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.List;
@@ -56,14 +56,14 @@ public final class Keys {
     public static final KeyMapping RECEIVER = key("receiver", GLFW.GLFW_KEY_R, Game.ALEMBIC);
     public static final KeyMapping HELP = key("help", GLFW.GLFW_KEY_H, Game.ANY);
 
-    public static final KeyMapping EQUIP_CARRIER = new KeyMapping("key.immersive_brewing.equip_carrier", net.minecraftforge.client.settings.KeyConflictContext.IN_GAME,
+    public static final KeyMapping EQUIP_CARRIER = new KeyMapping("key.immersive_brewing.equip_carrier", net.neoforged.neoforge.client.settings.KeyConflictContext.IN_GAME,
             InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_V, CATEGORY);
-    public static final KeyMapping NOTICE_HISTORY = new KeyMapping("key.immersive_brewing.notice_history", net.minecraftforge.client.settings.KeyConflictContext.IN_GAME,
+    public static final KeyMapping NOTICE_HISTORY = new KeyMapping("key.immersive_brewing.notice_history", net.neoforged.neoforge.client.settings.KeyConflictContext.IN_GAME,
             InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_F8, CATEGORY);
 
-    public static void tick(net.minecraftforge.event.TickEvent.ClientTickEvent event) {
+    public static void tick(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) {
         var mc = Minecraft.getInstance();
-        if (event.phase != net.minecraftforge.event.TickEvent.Phase.END || mc.screen != null || mc.player == null) return;
+        if (mc.screen != null || mc.player == null) return;
         while (EQUIP_CARRIER.consumeClick()) {
             var hand = mc.player.getMainHandItem().getItem() instanceof com.otectus.immersivebrewing.item.BatchCarrierItem
                     ? net.minecraft.world.InteractionHand.MAIN_HAND : net.minecraft.world.InteractionHand.OFF_HAND;

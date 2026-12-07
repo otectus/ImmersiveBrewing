@@ -1,0 +1,35 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "alexsmobs"
+    }
+  ],
+  "type": "immersive_brewing:infusion",
+  "schema_version": 1,
+  "adapter": "immersive_brewing:forge_registry",
+  "input": {
+    "item": "minecraft:potion",
+    "potion": "minecraft:strong_swiftness",
+    "match": "canonical"
+  },
+  "steps": [
+    {
+      "reagent": {
+        "item": "alexsmobs:gazelle_horn"
+      },
+      "phase": "infuse",
+      "role": "effect",
+      "preparation_profile": "immersive_brewing:compat/alexsmobs/gazelle_horn"
+    }
+  ],
+  "expected_output": {
+    "item": "minecraft:potion",
+    "potion": "alexsmobs:speed_iii"
+  },
+  "batch": {
+    "max_servings": 6,
+    "servings_per_reagent": 3
+  },
+  "brew_profile": "immersive_brewing:light_foam"
+}

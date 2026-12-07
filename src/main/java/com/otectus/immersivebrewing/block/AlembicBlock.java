@@ -1,8 +1,10 @@
 package com.otectus.immersivebrewing.block;
 
+import com.mojang.serialization.MapCodec;
 import com.otectus.immersivebrewing.blockentity.AlembicBlockEntity;
 import com.otectus.immersivebrewing.registry.ModBlockEntities;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
@@ -10,6 +12,7 @@ import org.jetbrains.annotations.Nullable;
 
 /** Copper still and onion head, cooling coil condenser with plumbed gate valve, and glass receiver (1.5.0 visual overhaul). */
 public class AlembicBlock extends StationBlock {
+    public static final MapCodec<AlembicBlock> CODEC = simpleCodec(AlembicBlock::new);
     private static final StationShape SHAPE = new StationShape(
             new double[] {1.0, 0.0, 1.0, 15.0, 2.0, 15.0},   // shared 14x14 slate plinth & chamfer
             new double[] {0.8, 2.0, 0.8, 7.0, 3.4, 4.6},     // front-right oiled walnut input tray
@@ -37,6 +40,11 @@ public class AlembicBlock extends StationBlock {
 
     public AlembicBlock(Properties properties) {
         super(properties);
+    }
+
+    @Override
+    protected MapCodec<? extends BaseEntityBlock> codec() {
+        return CODEC;
     }
 
     @Override

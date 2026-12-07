@@ -24,8 +24,9 @@ public final class NoticeHistoryScreen extends Screen {
         addRenderableWidget(Button.builder(Component.translatable("gui.back"), b -> onClose()).bounds(x + w - 86, y + h - 24, 78, 18).build());
     }
     @Override public void onClose() { if (minecraft != null) minecraft.setScreen(parent); }
+    @Override public void renderBackground(GuiGraphics g, int mx, int my, float partial) {}
     @Override public void render(GuiGraphics g, int mx, int my, float partial) {
-        renderBackground(g); Ui.panel(g, x, y, w, h); Ui.fit(g, title, x + 8, y + 8, w - 16, Ui.palette().text());
+        super.renderBackground(g, mx, my, partial); Ui.panel(g, x, y, w, h); Ui.fit(g, title, x + 8, y + 8, w - 16, Ui.palette().text());
         content.begin(g); int cy = content.top();
         var notices = StationNotices.history();
         if (notices.isEmpty()) cy += Ui.wrapped(g, Component.translatable("notice.immersive_brewing.history_empty"), x + 8, cy, content.width(), Ui.palette().muted());
@@ -37,7 +38,7 @@ public final class NoticeHistoryScreen extends Screen {
         }
         content.end(g, cy); super.render(g, mx, my, partial);
     }
-    @Override public boolean mouseScrolled(double mx, double my, double delta) { return content.wheel(mx, my, delta) || super.mouseScrolled(mx, my, delta); }
+    @Override public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) { return content.wheel(mx, my, scrollY) || super.mouseScrolled(mx, my, scrollX, scrollY); }
     @Override public boolean mouseClicked(double mx, double my, int button) { return content.click(mx, my, button) || super.mouseClicked(mx, my, button); }
     @Override public boolean mouseDragged(double mx, double my, int button, double dx, double dy) { return content.drag(my) || super.mouseDragged(mx, my, button, dx, dy); }
     @Override public boolean mouseReleased(double mx, double my, int button) { content.release(); return super.mouseReleased(mx, my, button); }

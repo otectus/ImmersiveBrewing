@@ -7,9 +7,11 @@ import com.otectus.immersivebrewing.data.BrewingDefinitions;
 import com.otectus.immersivebrewing.data.ProfileSelector;
 import com.otectus.immersivebrewing.data.ReagentProfile;
 import com.otectus.immersivebrewing.network.packet.OpenPracticeS2C;
+import com.otectus.immersivebrewing.potion.PotionContentsService;
 import com.otectus.immersivebrewing.recipe.BrewPlan;
 import com.otectus.immersivebrewing.recipe.PlanIndex;
 import com.otectus.immersivebrewing.session.SessionKind;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
@@ -18,9 +20,8 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.alchemy.PotionUtils;
+import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
-import net.minecraftforge.registries.ForgeRegistries;
 import org.jetbrains.annotations.Nullable;
 
 
@@ -41,11 +42,11 @@ public final class WorkshopPractice {
         t.put("setup", setup.save());
         t.putInt("servings", Math.max(1, Math.min(KettleProcess.MAX_SERVINGS, servings)));
         ListTag doses = new ListTag();
-        for (BrewPlan.Step s : plan.steps()) doses.add(StringTag.valueOf(String.valueOf(ForgeRegistries.ITEMS.getKey(s.reagent()))));
+        for (BrewPlan.Step s : plan.steps()) doses.add(StringTag.valueOf(String.valueOf(BuiltInRegistries.ITEM.getKey(s.reagent()))));
         t.put("doseItems", doses);
         int[] colors = new int[plan.steps().size() + 1];
-        colors[0] = PotionUtils.getColor(plan.input());
-        for (int i = 0; i < plan.steps().size(); i++) colors[i + 1] = PotionUtils.getColor(plan.steps().get(i).after());
+        colors[0] = PotionContentsService.colorRgb(plan.input());
+        for (int i = 0; i < plan.steps().size(); i++) colors[i + 1] = PotionContentsService.colorRgb(plan.steps().get(i).after());
         t.putIntArray("stageColors", colors);
         t.put("input", displayOnly(plan.input()));
         t.put("output", displayOnly(plan.output()));
@@ -61,9 +62,9 @@ public final class WorkshopPractice {
             case BREWING -> {
                 // Water, Awkward, Swiftness: the first batch the guide teaches. A named brew profile changes the reaction.
                 PlanIndex index = PlanIndex.get(server.getRecipeManager());
-                ItemStack water = PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.WATER);
-                ItemStack swiftness = PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.SWIFTNESS);
-                BrewPlan plan = index.plansFrom(water).stream().filter(p -> ItemStack.isSameItemSameTags(p.output(), swiftness))
+                ItemStack water = PotionContents.createItemStack(Items.POTION, Potions.WATER);
+                ItemStack swiftness = PotionContents.createItemStack(Items.POTION, Potions.SWIFTNESS);
+                BrewPlan plan = index.plansFrom(water).stream().filter(p -> ItemStack.isSameItemSameComponents(p.output(), swiftness))
                         .min(java.util.Comparator.comparingInt(p -> p.steps().size())).orElse(null);
                 if (plan == null) yield null;
                 OpenPracticeS2C practice = forPlan(plan, 3);
@@ -90,8 +91,8 @@ public final class WorkshopPractice {
                 if (reagent == null) yield null;
                 Item item = Items.SUGAR;
                 if (!reagent.selector().ids().isEmpty()) {
-                    Item found = ForgeRegistries.ITEMS.getValue(reagent.selector().ids().iterator().next());
-                    if (found != null && found != Items.AIR) item = found;
+                    Item found = BuiltInRegistries.ITEM.getOptional(reagent.selector().ids().iterator().next()).orElse(Items.AIR);
+                    if (found != Items.AIR) item = found;
                 }
                 yield forReagent(item, reagent, defs);
             }
@@ -101,7 +102,7 @@ public final class WorkshopPractice {
                 AlembicProcess.Setup setup = new AlembicProcess.Setup(1, 3, 2, 70, 50, 0, d.headsEnd(), d.tailsStart(), d.runSeconds(), profileFor.source());
                 CompoundTag t = new CompoundTag();
                 t.put("setup", setup.save());
-                t.put("input", displayOnly(PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.STRENGTH)));
+                t.put("input", displayOnly(PotionContents.createItemStack(Items.POTION, Potions.STRENGTH)));
                 t.putString("source", profileFor.source());
                 yield new OpenPracticeS2C(SessionKind.DISTILLATION, t);
             }
@@ -127,8 +128,7 @@ public final class WorkshopPractice {
     /** A display stack reduced to its item and potion id: practice never carries real stack data. */
     static CompoundTag displayOnly(ItemStack stack) {
         ItemStack shown = new ItemStack(stack.getItem());
-        var potion = PotionUtils.getPotion(stack);
-        if (potion != Potions.EMPTY) PotionUtils.setPotion(shown, potion);
+        PotionContentsService.potionHolder(stack).ifPresent(p -> PotionContentsService.withPotion(shown, p));
         CompoundTag tag = LedgerCodec.saveStack(shown);
         tag.remove("FullCount");
         return tag;

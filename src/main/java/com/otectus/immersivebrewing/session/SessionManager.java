@@ -83,7 +83,8 @@ public final class SessionManager {
     public static int bufferFor(ServerPlayer player) {
         int min = ServerConfig.get(ServerConfig.INPUT_BUFFER_TICKS);
         int max = Math.max(min, ServerConfig.get(ServerConfig.MAX_INPUT_BUFFER_TICKS));
-        int fromLatency = (int) Math.ceil(Math.max(0, player.latency) / 50.0) + 2;
+        int latencyMs = player.connection != null ? player.connection.latency() : 0;
+        int fromLatency = (int) Math.ceil(Math.max(0, latencyMs) / 50.0) + 2;
         return Math.max(min, Math.min(max, fromLatency));
     }
 

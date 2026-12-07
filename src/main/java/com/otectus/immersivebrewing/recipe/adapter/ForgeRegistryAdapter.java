@@ -6,14 +6,11 @@ import com.otectus.immersivebrewing.config.ServerConfig;
 import com.otectus.immersivebrewing.potion.PotionContentsService;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.common.brewing.BrewingRecipeRegistry;
+import net.minecraft.world.item.alchemy.PotionBrewing;
 
 /**
- * The built-in adapter: delegates each step to Forge's {@link BrewingRecipeRegistry#getOutput}, which covers vanilla
- * mixing ({@code VanillaBrewingRecipe}) and every registered {@code IBrewingRecipe}. Queries use the canonical stack (this
- * mod's compound stripped) and count-1 copies, exactly as a brewing stand slot would hold them. Batching follows the
- * stand: one reagent per group of up to three bottles. A loose match (a plain Forge recipe answering for a potion its
- * declared input does not name, see {@link RegistryQuery}) is refused: the Kettle brews what a recipe declares.
+ * The built-in adapter: delegates each step to Minecraft/NeoForge's {@link PotionBrewing}.
+ * Keeps id {@code immersive_brewing:forge_registry} for full compatibility with existing infusion recipes.
  */
 public final class ForgeRegistryAdapter implements BrewingAdapter {
     public static final ResourceLocation ID = ImmersiveBrewing.id("forge_registry");
@@ -36,8 +33,9 @@ public final class ForgeRegistryAdapter implements BrewingAdapter {
 
     @Override
     public boolean applies(ItemStack input, ItemStack ingredient) {
-        return !input.isEmpty() && !ingredient.isEmpty() && BrewingRecipeRegistry.isValidInput(input)
-                && BrewingRecipeRegistry.isValidIngredient(ingredient);
+        if (input.isEmpty() || ingredient.isEmpty()) return false;
+        PotionBrewing brewing = RegistryQuery.activeBrewing();
+        return brewing.isInput(input) && brewing.isIngredient(ingredient);
     }
 
     @Override

@@ -3,6 +3,7 @@ package com.otectus.immersivebrewing.mixin;
 import com.otectus.immersivebrewing.event.BrewingStandGuard;
 import net.minecraft.core.NonNullList;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.alchemy.PotionBrewing;
 import net.minecraft.world.level.block.entity.BrewingStandBlockEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
@@ -19,7 +20,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(BrewingStandBlockEntity.class)
 public abstract class BrewingStandBlockEntityMixin {
     @Inject(method = "isBrewable", at = @At("HEAD"), cancellable = true)
-    private static void immersiveBrewing$guardCovered(NonNullList<ItemStack> items, CallbackInfoReturnable<Boolean> cir) {
-        if (BrewingStandGuard.blocks(items)) cir.setReturnValue(false);
+    private static void immersiveBrewing$guardCovered(PotionBrewing potionBrewing, NonNullList<ItemStack> items, CallbackInfoReturnable<Boolean> cir) {
+        if (BrewingStandGuard.blocks(potionBrewing, items)) cir.setReturnValue(false);
     }
 }

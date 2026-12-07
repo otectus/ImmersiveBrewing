@@ -246,8 +246,8 @@ public final class WorkshopIntents {
      */
     private static boolean useHookAllows(ServerPlayer player, BlockPos pos, Direction face) {
         net.minecraft.world.phys.BlockHitResult hit = new net.minecraft.world.phys.BlockHitResult(Vec3.atCenterOf(pos), face, pos, false);
-        var use = net.minecraftforge.common.ForgeHooks.onRightClickBlock(player, InteractionHand.MAIN_HAND, pos, hit);
-        return !use.isCanceled() && use.getUseBlock() != net.minecraftforge.eventbus.api.Event.Result.DENY;
+        var use = net.neoforged.neoforge.common.CommonHooks.onRightClickBlock(player, InteractionHand.MAIN_HAND, pos, hit);
+        return !use.isCanceled() && use.getUseBlock() != net.neoforged.neoforge.common.util.TriState.FALSE;
     }
 
     private static void violation(ServerPlayer player, Budget budget, String what) {

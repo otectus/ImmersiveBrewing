@@ -1,19 +1,19 @@
 package com.otectus.immersivebrewing.client.presentation.geo;
 
 import com.otectus.immersivebrewing.ImmersiveBrewing;
-import com.eliotlash.mclib.math.IValue;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
+import software.bernie.geckolib.animation.Animation;
+import software.bernie.geckolib.animation.EasingType;
+import software.bernie.geckolib.animation.keyframe.AnimationPoint;
+import software.bernie.geckolib.animation.keyframe.BoneAnimation;
+import software.bernie.geckolib.animation.keyframe.Keyframe;
+import software.bernie.geckolib.animation.keyframe.KeyframeStack;
+import software.bernie.geckolib.animation.state.BoneSnapshot;
 import software.bernie.geckolib.cache.GeckoLibCache;
 import software.bernie.geckolib.cache.object.BakedGeoModel;
 import software.bernie.geckolib.cache.object.GeoBone;
-import software.bernie.geckolib.core.animation.Animation;
-import software.bernie.geckolib.core.animation.EasingType;
-import software.bernie.geckolib.core.keyframe.AnimationPoint;
-import software.bernie.geckolib.core.keyframe.BoneAnimation;
-import software.bernie.geckolib.core.keyframe.Keyframe;
-import software.bernie.geckolib.core.keyframe.KeyframeStack;
-import software.bernie.geckolib.core.state.BoneSnapshot;
+import software.bernie.geckolib.loading.math.MathValue;
 import software.bernie.geckolib.loading.object.BakedAnimations;
 
 import java.util.HashSet;
@@ -143,16 +143,16 @@ public final class RigClip {
     }
 
     @Nullable
-    private static double[] sample(KeyframeStack<Keyframe<IValue>> stack, double tick) {
+    private static double[] sample(KeyframeStack<Keyframe<MathValue>> stack, double tick) {
         if (stack == null || (stack.xKeyframes().isEmpty() && stack.yKeyframes().isEmpty() && stack.zKeyframes().isEmpty())) return null;
         return new double[] {axis(stack.xKeyframes(), tick), axis(stack.yKeyframes(), tick), axis(stack.zKeyframes(), tick)};
     }
 
     /** Walks one axis' keyframes (each with its own length) to the one that contains {@code tick}. */
-    private static double axis(List<Keyframe<IValue>> frames, double tick) {
+    private static double axis(List<Keyframe<MathValue>> frames, double tick) {
         if (frames.isEmpty()) return 0;
         double remaining = tick;
-        for (Keyframe<IValue> frame : frames) {
+        for (Keyframe<MathValue> frame : frames) {
             if (remaining <= frame.length() || frame == frames.get(frames.size() - 1)) {
                 double start = frame.startValue().get(), end = frame.endValue().get();
                 if (frame.length() <= 0) return end;

@@ -6,13 +6,15 @@ import com.otectus.immersivebrewing.recipe.PlanIndex;
 import com.otectus.immersivebrewing.registry.ModRecipeTypes;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.Potion;
-import net.minecraft.world.item.alchemy.PotionUtils;
+import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.world.item.crafting.RecipeHolder;
 import vazkii.patchouli.api.IComponentRenderContext;
 
 import java.util.function.UnaryOperator;
@@ -35,15 +37,16 @@ public class RouteCard extends NotebookCard {
     @Override
     protected void prepare(IComponentRenderContext context) {
         ResourceLocation id = output == null ? null : ResourceLocation.tryParse(output);
-        Potion potion = id == null ? null : BuiltInRegistries.POTION.getOptional(id).orElse(null);
-        shown = potion == null ? ItemStack.EMPTY : PotionUtils.setPotion(new ItemStack(Items.POTION), potion);
+        Holder<Potion> potion = id == null ? null : BuiltInRegistries.POTION.getHolder(id).orElse(null);
+        shown = potion == null ? ItemStack.EMPTY : PotionContents.createItemStack(Items.POTION, potion);
         supported = -1;
         var level = Minecraft.getInstance().level;
         if (potion == null || level == null || !ServerCatalog.ready()) return;
         int n = 0;
-        for (InfusionRecipe r : level.getRecipeManager().getAllRecipesFor(ModRecipeTypes.INFUSION.get())) {
-            if (r.expectedOutput().potion() != potion) continue;
-            PlanIndex.Entry entry = ServerCatalog.entry(r.getId());
+        for (RecipeHolder<InfusionRecipe> holder : level.getRecipeManager().getAllRecipesFor(ModRecipeTypes.INFUSION.get())) {
+            InfusionRecipe r = holder.value();
+            if (r.expectedOutput().potion() == null || !r.expectedOutput().potion().is(potion)) continue;
+            PlanIndex.Entry entry = ServerCatalog.entry(holder.id());
             if (entry != null && (entry.status() == PlanIndex.Status.SUPPORTED || entry.status() == PlanIndex.Status.METADATA_ONLY)) n++;
         }
         supported = n;

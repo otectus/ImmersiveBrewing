@@ -7,12 +7,12 @@ import com.otectus.immersivebrewing.data.BrewingDataLoader;
 import com.otectus.immersivebrewing.data.BrewingDefinitions;
 import com.otectus.immersivebrewing.event.CommonEvents;
 import com.otectus.immersivebrewing.integration.PotionMods;
+import com.otectus.immersivebrewing.potion.PotionContentsService;
 import com.otectus.immersivebrewing.recipe.adapter.AdapterRegistry;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.alchemy.PotionUtils;
-import net.minecraftforge.fml.ModList;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.neoforged.fml.ModList;
 
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
@@ -94,7 +94,7 @@ public final class CoverageReport {
                 out.add("  " + mod + ": not installed");
                 continue;
             }
-            if (!com.otectus.immersivebrewing.config.ServerConfig.isCompatEnabled(mod)) {
+            if (!ServerConfig.isCompatEnabled(mod)) {
                 out.add("  " + mod + " " + container.get().getModInfo().getVersion() + ": disabled in server config");
                 continue;
             }
@@ -117,7 +117,7 @@ public final class CoverageReport {
                 +"; arbitrary handlers may remain non-enumerable");
         for (DiscoveryIndex.Found f : discovery.found()) {
             if (f.covered() || f.excluded() || f.loose()) continue;
-            out.add("  opaque/query-only: " + describe(f.input()) + " + " + ForgeRegistries.ITEMS.getKey(f.ingredient()) + " -> " + describe(f.output())
+            out.add("  opaque/query-only: " + describe(f.input()) + " + " + BuiltInRegistries.ITEM.getKey(f.ingredient()) + " -> " + describe(f.output())
                     + (f.finite() ? " (finite Forge recipe)" : ""));
             if (out.size() > MAX_LINES) {
                 out.add("  ... truncated");
@@ -130,8 +130,8 @@ public final class CoverageReport {
     }
 
     static String describe(ItemStack stack) {
-        String item = String.valueOf(ForgeRegistries.ITEMS.getKey(stack.getItem()));
-        String potion = String.valueOf(ForgeRegistries.POTIONS.getKey(PotionUtils.getPotion(stack)));
+        String item = String.valueOf(BuiltInRegistries.ITEM.getKey(stack.getItem()));
+        String potion = String.valueOf(PotionContentsService.potionKey(stack));
         return item + "[" + potion + "]";
     }
 

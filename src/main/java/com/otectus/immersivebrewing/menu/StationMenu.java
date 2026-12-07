@@ -10,7 +10,7 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.items.SlotItemHandler;
+import net.neoforged.neoforge.items.SlotItemHandler;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -28,14 +28,14 @@ public abstract class StationMenu extends AbstractContainerMenu {
      * in the right slots instead of overflowing the player's.
      */
     @Nullable
-    private final net.minecraftforge.items.ItemStackHandler placeholder;
+    private final net.neoforged.neoforge.items.ItemStackHandler placeholder;
 
     protected StationMenu(@Nullable MenuType<?> type, int id, Inventory inventory, BlockPos pos, int stationSlots) {
         super(type, id);
         this.pos = pos;
         this.station = inventory.player.level().getBlockEntity(pos) instanceof StationBlockEntity be ? be : null;
         this.stationSlots = stationSlots;
-        this.placeholder = station == null ? new net.minecraftforge.items.ItemStackHandler(stationSlots) : null;
+        this.placeholder = station == null ? new net.neoforged.neoforge.items.ItemStackHandler(stationSlots) : null;
     }
 
     public BlockPos pos() {
@@ -102,7 +102,7 @@ public abstract class StationMenu extends AbstractContainerMenu {
             ItemStack after = slots.get(i).getItem();
             if (!ItemStack.matches(before[i], after)) {
                 changed = true;
-                inserted |= !after.isEmpty() && (!ItemStack.isSameItemSameTags(before[i], after) || after.getCount() > before[i].getCount());
+                inserted |= !after.isEmpty() && (!ItemStack.isSameItemSameComponents(before[i], after) || after.getCount() > before[i].getCount());
             }
         }
         if (changed) station.effect(inserted

@@ -4,11 +4,13 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import com.otectus.immersivebrewing.client.presentation.BrewingPalette;
 import com.otectus.immersivebrewing.config.ClientConfig;
+import com.otectus.immersivebrewing.potion.PotionContentsService;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.resources.PlayerSkin;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -17,7 +19,6 @@ import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.alchemy.PotionUtils;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -36,9 +37,9 @@ public final class ApparatusBits {
     public static final float PX = 1F / 16F;
     private static final int COMMON_SHEET = 32;
     private static final float LIQUID_FILL_TICKS = 4F;
-    private static final ResourceLocation COMMON = new ResourceLocation("immersive_brewing", "block/apparatus_common");
-    private static final ResourceLocation GLASS = new ResourceLocation("immersive_brewing", "block/alembic_glass");
-    private static final ResourceLocation PLAIN = new ResourceLocation("immersive_brewing", "block/apparatus_neutral");
+    private static final ResourceLocation COMMON = ResourceLocation.fromNamespaceAndPath("immersive_brewing", "block/apparatus_common");
+    private static final ResourceLocation GLASS = ResourceLocation.fromNamespaceAndPath("immersive_brewing", "block/alembic_glass");
+    private static final ResourceLocation PLAIN = ResourceLocation.fromNamespaceAndPath("immersive_brewing", "block/apparatus_neutral");
 
     private static final class FillTrack {
         float value;
@@ -151,7 +152,7 @@ public final class ApparatusBits {
             return;
         }
         boolean splash = stack.is(Items.SPLASH_POTION), lingering = stack.is(Items.LINGERING_POTION);
-        int color = potion ? PotionUtils.getColor(stack) : BOTTLE_DEFAULT_RGB;
+        int color = potion ? PotionContentsService.colorRgb(stack) : BOTTLE_DEFAULT_RGB;
         pose.pushPose();
         pose.translate(x * PX, y * PX, z * PX);
         if (yaw != 0) pose.mulPose(Axis.YP.rotationDegrees(yaw));
@@ -244,7 +245,8 @@ public final class ApparatusBits {
         // Every task and view uses the same arm. Only its rigid pose follows the grip; neither the camera's
         // viewport nor the distance to an off-screen point may resize the player's anatomy or stretch their skin.
         Vec3 direction = new Vec3(right ? -Math.abs(toward.x) : Math.abs(toward.x), toward.y, toward.z);
-        WorkshopArmRenderer.queue(pose, player.getSkinTextureLocation(), player.getModelName().equals("slim"), right,
+        PlayerSkin skin = player.getSkin();
+        WorkshopArmRenderer.queue(pose, skin.texture(), skin.model() == PlayerSkin.Model.SLIM, right,
                 player.isModelPartShown(right ? net.minecraft.world.entity.player.PlayerModelPart.RIGHT_SLEEVE
                         : net.minecraft.world.entity.player.PlayerModelPart.LEFT_SLEEVE),
                 grip, direction, ClientConfig.get(ClientConfig.ARM_OPACITY).floatValue(), light);

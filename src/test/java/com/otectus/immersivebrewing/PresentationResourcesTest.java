@@ -30,8 +30,16 @@ import static org.junit.jupiter.api.Assertions.*;
  * missing optional library's classes are never loaded, and common code never loads client code).
  */
 class PresentationResourcesTest {
-    private static final Path ASSETS = Path.of("src/main/resources/assets/immersive_brewing");
-    private static final Path JAVA = Path.of("src/main/java/com/otectus/immersivebrewing");
+    private static Path findRoot() {
+        Path p = Path.of("").toAbsolutePath().normalize();
+        while (p != null && !Files.isDirectory(p.resolve("src/main"))) p = p.getParent();
+        return p != null ? p : Path.of("").toAbsolutePath().normalize();
+    }
+
+    private static final Path ROOT = findRoot();
+    private static final Path ASSETS = ROOT.resolve("src/main/resources/assets/immersive_brewing");
+    private static final Path DATA = ROOT.resolve("src/main/resources/data/immersive_brewing");
+    private static final Path JAVA = ROOT.resolve("src/main/java/com/otectus/immersivebrewing");
 
     private static JsonObject json(Path path) throws IOException {
         return JsonParser.parseString(Files.readString(path)).getAsJsonObject();
@@ -140,12 +148,12 @@ class PresentationResourcesTest {
             String id = NotebookTopics.forTab(tab);
             assertTrue(Files.exists(entry(id)), "old tab " + tab + " maps to missing entry " + id);
         }
-        assertTrue(Files.exists(Path.of("src/main/resources/data/immersive_brewing/patchouli_books/brewers_notebook/book.json")));
+        assertTrue(Files.exists(DATA.resolve("patchouli_books/brewers_notebook/book.json")));
     }
 
     @Test
     void theBookUsesTheExistingNotebookItem() throws IOException {
-        JsonObject book = json(Path.of("src/main/resources/data/immersive_brewing/patchouli_books/brewers_notebook/book.json"));
+        JsonObject book = json(DATA.resolve("patchouli_books/brewers_notebook/book.json"));
         assertEquals("immersive_brewing:brewers_notebook", book.get("custom_book_item").getAsString());
         assertTrue(book.get("dont_generate_book").getAsBoolean(), "no second guidebook item may be registered");
         assertTrue(book.get("i18n").getAsBoolean());

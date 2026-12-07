@@ -1,5 +1,6 @@
 package com.otectus.immersivebrewing.block;
 
+import com.mojang.serialization.MapCodec;
 import com.otectus.immersivebrewing.blockentity.ApothecaryRackBlockEntity;
 import com.otectus.immersivebrewing.item.BatchCarrierItem;
 import com.otectus.immersivebrewing.item.CarrierContents;
@@ -10,6 +11,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Containers;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
@@ -28,11 +30,11 @@ import net.minecraft.world.level.block.state.properties.DirectionProperty;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import net.minecraftforge.network.NetworkHooks;
 import org.jetbrains.annotations.Nullable;
 
 /** Six-slot tabletop/wall-style potion display with direct target-slot interaction and an accessible inventory screen. */
 public class ApothecaryRackBlock extends BaseEntityBlock {
+    public static final MapCodec<ApothecaryRackBlock> CODEC = simpleCodec(ApothecaryRackBlock::new);
     public static final DirectionProperty FACING = HorizontalDirectionalBlock.FACING;
     private static final StationShape SHAPE = new StationShape(
             new double[] {0, 0, 2, 16, 2, 8}, new double[] {0, 7, 2, 16, 9, 8}, new double[] {0, 14, 2, 16, 16, 8},
@@ -42,6 +44,9 @@ public class ApothecaryRackBlock extends BaseEntityBlock {
         super(properties);
         registerDefaultState(stateDefinition.any().setValue(FACING, Direction.NORTH));
     }
+
+    @Override
+    protected MapCodec<? extends BaseEntityBlock> codec() { return CODEC; }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) { builder.add(FACING); }
@@ -63,13 +68,11 @@ public class ApothecaryRackBlock extends BaseEntityBlock {
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) { return new ApothecaryRackBlockEntity(pos, state); }
 
     @Override
-    @SuppressWarnings("deprecation")
-    public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
-        if (!(level.getBlockEntity(pos) instanceof ApothecaryRackBlockEntity rack)) return InteractionResult.PASS;
-        ItemStack held = player.getItemInHand(hand);
+    protected ItemInteractionResult useItemOn(ItemStack held, BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
+        if (!(level.getBlockEntity(pos) instanceof ApothecaryRackBlockEntity rack)) return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         if (held.getItem() instanceof BatchCarrierItem) {
             if (!level.isClientSide) rack.exchangeWithCarrier(player, held);
-            return InteractionResult.sidedSuccess(level.isClientSide);
+            return ItemInteractionResult.sidedSuccess(level.isClientSide);
         }
         int target = targetSlot(state, pos, hit);
         if (CarrierContents.accepts(held)) {
@@ -77,9 +80,16 @@ public class ApothecaryRackBlock extends BaseEntityBlock {
                 ItemStack left = rack.inventory().insertItem(target, held, false);
                 player.setItemInHand(hand, left);
             }
-            return InteractionResult.sidedSuccess(level.isClientSide);
+            return ItemInteractionResult.sidedSuccess(level.isClientSide);
         }
-        if (held.isEmpty() && player.isShiftKeyDown()) {
+        return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+    }
+
+    @Override
+    protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hit) {
+        if (!(level.getBlockEntity(pos) instanceof ApothecaryRackBlockEntity rack)) return InteractionResult.PASS;
+        int target = targetSlot(state, pos, hit);
+        if (player.getMainHandItem().isEmpty() && player.isShiftKeyDown()) {
             if (!level.isClientSide) {
                 ItemStack taken = rack.inventory().extractItem(target, Integer.MAX_VALUE, false);
                 if (!taken.isEmpty() && !player.addItem(taken)) Containers.dropItemStack(level, player.getX(), player.getY(), player.getZ(), taken);

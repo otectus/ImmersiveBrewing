@@ -1,0 +1,33 @@
+{
+  "neoforge:conditions": [
+    {
+      "type": "neoforge:mod_loaded",
+      "modid": "caverns_and_chasms"
+    }
+  ],
+  "type": "immersive_brewing:infusion",
+  "schema_version": 1,
+  "adapter": "immersive_brewing:forge_registry",
+  "input": {
+    "item": "caverns_and_chasms:impact_potion",
+    "match": "item"
+  },
+  "steps": [
+    {
+      "reagent": {
+        "item": "minecraft:dragon_breath"
+      },
+      "phase": "settle",
+      "role": "container"
+    }
+  ],
+  "expected_output": {
+    "item": "caverns_and_chasms:trail_potion",
+    "potion": "same"
+  },
+  "batch": {
+    "max_servings": 6,
+    "servings_per_reagent": 3
+  },
+  "brew_profile": "immersive_brewing:crystalline_bloom"
+}

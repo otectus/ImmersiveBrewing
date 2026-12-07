@@ -270,13 +270,17 @@ public class KettlePlanScreen extends Screen {
         String text=search==null?"":search.getValue(); request++;preview=null;
         queriedGeneration=com.otectus.immersivebrewing.client.ServerCatalog.generation();
         List<String> aliases=new ArrayList<>(); String lower=text.toLowerCase(Locale.ROOT).trim();
-        if(!lower.isEmpty()) {
-            for(var potion:net.minecraftforge.registries.ForgeRegistries.POTIONS) {
-                ItemStack s=net.minecraft.world.item.alchemy.PotionUtils.setPotion(new ItemStack(net.minecraft.world.item.Items.POTION),potion);
-                if(s.getHoverName().getString().toLowerCase(Locale.ROOT).contains(lower)) aliases.add(String.valueOf(net.minecraftforge.registries.ForgeRegistries.POTIONS.getKey(potion)));
+        if (!lower.isEmpty()) {
+            net.minecraft.core.registries.BuiltInRegistries.POTION.holders().forEach(holder -> {
+                ItemStack s = net.minecraft.world.item.alchemy.PotionContents.createItemStack(net.minecraft.world.item.Items.POTION, holder);
+                if (s.getHoverName().getString().toLowerCase(Locale.ROOT).contains(lower)) aliases.add(String.valueOf(holder.key().location()));
+            });
+            for (var effect : net.minecraft.core.registries.BuiltInRegistries.MOB_EFFECT) {
+                if (effect.getDisplayName().getString().toLowerCase(Locale.ROOT).contains(lower)) aliases.add(String.valueOf(net.minecraft.core.registries.BuiltInRegistries.MOB_EFFECT.getKey(effect)));
             }
-            for(var effect:net.minecraftforge.registries.ForgeRegistries.MOB_EFFECTS) if(effect.getDisplayName().getString().toLowerCase(Locale.ROOT).contains(lower)) aliases.add(String.valueOf(net.minecraftforge.registries.ForgeRegistries.MOB_EFFECTS.getKey(effect)));
-            for(var item:net.minecraftforge.registries.ForgeRegistries.ITEMS) if(new ItemStack(item).getHoverName().getString().toLowerCase(Locale.ROOT).contains(lower)) aliases.add(String.valueOf(net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(item)));
+            for (var item : net.minecraft.core.registries.BuiltInRegistries.ITEM) {
+                if (new ItemStack(item).getHoverName().getString().toLowerCase(Locale.ROOT).contains(lower)) aliases.add(String.valueOf(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item)));
+            }
         }
         ModNetwork.sendToServer(new NotebookPrefsC2S(NotebookPrefsC2S.Action.SET_SEARCH,text,ItemStack.EMPTY,0));
         ModNetwork.sendToServer(new CatalogQueryC2S(plans.pos(),request,text,aliases.stream().distinct().limit(256).toList(),flags,page,alternatives,quantity));
@@ -345,11 +349,11 @@ public class KettlePlanScreen extends Screen {
     }
 
     @Override
-    public boolean mouseScrolled(double mx, double my, double delta) {
-        if (detail.wheel(mx, my, delta)) return true;
-        if (!Ui.inside(mx, my, px + 5, py + 60, listW - 10, rows * ROW)) return super.mouseScrolled(mx, my, delta);
+    public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
+        if (detail.wheel(mx, my, scrollY)) return true;
+        if (!Ui.inside(mx, my, px + 5, py + 60, listW - 10, rows * ROW)) return super.mouseScrolled(mx, my, scrollX, scrollY);
         int max = Math.max(0, filtered.size() - rows);
-        scroll = Math.max(0, Math.min(max, scroll - (int) Math.signum(delta)));
+        scroll = Math.max(0, Math.min(max, scroll - (int) Math.signum(scrollY)));
         updateButtons();
         return true;
     }
@@ -382,8 +386,11 @@ public class KettlePlanScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {}
+
+    @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        renderBackground(g);
+        super.renderBackground(g, mouseX, mouseY, partialTick);
         Ui.panel(g, px, py, pw, ph);
         Ui.Palette p = Ui.palette();
         Component title = plans.input().isEmpty() || plans.servings() <= 0 ? Component.translatable("screen.immersive_brewing.plans")

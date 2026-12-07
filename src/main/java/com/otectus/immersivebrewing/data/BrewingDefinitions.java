@@ -7,7 +7,7 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.core.registries.BuiltInRegistries;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -80,7 +80,7 @@ public record BrewingDefinitions(int generation, List<ReagentProfile> reagentPro
     @Nullable
     public ProfileSelector.Choice<ReagentProfile> reagentProfile(Item item, @Nullable ResourceLocation recipe, @Nullable ResourceLocation explicit) {
         if (exclusions.excludesItem(item)) return null;
-        ResourceLocation id = ForgeRegistries.ITEMS.getKey(item);
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(item);
         if (id != null) {
             List<ReagentProfile> overrides = new ArrayList<>();
             for (ReagentProfile p : reagentProfiles) if (p.operatorOverride()) overrides.add(p);

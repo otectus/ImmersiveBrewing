@@ -15,14 +15,14 @@ import org.joml.Matrix4f;
 
 /** Small rendering helpers shared by the station renderers: tinted horizontal surfaces and facing rotation. */
 public final class RenderBits {
-    private static final ResourceLocation WATER = new ResourceLocation("minecraft", "block/water_still");
-    private static final ResourceLocation CLOTH = new ResourceLocation("minecraft", "block/white_wool");
-    private static final ResourceLocation BREW_STILL = new ResourceLocation("immersive_brewing", "block/brew_still");
-    private static final ResourceLocation BREW_FLOW = new ResourceLocation("immersive_brewing", "block/brew_flow");
-    private static final ResourceLocation EMBER_BED = new ResourceLocation("immersive_brewing", "block/ember_bed");
-    private static final ResourceLocation KETTLE_SHEET = new ResourceLocation("immersive_brewing", "block/station_kettle");
-    private static final ResourceLocation ALEMBIC_SHEET = new ResourceLocation("immersive_brewing", "block/station_alembic");
-    private static final ResourceLocation FX_SHADOW = new ResourceLocation("immersive_brewing", "block/fx_shadow");
+    private static final ResourceLocation WATER = ResourceLocation.fromNamespaceAndPath("minecraft", "block/water_still");
+    private static final ResourceLocation CLOTH = ResourceLocation.fromNamespaceAndPath("minecraft", "block/white_wool");
+    private static final ResourceLocation BREW_STILL = ResourceLocation.fromNamespaceAndPath("immersive_brewing", "block/brew_still");
+    private static final ResourceLocation BREW_FLOW = ResourceLocation.fromNamespaceAndPath("immersive_brewing", "block/brew_flow");
+    private static final ResourceLocation EMBER_BED = ResourceLocation.fromNamespaceAndPath("immersive_brewing", "block/ember_bed");
+    private static final ResourceLocation KETTLE_SHEET = ResourceLocation.fromNamespaceAndPath("immersive_brewing", "block/station_kettle");
+    private static final ResourceLocation ALEMBIC_SHEET = ResourceLocation.fromNamespaceAndPath("immersive_brewing", "block/station_alembic");
+    private static final ResourceLocation FX_SHADOW = ResourceLocation.fromNamespaceAndPath("immersive_brewing", "block/fx_shadow");
     private static final java.util.Map<String,ResourceLocation> EFFECT_TEXTURES=new java.util.HashMap<>();
     private static final float[] VESSEL_X = {-.55F,.55F,1,1,.55F,-.55F,-1,-1};
     private static final float[] VESSEL_Z = {-1,-1,-.55F,.55F,1,1,.55F,-.55F};
@@ -30,7 +30,7 @@ public final class RenderBits {
         NEUTRAL("apparatus_neutral"), WOOD("apparatus_wood"), COPPER("alembic_copper"), IRON("kettle_iron"),
         STEEL("apparatus_steel"), STONE("mortar_stone"), PESTLE("mortar_pestle"), CERAMIC("apparatus_ceramic"), PAPER("apparatus_paper");
         private final ResourceLocation texture;
-        MaterialKind(String name) { texture = new ResourceLocation("immersive_brewing", "block/" + name); }
+        MaterialKind(String name) { texture = ResourceLocation.fromNamespaceAndPath("immersive_brewing", "block/" + name); }
         public TextureAtlasSprite sprite() { return atlas(texture); }
     }
 
@@ -39,7 +39,7 @@ public final class RenderBits {
     }
 
     public static TextureAtlasSprite effect(String name) {
-        return atlas(EFFECT_TEXTURES.computeIfAbsent(name,key->new ResourceLocation("immersive_brewing","block/fx_"+key)));
+        return atlas(EFFECT_TEXTURES.computeIfAbsent(name,key->ResourceLocation.fromNamespaceAndPath("immersive_brewing", "block/fx_"+key)));
     }
 
     /** Dynamic block-atlas geometry belongs to the entity target: Fabulous clears the chunk target after BERs. */
@@ -85,11 +85,11 @@ public final class RenderBits {
         float r = (argb >> 16 & 0xFF) / 255F;
         float g = (argb >> 8 & 0xFF) / 255F;
         float b = (argb & 0xFF) / 255F;
-        float u0 = sprite.getU(x0 * 16), u1 = sprite.getU(x1 * 16), v0 = sprite.getV(z0 * 16), v1 = sprite.getV(z1 * 16);
-        vc.vertex(m, x0, y, z0).color(r, g, b, a).uv(u0, v0).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(0, 1, 0).endVertex();
-        vc.vertex(m, x0, y, z1).color(r, g, b, a).uv(u0, v1).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(0, 1, 0).endVertex();
-        vc.vertex(m, x1, y, z1).color(r, g, b, a).uv(u1, v1).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(0, 1, 0).endVertex();
-        vc.vertex(m, x1, y, z0).color(r, g, b, a).uv(u1, v0).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(0, 1, 0).endVertex();
+        float u0 = sprite.getU(x0), u1 = sprite.getU(x1), v0 = sprite.getV(z0), v1 = sprite.getV(z1);
+        vc.addVertex(m, x0, y, z0).setColor(r, g, b, a).setUv(u0, v0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(0, 1, 0);
+        vc.addVertex(m, x0, y, z1).setColor(r, g, b, a).setUv(u0, v1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(0, 1, 0);
+        vc.addVertex(m, x1, y, z1).setColor(r, g, b, a).setUv(u1, v1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(0, 1, 0);
+        vc.addVertex(m, x1, y, z0).setColor(r, g, b, a).setUv(u1, v0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(0, 1, 0);
     }
 
     /** Model-scale UVs and vanilla face shading, shared by every moving material. Coordinates are block units. */
@@ -114,8 +114,8 @@ public final class RenderBits {
                                float x0, float y0, float z0, float x1, float y1, float z1,
                                float u0, float v0, float u1, float v1, int sheetW, int sheetH, int argb, int light) {
         VertexConsumer vc = buffers.getBuffer(type);
-        float su0 = sprite.getU(u0 * 16F / sheetW), su1 = sprite.getU(u1 * 16F / sheetW);
-        float sv0 = sprite.getV(v0 * 16F / sheetH), sv1 = sprite.getV(v1 * 16F / sheetH);
+        float su0 = sprite.getU(u0 / sheetW), su1 = sprite.getU(u1 / sheetW);
+        float sv0 = sprite.getV(v0 / sheetH), sv1 = sprite.getV(v1 / sheetH);
         uvFaceQuad(pose, vc, argb, light, 0, 1, 0,  x0, y1, z0, x0, y1, z1, x1, y1, z1, x1, y1, z0, su0, sv0, su1, sv1);
         uvFaceQuad(pose, vc, argb, light, 0, -1, 0, x0, y0, z1, x0, y0, z0, x1, y0, z0, x1, y0, z1, su0, sv0, su1, sv1);
         uvFaceQuad(pose, vc, argb, light, 0, 0, -1, x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0, su0, sv0, su1, sv1);
@@ -134,10 +134,10 @@ public final class RenderBits {
         float b = (color & 255) / 255F * shade;
         float a = (color >>> 24) / 255F;
         Matrix4f m = pose.last().pose();
-        vc.vertex(m, ax, ay, az).color(r, g, b, a).uv(u0, v0).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(pose.last().normal(), nx, ny, nz).endVertex();
-        vc.vertex(m, bx, by, bz).color(r, g, b, a).uv(u0, v1).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(pose.last().normal(), nx, ny, nz).endVertex();
-        vc.vertex(m, cx, cy, cz).color(r, g, b, a).uv(u1, v1).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(pose.last().normal(), nx, ny, nz).endVertex();
-        vc.vertex(m, dx, dy, dz).color(r, g, b, a).uv(u1, v0).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(pose.last().normal(), nx, ny, nz).endVertex();
+        vc.addVertex(m, ax, ay, az).setColor(r, g, b, a).setUv(u0, v0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose.last(), nx, ny, nz);
+        vc.addVertex(m, bx, by, bz).setColor(r, g, b, a).setUv(u0, v1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose.last(), nx, ny, nz);
+        vc.addVertex(m, cx, cy, cz).setColor(r, g, b, a).setUv(u1, v1).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose.last(), nx, ny, nz);
+        vc.addVertex(m, dx, dy, dz).setColor(r, g, b, a).setUv(u1, v0).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose.last(), nx, ny, nz);
     }
 
     /** A continuous eight-sided vessel wall. Only exposed ends get caps, so joined sections have no internal glass planes. */
@@ -204,8 +204,8 @@ public final class RenderBits {
     private static void uvVertex(PoseStack pose,VertexConsumer vc,TextureAtlasSprite sprite,int color,int light,float nx,float ny,float nz,
                                  float x,float y,float z,float minU,float minV,float startU,float startV,float scaleU,float scaleV,float shade) {
         float u=startU+((nx!=0?z:x)*16-minU)*scaleU,v=startV+((ny!=0?z:-y)*16-minV)*scaleV;
-        vc.vertex(pose.last().pose(),x,y,z).color((color>>16&255)/255F*shade,(color>>8&255)/255F*shade,(color&255)/255F*shade,(color>>>24)/255F)
-                .uv(sprite.getU(u),sprite.getV(v)).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(pose.last().normal(),nx,ny,nz).endVertex();
+        vc.addVertex(pose.last().pose(),x,y,z).setColor((color>>16&255)/255F*shade,(color>>8&255)/255F*shade,(color&255)/255F*shade,(color>>>24)/255F)
+                .setUv(sprite.getU(u/16F),sprite.getV(v/16F)).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose.last(),nx,ny,nz);
     }
 
     /** Full authored sprite on a horizontal surface; material surfaces retain their coordinate-aware water UVs. */
@@ -221,8 +221,8 @@ public final class RenderBits {
         if(a>=c||b>=d) return;
         TextureAtlasSprite sprite=effect(kind);
         spriteQuad(pose,buffers,sprite,argb,light,0,1,0,false,a,y,b,a,y,d,c,y,d,c,y,b,
-                sprite.getU((a-x0)/(x1-x0)*16),sprite.getV((b-z0)/(z1-z0)*16),
-                sprite.getU((c-x0)/(x1-x0)*16),sprite.getV((d-z0)/(z1-z0)*16));
+                sprite.getU((a-x0)/(x1-x0)),sprite.getV((b-z0)/(z1-z0)),
+                sprite.getU((c-x0)/(x1-x0)),sprite.getV((d-z0)/(z1-z0)));
     }
 
     /** Crossed pixel sprites stay visible from the front, sides and observer cameras. */
@@ -239,8 +239,8 @@ public final class RenderBits {
                                           float x0, float y0, float z0, float x1, float y1, float z1,
                                           float u0Px, float v0Px, float u1Px, float v1Px, int sheetW, int sheetH,
                                           int argb, int light) {
-        float u0 = sprite.getU(u0Px * 16F / sheetW), u1 = sprite.getU(u1Px * 16F / sheetW);
-        float v0 = sprite.getV(v0Px * 16F / sheetH), v1 = sprite.getV(v1Px * 16F / sheetH);
+        float u0 = sprite.getU(u0Px / sheetW), u1 = sprite.getU(u1Px / sheetW);
+        float v0 = sprite.getV(v0Px / sheetH), v1 = sprite.getV(v1Px / sheetH);
         spriteQuad(pose, buffers, sprite, argb, light, 0.707F, 0F, 0.707F, true,
                 x0, y1, z0, x0, y0, z0, x1, y0, z1, x1, y1, z1, u0, v0, u1, v1);
         spriteQuad(pose, buffers, sprite, argb, light, -0.707F, 0F, 0.707F, true,
@@ -287,8 +287,8 @@ public final class RenderBits {
 
     private static void spriteVertex(PoseStack pose,VertexConsumer vc,int argb,int light,float x,float y,float z,float u,float v,
                                       float nx,float ny,float nz) {
-        vc.vertex(pose.last().pose(),x,y,z).color(argb>>16&255,argb>>8&255,argb&255,argb>>>24)
-                .uv(u,v).overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(pose.last().normal(),nx,ny,nz).endVertex();
+        vc.addVertex(pose.last().pose(),x,y,z).setColor(argb>>16&255,argb>>8&255,argb&255,argb>>>24)
+                .setUv(u,v).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose.last(),nx,ny,nz);
     }
 
     /** Rotates the pose so north-facing model coordinates apply to {@code facing}. */

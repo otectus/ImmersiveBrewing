@@ -93,7 +93,7 @@ public class WorkshopScreen extends Screen {
     }
 
     @Override
-    public void renderBackground(GuiGraphics g) {
+    public void renderBackground(GuiGraphics g, int mx, int my, float partial) {
         // The world is the interface: no dimming, no panel.
     }
 
@@ -306,12 +306,12 @@ public class WorkshopScreen extends Screen {
     }
 
     @Override
-    public boolean mouseScrolled(double mx, double my, double amount) {
+    public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
         pick(mx, my);
         BlockEntity be = station();
         if (be != null) refreshTarget(be);
         if (target != null && target.local() == WorkshopTargets.Local.CONTROL && target.available()) {
-            adjust(target, amount > 0 ? 1 : -1);
+            adjust(target, scrollY > 0 ? 1 : -1);
             return true;
         }
         if (ClientWorkshop.tool() >= 0) {
@@ -320,7 +320,7 @@ public class WorkshopScreen extends Screen {
         }
         // Otherwise the wheel chooses the supply in hand, as in ordinary play.
         var player = Minecraft.getInstance().player;
-        if (player != null) player.getInventory().swapPaint(amount);
+        if (player != null) player.getInventory().swapPaint(scrollY);
         return true;
     }
 
@@ -796,20 +796,21 @@ public class WorkshopScreen extends Screen {
      * (handoff 10: a calm view must not hide drowning or an attack). Only what the cursor and the apparatus replace is
      * hidden: the crosshair, the experience and jump bars.
      */
-    public static void onOverlay(net.minecraftforge.client.event.RenderGuiOverlayEvent.Pre event) {
+    public static void onOverlay(net.neoforged.neoforge.client.event.RenderGuiLayerEvent.Pre event) {
         if (!(Minecraft.getInstance().screen instanceof WorkshopScreen)) return;
-        var id = event.getOverlay().id();
+        var id = event.getName();
         for (var hidden : HIDDEN_OVERLAYS) {
-            if (hidden.id().equals(id)) {
+            if (hidden.equals(id)) {
                 event.setCanceled(true);
                 return;
             }
         }
     }
 
-    private static final net.minecraftforge.client.gui.overlay.VanillaGuiOverlay[] HIDDEN_OVERLAYS = {
-            net.minecraftforge.client.gui.overlay.VanillaGuiOverlay.CROSSHAIR, net.minecraftforge.client.gui.overlay.VanillaGuiOverlay.EXPERIENCE_BAR,
-            net.minecraftforge.client.gui.overlay.VanillaGuiOverlay.JUMP_BAR};
+    private static final net.minecraft.resources.ResourceLocation[] HIDDEN_OVERLAYS = {
+            net.neoforged.neoforge.client.gui.VanillaGuiLayers.CROSSHAIR,
+            net.neoforged.neoforge.client.gui.VanillaGuiLayers.EXPERIENCE_BAR,
+            net.neoforged.neoforge.client.gui.VanillaGuiLayers.JUMP_METER};
 
     @Nullable
     private Component handLine(ClientConfig.Guidance guidance) {

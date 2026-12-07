@@ -1,4 +1,9 @@
 package com.otectus.immersivebrewing.network.packet;
+import com.otectus.immersivebrewing.ImmersiveBrewing;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+import net.minecraft.server.level.ServerPlayer;
 
 import com.otectus.immersivebrewing.blockentity.*;
 import com.otectus.immersivebrewing.menu.StationMenu;
@@ -7,15 +12,17 @@ import com.otectus.immersivebrewing.recipe.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
-import net.minecraftforge.network.NetworkEvent;
-import java.util.function.Supplier;
 
-public record BatchActionC2S(BlockPos pos,Action action,String plan,int count,BatchStaging.Kits kits,int carrier,long revision) {
+public record BatchActionC2S(BlockPos pos,Action action,String plan,int count,BatchStaging.Kits kits,int carrier,long revision) implements CustomPacketPayload {
+    public static final CustomPacketPayload.Type<BatchActionC2S> TYPE = new CustomPacketPayload.Type<>(ImmersiveBrewing.id("batch_action_c2_s"));
+    public static final StreamCodec<FriendlyByteBuf, BatchActionC2S> STREAM_CODEC = StreamCodec.ofMember(BatchActionC2S::encode, BatchActionC2S::decode);
+    @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
+
     public enum Action { PREVIEW, PREPARE, FINISH, COLLECT, RETURN }
     public void encode(FriendlyByteBuf b) { b.writeBlockPos(pos);b.writeEnum(action);b.writeUtf(plan,2048);b.writeByte(count);b.writeEnum(kits);b.writeVarInt(carrier);b.writeLong(revision); }
     public static BatchActionC2S decode(FriendlyByteBuf b) { return new BatchActionC2S(b.readBlockPos(),b.readEnum(Action.class),b.readUtf(2048),b.readUnsignedByte(),b.readEnum(BatchStaging.Kits.class),b.readVarInt(),b.readLong()); }
-    public void handle(Supplier<NetworkEvent.Context> ctx) {
-        var player=ctx.get().getSender(); if(player==null||count<1||count>6||carrier< -1||carrier>=36) return;
+    public void handle(IPayloadContext ctx) {
+        ServerPlayer player = ctx.player() instanceof ServerPlayer sp ? sp : null; if(player==null||count<1||count>6||carrier< -1||carrier>=36) return;
         if(!(StationMenu.openStation(player,pos) instanceof BrewersKettleBlockEntity kettle))return;
         if(action==Action.COLLECT||action==Action.RETURN) {
             long before = BatchStaging.revision(kettle, player);

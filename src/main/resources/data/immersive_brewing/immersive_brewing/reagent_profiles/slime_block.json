@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "priority": 100,
+  "selector": {
+    "items": [
+      "minecraft:slime_block"
+    ]
+  },
+  "preparation": {
+    "mode": "soft",
+    "duration_ticks": 220,
+    "endpoint": [
+      0.55,
+      0.76
+    ],
+    "pressure_limit": 0.55,
+    "overwork_threshold": 0.86
+  },
+  "reaction": {
+    "profile": "immersive_brewing:viscous_ichor",
+    "addition_cooling": 0.08,
+    "foam_sensitivity": 0.8
+  }
+}

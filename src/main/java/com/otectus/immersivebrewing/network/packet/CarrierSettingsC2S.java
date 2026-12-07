@@ -1,4 +1,8 @@
 package com.otectus.immersivebrewing.network.packet;
+import com.otectus.immersivebrewing.ImmersiveBrewing;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import com.otectus.immersivebrewing.item.CarrierContents;
 import com.otectus.immersivebrewing.menu.BatchCarrierMenu;
@@ -6,12 +10,14 @@ import com.otectus.immersivebrewing.potion.BrewingMetadata;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.network.NetworkEvent;
 
-import java.util.function.Supplier;
 
 /** Carrier-screen preferences. Only the currently open, still-held carrier can be changed. */
-public record CarrierSettingsC2S(Action action, int value, String text) {
+public record CarrierSettingsC2S(Action action, int value, String text) implements CustomPacketPayload {
+    public static final CustomPacketPayload.Type<CarrierSettingsC2S> TYPE = new CustomPacketPayload.Type<>(ImmersiveBrewing.id("carrier_settings_c2_s"));
+    public static final StreamCodec<FriendlyByteBuf, CarrierSettingsC2S> STREAM_CODEC = StreamCodec.ofMember(CarrierSettingsC2S::encode, CarrierSettingsC2S::decode);
+    @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
+
     public enum Action { SELECT, SAVE_LOADOUT, SET_COLOR, SET_EMBLEM, SET_ADVANCE }
     private static final int MAX_WIRE = 64;
 
@@ -25,8 +31,8 @@ public record CarrierSettingsC2S(Action action, int value, String text) {
         return new CarrierSettingsC2S(buf.readEnum(Action.class), buf.readVarInt(), buf.readUtf(MAX_WIRE));
     }
 
-    public void handle(Supplier<NetworkEvent.Context> ctx) {
-        ServerPlayer player = ctx.get().getSender();
+    public void handle(IPayloadContext ctx) {
+        ServerPlayer player = ctx.player() instanceof ServerPlayer sp ? sp : null;
         if (player != null) apply(player);
     }
 

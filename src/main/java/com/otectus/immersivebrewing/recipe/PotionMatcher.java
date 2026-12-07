@@ -3,14 +3,16 @@ package com.otectus.immersivebrewing.recipe;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.otectus.immersivebrewing.data.Json;
+import com.otectus.immersivebrewing.potion.PotionContentsService;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.alchemy.PotionUtils;
-import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -23,10 +25,13 @@ import java.util.Set;
 public record PotionMatcher(Set<Item> items, Set<ResourceLocation> potions, Set<String> namespaces, Set<ResourceLocation> excluded,
                             boolean requiresEffects) {
 
+    public static final StreamCodec<RegistryFriendlyByteBuf, PotionMatcher> STREAM_CODEC = StreamCodec.of(
+            (buf, m) -> m.write(buf), PotionMatcher::read);
+
     public static PotionMatcher parse(JsonObject json, String field) {
         Set<Item> items = new LinkedHashSet<>();
         for (ResourceLocation id : Json.ids(json, "items")) {
-            Item item = ForgeRegistries.ITEMS.getValue(id);
+            Item item = BuiltInRegistries.ITEM.getOptional(id).orElse(null);
             if (item == null || item == Items.AIR) throw new JsonParseException(field + ".items: unknown item " + id);
             items.add(item);
         }
@@ -38,9 +43,9 @@ public record PotionMatcher(Set<Item> items, Set<ResourceLocation> potions, Set<
 
     public boolean matches(ItemStack stack) {
         if (stack.isEmpty() || !items.contains(stack.getItem())) return false;
-        ResourceLocation potion = ForgeRegistries.POTIONS.getKey(PotionUtils.getPotion(stack));
+        ResourceLocation potion = PotionContentsService.potionKey(stack);
         if (potion == null || excluded.contains(potion)) return false;
-        if (requiresEffects && PotionUtils.getMobEffects(stack).isEmpty()) return false;
+        if (requiresEffects && !PotionContentsService.hasEffects(stack)) return false;
         if (!potions.isEmpty() || !namespaces.isEmpty()) {
             return potions.contains(potion) || namespaces.contains(potion.getNamespace());
         }
@@ -51,9 +56,9 @@ public record PotionMatcher(Set<Item> items, Set<ResourceLocation> potions, Set<
         return List.copyOf(items);
     }
 
-    public void write(FriendlyByteBuf buf) {
+    public void write(RegistryFriendlyByteBuf buf) {
         buf.writeVarInt(items.size());
-        for (Item i : items) buf.writeId(BuiltInRegistries.ITEM, i);
+        for (Item i : items) ByteBufCodecs.registry(Registries.ITEM).encode(buf, i);
         writeIds(buf, potions);
         buf.writeVarInt(namespaces.size());
         for (String n : namespaces) buf.writeUtf(n, 128);
@@ -61,10 +66,10 @@ public record PotionMatcher(Set<Item> items, Set<ResourceLocation> potions, Set<
         buf.writeBoolean(requiresEffects);
     }
 
-    public static PotionMatcher read(FriendlyByteBuf buf) {
+    public static PotionMatcher read(RegistryFriendlyByteBuf buf) {
         int n = Math.min(buf.readVarInt(), 64);
         Set<Item> items = new LinkedHashSet<>();
-        for (int i = 0; i < n; i++) items.add(buf.readById(BuiltInRegistries.ITEM));
+        for (int i = 0; i < n; i++) items.add(ByteBufCodecs.registry(Registries.ITEM).decode(buf));
         Set<ResourceLocation> potions = readIds(buf);
         int m = Math.min(buf.readVarInt(), 64);
         Set<String> namespaces = new LinkedHashSet<>();
@@ -73,12 +78,12 @@ public record PotionMatcher(Set<Item> items, Set<ResourceLocation> potions, Set<
         return new PotionMatcher(Set.copyOf(items), potions, Set.copyOf(namespaces), excluded, buf.readBoolean());
     }
 
-    private static void writeIds(FriendlyByteBuf buf, Set<ResourceLocation> ids) {
+    private static void writeIds(RegistryFriendlyByteBuf buf, Set<ResourceLocation> ids) {
         buf.writeVarInt(ids.size());
         for (ResourceLocation id : ids) buf.writeResourceLocation(id);
     }
 
-    private static Set<ResourceLocation> readIds(FriendlyByteBuf buf) {
+    private static Set<ResourceLocation> readIds(RegistryFriendlyByteBuf buf) {
         int n = Math.min(buf.readVarInt(), 512);
         Set<ResourceLocation> out = new LinkedHashSet<>();
         for (int i = 0; i < n; i++) out.add(buf.readResourceLocation());

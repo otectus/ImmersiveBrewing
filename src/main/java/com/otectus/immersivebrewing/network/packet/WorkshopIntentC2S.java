@@ -1,14 +1,17 @@
 package com.otectus.immersivebrewing.network.packet;
+import com.otectus.immersivebrewing.ImmersiveBrewing;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+import net.minecraft.server.level.ServerPlayer;
 
 import com.otectus.immersivebrewing.interaction.WorkshopIntent;
 import com.otectus.immersivebrewing.interaction.WorkshopIntents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraftforge.network.NetworkEvent;
 
 import java.util.UUID;
-import java.util.function.Supplier;
 
 /**
  * The compact action envelope of the hands-on workshop (handoff 12.2): station dimension and position, the batch the
@@ -18,7 +21,11 @@ import java.util.function.Supplier;
  * a violation.
  */
 public record WorkshopIntentC2S(ResourceLocation dimension, BlockPos pos, UUID job, int epoch, int sequence, int part, int action, int argument,
-                                float x, float z, int flags, long expected) {
+                                float x, float z, int flags, long expected) implements CustomPacketPayload {
+    public static final CustomPacketPayload.Type<WorkshopIntentC2S> TYPE = new CustomPacketPayload.Type<>(ImmersiveBrewing.id("workshop_intent_c2_s"));
+    public static final StreamCodec<FriendlyByteBuf, WorkshopIntentC2S> STREAM_CODEC = StreamCodec.ofMember(WorkshopIntentC2S::encode, WorkshopIntentC2S::decode);
+    @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
+
     public static final int CONTACT = 1;
     public static final int OFFHAND = 2;
     public static final int BATCH = 4;
@@ -31,7 +38,7 @@ public record WorkshopIntentC2S(ResourceLocation dimension, BlockPos pos, UUID j
     /** The action also accepts the displayed recipe page ({@link #expected} is its revision). */
     public static final int SETUP = 128;
     /** Stands in for an unparseable dimension id: never matches a real level, so the server refuses the envelope. */
-    public static final ResourceLocation INVALID = new ResourceLocation("immersive_brewing", "invalid_dimension");
+    public static final ResourceLocation INVALID = ResourceLocation.fromNamespaceAndPath("immersive_brewing", "invalid_dimension");
 
     /** An envelope without an epoch, acknowledgement or revision (server code and protocol tests). */
     public WorkshopIntentC2S(ResourceLocation dimension, BlockPos pos, UUID job, int sequence, int part, int action, int argument,
@@ -69,8 +76,8 @@ public record WorkshopIntentC2S(ResourceLocation dimension, BlockPos pos, UUID j
                 buf.readUnsignedByte(), buf.readVarInt(), buf.readFloat(), buf.readFloat(), buf.readUnsignedByte(), buf.readVarLong());
     }
 
-    public void handle(Supplier<NetworkEvent.Context> ctx) {
-        var player = ctx.get().getSender();
+    public void handle(IPayloadContext ctx) {
+        ServerPlayer player = ctx.player() instanceof ServerPlayer sp ? sp : null;
         if (player != null) WorkshopIntents.receive(player, this);
     }
 }

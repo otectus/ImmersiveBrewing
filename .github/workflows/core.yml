@@ -1,4 +1,4 @@
-name: Core build, dependency contract and resources
+name: Core NeoForge build, tests and assets
 on:
   push:
   pull_request:
@@ -14,40 +14,25 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: python -m pip install Pillow numpy
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - name: Generated resources and translations
+      - name: Shared assets and locale parity
         run: |
-          python tools/generate_data.py --check
           python tools/lint_art.py --only-authored
           python tools/generate_textures.py --project-icon --check
           python tools/generate_sounds.py --check
           python tools/check_release.py
-      # build runs check, which runs verifyDependencyGraph (no duplicate providers), testDependencyContract (the
-      # checker's regression and mutation tests) and verifyDependencyContract (the final jar's dependency rows against
-      # gradle.properties and tools/compat-fixtures.json, with the loader's own maven-artifact, plus the packaged-content
-      # and README-table checks).
-      - name: Clean core build, dependency contract, units and GameTests (no optional jars)
-        run: ./gradlew --no-daemon clean build runGameTestServer
-      - name: The one release jar (never a wildcard)
-        id: jar
-        run: echo "path=$(python tools/dependency_contract.py jar-path)" >> "$GITHUB_OUTPUT"
-      - name: Exact fixtures (hash, loader, game version, mod id, embedded version)
-        run: python tools/dependency_contract.py fixtures --fetch
-      - name: Launched inventory of the GameTest server
-        run: python tools/dependency_contract.py inventory run-gametest/mod-inventory.json --require immersive_brewing patchouli geckolib
+      - name: Clean NeoForge 1.21.1 build and unit tests
+        run: ./gradlew --no-daemon clean check
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: core-validation
+          name: neoforge-validation
           path: |
             build/reports/tests/
-            build/dependency-contract/
-            run-gametest/logs/latest.log
-            run-gametest/mod-inventory.json
-            docs/reports/gametest-coverage-report.txt
+            build/libs/

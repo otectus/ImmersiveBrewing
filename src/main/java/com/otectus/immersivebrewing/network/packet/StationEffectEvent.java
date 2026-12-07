@@ -1,11 +1,13 @@
 package com.otectus.immersivebrewing.network.packet;
+import com.otectus.immersivebrewing.ImmersiveBrewing;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
-import net.minecraftforge.network.NetworkEvent;
 import java.util.UUID;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
 
 /**
  * Accepted server action, never an instruction to play a client-supplied resource. Since protocol 7 it names the player whose
@@ -14,7 +16,11 @@ import java.util.function.Supplier;
  * event can be recognised and never replays a sound or a gesture.
  */
 public record StationEffectEvent(BlockPos pos, UUID incarnation, UUID jobId, long sequence, long sampleTime,
-                                 int simulationStep, Kind kind, int index, int outcome, UUID actor) {
+                                 int simulationStep, Kind kind, int index, int outcome, UUID actor) implements CustomPacketPayload {
+    public static final CustomPacketPayload.Type<StationEffectEvent> TYPE = new CustomPacketPayload.Type<>(ImmersiveBrewing.id("station_effect_event"));
+    public static final StreamCodec<FriendlyByteBuf, StationEffectEvent> STREAM_CODEC = StreamCodec.ofMember(StationEffectEvent::encode, StationEffectEvent::decode);
+    @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
+
     public StationEffectEvent(BlockPos pos, UUID incarnation, UUID jobId, long sequence, long sampleTime, int simulationStep, Kind kind,
                               int index, int outcome) {
         this(pos, incarnation, jobId, sequence, sampleTime, simulationStep, kind, index, outcome,
@@ -32,5 +38,5 @@ public record StationEffectEvent(BlockPos pos, UUID incarnation, UUID jobId, lon
         return new StationEffectEvent(b.readBlockPos(), b.readUUID(), b.readUUID(), b.readVarLong(), b.readVarLong(),
                 b.readVarInt(), b.readEnum(Kind.class), b.readVarInt(), b.readVarInt(), b.readUUID());
     }
-    public void handle(Supplier<NetworkEvent.Context> context) { clientHandler.accept(this); }
+    public void handle(IPayloadContext context) { clientHandler.accept(this); }
 }

@@ -4,11 +4,11 @@ import com.otectus.immersivebrewing.data.BrewProfile;
 import com.otectus.immersivebrewing.data.BrewingDefinitions;
 import com.otectus.immersivebrewing.data.ProfileSelector;
 import com.otectus.immersivebrewing.data.ReagentProfile;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
-import net.minecraftforge.registries.ForgeRegistries;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -58,7 +58,7 @@ public final class WorkshopProfiles {
      */
     @Nullable
     public static Resolved<WorkshopProfile.Preparation> preparation(Item item, @Nullable ReagentProfile reagent) {
-        ResourceLocation itemId = ForgeRegistries.ITEMS.getKey(item);
+        ResourceLocation itemId = BuiltInRegistries.ITEM.getKey(item);
         WorkshopProfile best = null;
         for (WorkshopProfile p : active) {
             if (p.kind() != WorkshopProfile.Kind.PREPARATION || p.preparation() == null) continue;

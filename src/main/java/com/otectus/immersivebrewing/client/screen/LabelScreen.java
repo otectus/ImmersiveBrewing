@@ -64,8 +64,11 @@ public class LabelScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {}
+
+    @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        renderBackground(g);
+        super.renderBackground(g, mouseX, mouseY, partialTick);
         Ui.panel(g, px, py, pw, ph);
         Ui.Palette p = Ui.palette();
         Ui.fit(g, title, px + 8, py + 8, pw - 16, p.text());

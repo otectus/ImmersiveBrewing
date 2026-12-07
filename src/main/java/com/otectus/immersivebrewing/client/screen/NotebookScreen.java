@@ -31,10 +31,11 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.crafting.RecipeType;
-import net.minecraftforge.common.crafting.IShapedRecipe;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.world.item.crafting.ShapedRecipe;
 import org.jetbrains.annotations.Nullable;
 
 import java.lang.ref.WeakReference;
@@ -60,7 +61,7 @@ public class NotebookScreen extends Screen {
      * metadata-only, sorted by result. Client recipes provide presentation, never validation authority. Rebuilt when
      * the recipe manager, server catalog generation or language changes.
      */
-    private static List<InfusionRecipe> knownPaths = List.of();
+    private static List<RecipeHolder<InfusionRecipe>> knownPaths = List.of();
     private static WeakReference<RecipeManager> knownFor = new WeakReference<>(null);
     @Nullable
     private static String knownLanguage;
@@ -157,10 +158,11 @@ public class NotebookScreen extends Screen {
         if (minecraft == null || minecraft.level == null) return null;
         var recipes = minecraft.level.getRecipeManager();
         var access = minecraft.level.registryAccess();
-        if (recipes.byKey(preferred).orElse(null) instanceof CraftingRecipe own && own.getResultItem(access).is(target)) {
+        if (recipes.byKey(preferred).map(h -> h.value()).orElse(null) instanceof CraftingRecipe own && own.getResultItem(access).is(target)) {
             return own;
         }
-        for (CraftingRecipe r : recipes.getAllRecipesFor(RecipeType.CRAFTING)) {
+        for (var holder : recipes.getAllRecipesFor(RecipeType.CRAFTING)) {
+            CraftingRecipe r = holder.value();
             if (r.getResultItem(access).is(target)) return r;
         }
         return null;
@@ -467,8 +469,8 @@ public class NotebookScreen extends Screen {
     }
 
     @Override
-    public boolean mouseScrolled(double mx, double my, double delta) {
-        return content.wheel(mx, my, delta) || super.mouseScrolled(mx, my, delta);
+    public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
+        return content.wheel(mx, my, scrollY) || super.mouseScrolled(mx, my, scrollX, scrollY);
     }
 
     @Override
@@ -508,10 +510,13 @@ public class NotebookScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {}
+
+    @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         this.mouseX = mouseX;
         this.mouseY = mouseY;
-        renderBackground(g);
+        super.renderBackground(g, mouseX, mouseY, partialTick);
         Ui.bookPanel(g, px, py, pw, ph);
         Ui.Palette p = Ui.palette();
         int x = px + tabW + 6;
@@ -640,7 +645,7 @@ public class NotebookScreen extends Screen {
         int gx = x + 2;
         for (int i = 0; i < 9; i++) Ui.slot(g, gx + i % 3 * 18, y + i / 3 * 18);
         List<Ingredient> ingredients = recipe.getIngredients();
-        int columns = recipe instanceof IShapedRecipe<?> shaped ? shaped.getRecipeWidth() : 3;
+        int columns = recipe instanceof ShapedRecipe shaped ? shaped.getWidth() : 3;
         boolean cycle = !ClientConfig.get(ClientConfig.REDUCED_MOTION);
         for (int i = 0; i < ingredients.size(); i++) {
             int col = i % columns;
@@ -686,12 +691,13 @@ public class NotebookScreen extends Screen {
         if (!ServerCatalog.ready()) {
             return y + Ui.wrapped(g, Component.translatable("notebook.immersive_brewing.catalog.syncing"), x, y, w, p.muted());
         }
-        List<InfusionRecipe> list = knownPaths();
+        List<RecipeHolder<InfusionRecipe>> list = knownPaths();
         int servings = ClientGuide.preferredServings();
         y += Ui.wrapped(g, Component.translatable("notebook.immersive_brewing.recipes.intro", servings), x, y, w, p.muted()) + 4;
         boolean matched = false;
-        for (InfusionRecipe r : list) {
-            if (!matchesFilter(r)) continue;
+        for (RecipeHolder<InfusionRecipe> holder : list) {
+            if (!matchesFilter(holder)) continue;
+            InfusionRecipe r = holder.value();
             ItemStack out = r.getResultItem(minecraft.level.registryAccess());
             ItemStack in = r.input().stack(null);
             String name = out.getHoverName().getString().toLowerCase(Locale.ROOT);
@@ -716,26 +722,26 @@ public class NotebookScreen extends Screen {
         return y;
     }
 
-    private boolean matchesFilter(InfusionRecipe recipe) {
+    private boolean matchesFilter(RecipeHolder<InfusionRecipe> holder) {
         if (!filter.equals("favorites")) return true;
         for (ClientGuide.Favorite favorite : ClientGuide.favorites()) {
             var key = com.otectus.immersivebrewing.recipe.PlanKey.parse(favorite.key());
-            if (key != null && key.parts().stream().anyMatch(part -> part.source().equals(recipe.getId()))) return true;
+            if (key != null && key.parts().stream().anyMatch(part -> part.source().equals(holder.id()))) return true;
         }
         return false;
     }
 
-    private List<InfusionRecipe> knownPaths() {
+    private List<RecipeHolder<InfusionRecipe>> knownPaths() {
         RecipeManager recipes = minecraft.level.getRecipeManager();
         String language = minecraft.getLanguageManager().getSelected();
         if (knownFor.get() != recipes || knownCatalogGeneration != ServerCatalog.generation() || !language.equals(knownLanguage)) {
-            List<InfusionRecipe> list = new ArrayList<>();
-            for (InfusionRecipe r : recipes.getAllRecipesFor(ModRecipeTypes.INFUSION.get())) {
-                PlanIndex.Entry entry = ServerCatalog.entry(r.getId());
-                if (entry != null && (entry.status() == PlanIndex.Status.SUPPORTED || entry.status() == PlanIndex.Status.METADATA_ONLY)) list.add(r);
+            List<RecipeHolder<InfusionRecipe>> list = new ArrayList<>();
+            for (RecipeHolder<InfusionRecipe> holder : recipes.getAllRecipesFor(ModRecipeTypes.INFUSION.get())) {
+                PlanIndex.Entry entry = ServerCatalog.entry(holder.id());
+                if (entry != null && (entry.status() == PlanIndex.Status.SUPPORTED || entry.status() == PlanIndex.Status.METADATA_ONLY)) list.add(holder);
             }
             var access = minecraft.level.registryAccess();
-            list.sort(Comparator.comparing(r -> r.getResultItem(access).getHoverName().getString()));
+            list.sort(Comparator.comparing(h -> h.value().getResultItem(access).getHoverName().getString()));
             knownPaths = List.copyOf(list);
             knownFor = new WeakReference<>(recipes);
             knownLanguage = language;
@@ -755,7 +761,7 @@ public class NotebookScreen extends Screen {
         boolean matched = false;
         for (ReagentProfile r : BrewingDefinitions.client().reagentProfiles()) {
             for (var id : r.selector().ids()) {
-                var item = ForgeRegistries.ITEMS.getValue(id);
+                var item = BuiltInRegistries.ITEM.getOptional(id).orElse(null);
                 if (item == null) continue;
                 ItemStack stack = new ItemStack(item);
                 if (!q.isEmpty() && !stack.getHoverName().getString().toLowerCase(Locale.ROOT).contains(q)) continue;
@@ -806,10 +812,10 @@ public class NotebookScreen extends Screen {
             int color=switch(entry.status()) {
                 case SUPPORTED -> p.good(); case METADATA_ONLY -> p.accent(); case EXCLUDED -> p.muted(); case UNSUPPORTED -> p.bad();
             };
-            ItemStack output=minecraft==null||minecraft.level==null?ItemStack.EMPTY:minecraft.level.getRecipeManager().byKey(entry.recipe())
-                    .map(recipe->recipe.getResultItem(minecraft.level.registryAccess())).orElse(ItemStack.EMPTY);
-            boolean generic=output.getItem() instanceof net.minecraft.world.item.PotionItem
-                    &&net.minecraft.world.item.alchemy.PotionUtils.getPotion(output)==net.minecraft.world.item.alchemy.Potions.EMPTY;
+            ItemStack output = minecraft == null || minecraft.level == null ? ItemStack.EMPTY : minecraft.level.getRecipeManager().byKey(entry.recipe())
+                    .map(holder -> holder.value().getResultItem(minecraft.level.registryAccess())).orElse(ItemStack.EMPTY);
+            boolean generic = output.getItem() instanceof net.minecraft.world.item.PotionItem
+                    && PotionContentsService.potionHolder(output).isEmpty();
             Component name=output.isEmpty()?Component.translatable("notebook.immersive_brewing.compatibility.path"):
                     generic?Component.translatable(output.getItem().getDescriptionId()):output.getHoverName();
             int rowY=y;
@@ -884,7 +890,7 @@ public class NotebookScreen extends Screen {
 
     private Component replacementMessage(ItemStack output) {
         boolean replacement = minecraft != null && minecraft.level != null && knownPaths().stream()
-                .anyMatch(recipe -> PotionContentsService.sameCanonical(recipe.getResultItem(minecraft.level.registryAccess()), output));
+                .anyMatch(recipe -> PotionContentsService.sameCanonical(recipe.value().getResultItem(minecraft.level.registryAccess()), output));
         return Component.translatable(replacement ? "notebook.immersive_brewing.favorite.replacement_available"
                 : "notebook.immersive_brewing.favorite.inspect_replacement");
     }
@@ -943,7 +949,7 @@ public class NotebookScreen extends Screen {
             ResourceLocation id = decoded == null ? ResourceLocation.tryParse(value) : null;
             values[i] = decoded != null ? decoded
                     : value.startsWith("phase.") ? Component.translatable(value)
-                    : id != null && ForgeRegistries.ITEMS.containsKey(id) ? new ItemStack(ForgeRegistries.ITEMS.getValue(id)).getHoverName()
+                    : id != null && BuiltInRegistries.ITEM.containsKey(id) ? new ItemStack(BuiltInRegistries.ITEM.get(id)).getHoverName()
                     : Component.literal(value);
         }
         return Component.translatable(history.observation(), values);

@@ -9,7 +9,10 @@ import com.otectus.immersivebrewing.config.ServerConfig;
 import com.otectus.immersivebrewing.item.RecoveryBatchItem;
 import com.otectus.immersivebrewing.registry.ModItems;
 import com.otectus.immersivebrewing.session.SessionManager;
+import com.otectus.immersivebrewing.registry.ModDataComponents;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -29,11 +32,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
-import net.minecraftforge.common.capabilities.Capability;
-import net.minecraftforge.common.capabilities.ForgeCapabilities;
-import net.minecraftforge.common.util.LazyOptional;
-import net.minecraftforge.items.IItemHandler;
-import net.minecraftforge.network.NetworkHooks;
+import net.neoforged.neoforge.items.IItemHandler;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -95,14 +94,13 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
     protected net.minecraft.nbt.CompoundTag workshopView = new net.minecraft.nbt.CompoundTag();
     private long workshopViewRevision = -1;
 
-    private final Map<Direction, LazyOptional<IItemHandler>> sided = new EnumMap<>(Direction.class);
-    private LazyOptional<IItemHandler> unsided;
+    private final Map<Direction, IItemHandler> sided = new EnumMap<>(Direction.class);
+    private IItemHandler unsided;
 
     protected StationBlockEntity(BlockEntityType<?> type, BlockPos pos, BlockState state, int slots) {
         super(type, pos, state);
         this.inventory = new StationInventory(this, slots);
         this.finished = new boolean[slots];
-        createHandlers();
     }
 
     // ---- per-station rules ----
@@ -316,7 +314,7 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
 
     /** Opens the station's maintenance menu (the working view's inventory drawer, and the migration fallback). */
     public void openDrawer(ServerPlayer player) {
-        NetworkHooks.openScreen(player, this, buf -> buf.writeBlockPos(worldPosition));
+        ((ServerPlayer) player).openMenu(this, buf -> buf.writeBlockPos(worldPosition));
     }
 
     /** The part the player's look ray meets first (in model pixels), or null. */
@@ -352,7 +350,7 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
             notice(player, Component.translatable("notice.immersive_brewing.recovery.not_empty"), true);
             return;
         }
-        JobLedger restored = RecoveryBatchItem.ledger(held).orElse(null);
+        JobLedger restored = RecoveryBatchItem.ledger(held, level != null ? level.registryAccess() : LedgerCodec.defaultRegistries()).orElse(null);
         if (restored == null) {
             notice(player, Component.translatable("notice.immersive_brewing.recovery.damaged"), true);
             return;
@@ -398,7 +396,7 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
         leases.clear();
         if (level.getServer() != null) com.otectus.immersivebrewing.interaction.WorkshopPresence.stationRemoved(level.dimension(), worldPosition, level.getServer());
         if (ledger != null) {
-            ItemStack recovery = RecoveryBatchItem.create(new ItemStack(ModItems.RECOVERY_BATCH.get()), stationId(), ledger, recoverySummary());
+            ItemStack recovery = RecoveryBatchItem.create(new ItemStack(ModItems.RECOVERY_BATCH.get()), stationId(), ledger, recoverySummary(), level.registryAccess());
             Containers.dropItemStack(level, worldPosition.getX() + 0.5, worldPosition.getY() + 0.5, worldPosition.getZ() + 0.5, recovery);
             ledger = null;
         }
@@ -810,7 +808,7 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
                 if (slot.isEmpty()) {
                     contents.set(c, left);
                     left = ItemStack.EMPTY;
-                } else if (ItemStack.isSameItemSameTags(slot, left) && slot.getCount() < slot.getMaxStackSize()) {
+                } else if (ItemStack.isSameItemSameComponents(slot, left) && slot.getCount() < slot.getMaxStackSize()) {
                     int move = Math.min(left.getCount(), slot.getMaxStackSize() - slot.getCount());
                     contents.set(c, slot.copyWithCount(slot.getCount() + move));
                     left = left.copyWithCount(left.getCount() - move);
@@ -890,19 +888,19 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
     // ---- persistence ----
 
     @Override
-    public void load(CompoundTag tag) {
-        super.load(tag);
+    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.loadAdditional(tag, registries);
         if (tag.hasUUID("Incarnation")) incarnation = tag.getUUID("Incarnation");
         visualRevision = Math.max(visualRevision, tag.getLong("VisualRevision"));
         effectSequence = Math.max(effectSequence, tag.getLong("EffectSequence"));
-        if (tag.contains("Inventory", Tag.TAG_COMPOUND)) inventory.deserializeNBT(tag.getCompound("Inventory"));
+        if (tag.contains("Inventory", Tag.TAG_COMPOUND)) inventory.deserializeNBT(registries, tag.getCompound("Inventory"));
         if (tag.contains("FuelCharges", Tag.TAG_ANY_NUMERIC)) fuelCharges = Math.max(0, tag.getInt("FuelCharges"));
         if (tag.contains("Ledger", Tag.TAG_COMPOUND)) {
-            ledger = LedgerCodec.load(tag.getCompound("Ledger"));
+            ledger = LedgerCodec.load(tag.getCompound("Ledger"), registries);
         } else if (tag.contains("Inventory", Tag.TAG_COMPOUND)) {
             ledger = null;
         }
-        if (tag.contains("LastResult", Tag.TAG_COMPOUND)) lastResult = StationResult.load(tag.getCompound("LastResult"));
+        if (tag.contains("LastResult", Tag.TAG_COMPOUND)) lastResult = StationResult.load(tag.getCompound("LastResult"), registries);
         statusComparator = tag.getBoolean("StatusComparator");
         if (tag.contains("Finished", Tag.TAG_BYTE_ARRAY)) {
             byte[] bytes = tag.getByteArray("Finished");
@@ -912,7 +910,7 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
             acceptWorkshopSnapshot(tag.getLong("WorkshopRevision"), tag.getCompound("Workshop"));
         }
         if (tag.contains("View", Tag.TAG_COMPOUND)) {
-            StationView incoming = StationView.load(tag.getCompound("View"));
+            StationView incoming = StationView.load(tag.getCompound("View"), registries);
             // Full inventory updates may race a compact visual packet; retain the newest pose.
             if (incoming.visual().incarnation().equals(view.visual().incarnation())
                     && incoming.visual().revision() < view.visual().revision()) incoming = incoming.withVisual(view.visual());
@@ -921,17 +919,17 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
     }
 
     @Override
-    protected void saveAdditional(CompoundTag tag) {
-        super.saveAdditional(tag);
+    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.saveAdditional(tag, registries);
         tag.putUUID("Incarnation", incarnation);
         tag.putLong("VisualRevision", visualRevision);
         tag.putLong("EffectSequence", effectSequence);
         SessionManager.flush(this);
         flushProcess();
-        tag.put("Inventory", inventory.serializeNBT());
+        tag.put("Inventory", inventory.serializeNBT(registries));
         tag.putInt("FuelCharges", fuelCharges);
-        if (ledger != null) tag.put("Ledger", LedgerCodec.save(ledger));
-        if (lastResult != null) tag.put("LastResult", lastResult.save());
+        if (ledger != null) tag.put("Ledger", LedgerCodec.save(ledger, registries));
+        if (lastResult != null) tag.put("LastResult", lastResult.save(registries));
         tag.putBoolean("StatusComparator", statusComparator);
         byte[] bytes = new byte[finished.length];
         for (int i = 0; i < finished.length; i++) bytes[i] = (byte) (finished[i] ? 1 : 0);
@@ -955,11 +953,11 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
     // ---- client sync ----
 
     @Override
-    public CompoundTag getUpdateTag() {
+    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
         CompoundTag tag = new CompoundTag();
-        tag.put("Inventory", inventory.serializeNBT());
+        tag.put("Inventory", inventory.serializeNBT(registries));
         tag.putInt("FuelCharges", fuelCharges);
-        tag.put("View", buildView().save());
+        tag.put("View", buildView().save(registries));
         byte[] bytes = new byte[finished.length];
         for (int i = 0; i < finished.length; i++) bytes[i] = (byte) (finished[i] ? 1 : 0);
         tag.putByteArray("Finished", bytes);
@@ -991,33 +989,23 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
 
     // ---- capabilities ----
 
-    private void createHandlers() {
-        for (Direction d : Direction.values()) {
-            final Direction side = d;
-            sided.put(d, LazyOptional.of(() -> new AutomationHandler(this, side)));
-        }
-        unsided = LazyOptional.of(() -> new AutomationHandler(this, null));
+    @Override
+    protected void collectImplicitComponents(DataComponentMap.Builder builder) {
+        super.collectImplicitComponents(builder);
+        if (fuelCharges > 0) builder.set(ModDataComponents.FUEL_CHARGES.get(), fuelCharges);
     }
 
     @Override
-    public <T> @NotNull LazyOptional<T> getCapability(@NotNull Capability<T> cap, @Nullable Direction side) {
-        if (cap == ForgeCapabilities.ITEM_HANDLER && !remove) {
-            return side == null ? unsided.cast() : sided.get(side).cast();
-        }
-        return super.getCapability(cap, side);
+    protected void applyImplicitComponents(BlockEntity.DataComponentInput input) {
+        super.applyImplicitComponents(input);
+        Integer charges = input.get(ModDataComponents.FUEL_CHARGES.get());
+        if (charges != null && charges > 0) fuelCharges = Math.max(fuelCharges, charges);
     }
 
-    @Override
-    public void invalidateCaps() {
-        super.invalidateCaps();
-        sided.values().forEach(LazyOptional::invalidate);
-        unsided.invalidate();
-    }
-
-    @Override
-    public void reviveCaps() {
-        super.reviveCaps();
-        createHandlers();
+    public IItemHandler itemHandler(@Nullable Direction side) {
+        if (side != null) return sided.computeIfAbsent(side, s -> new AutomationHandler(this, s));
+        if (unsided == null) unsided = new AutomationHandler(this, null);
+        return unsided;
     }
 
     boolean automationAllowedIn() {

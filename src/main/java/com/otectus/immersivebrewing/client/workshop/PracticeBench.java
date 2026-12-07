@@ -25,7 +25,8 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.alchemy.PotionUtils;
+import com.otectus.immersivebrewing.batch.LedgerCodec;
+import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
 import org.jetbrains.annotations.Nullable;
 
@@ -478,8 +479,8 @@ public final class PracticeBench {
                 CompoundTag k = new CompoundTag();
                 kettle.writeSnapshot(k);
                 t.put("kettle", k);
-                ItemStack practiceOutput = ItemStack.of(practice.getCompound("output"));
-                if (!practiceOutput.isEmpty()) t.put("jobOutput", practiceOutput.save(new CompoundTag()));
+                ItemStack practiceOutput = LedgerCodec.loadStack(practice.getCompound("output"));
+                if (!practiceOutput.isEmpty()) t.put("jobOutput", LedgerCodec.saveStack(practiceOutput));
                 if (pourQueue > 0 || fillQueue > 0) {
                     // The practice queue is timed in this client's own steps; the transfer view reads game time.
                     var level = Minecraft.getInstance().level;
@@ -491,12 +492,12 @@ public final class PracticeBench {
                 t.put("doseItems", practice.getList("doseItems", Tag.TAG_STRING).copy());
                 t.putIntArray("stageColors", practice.getIntArray("stageColors"));
                 ListTag portions = new ListTag();
-                ItemStack input = ItemStack.of(practice.getCompound("input"));
-                ItemStack output = ItemStack.of(practice.getCompound("output"));
-                if (input.isEmpty()) input = PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.WATER);
+                ItemStack input = LedgerCodec.loadStack(practice.getCompound("input"));
+                ItemStack output = LedgerCodec.loadStack(practice.getCompound("output"));
+                if (input.isEmpty()) input = PotionContents.createItemStack(Items.POTION, Potions.WATER);
                 for (int i = 0; i < kettle.portions(); i++) {
                     ItemStack shown = kettle.portion(i) == KettleProcess.Portion.READY && !output.isEmpty() ? output : input;
-                    CompoundTag item = shown.save(new CompoundTag());
+                    CompoundTag item = LedgerCodec.saveStack(shown);
                     portions.add(item);
                 }
                 t.put("portionItems", portions);

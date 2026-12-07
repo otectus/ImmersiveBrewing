@@ -1,5 +1,6 @@
 package com.otectus.immersivebrewing.client;
 
+import com.otectus.immersivebrewing.ImmersiveBrewing;
 import com.otectus.immersivebrewing.block.ApothecaryRackBlock;
 import com.otectus.immersivebrewing.blockentity.*;
 import com.otectus.immersivebrewing.client.screen.Ui;
@@ -7,15 +8,16 @@ import com.otectus.immersivebrewing.config.ClientConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.BlockHitResult;
-import net.minecraftforge.client.event.RegisterGuiOverlaysEvent;
-import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
-import net.minecraftforge.fml.ModList;
+import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
+import net.neoforged.fml.ModList;
 import java.util.List;
 
 /** Uses the engine's occluded reach-limited target; never performs a longer through-wall search. */
 public final class StationInspection {
-    public static void register(RegisterGuiOverlaysEvent event) {
-        event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "station_inspection", (gui, graphics, partial, width, height) -> {
+    public static void register(RegisterGuiLayersEvent event) {
+        event.registerAbove(VanillaGuiLayers.HOTBAR, ImmersiveBrewing.id("station_inspection"), (graphics, deltaTracker) -> {
+            int width = graphics.guiWidth();
             var mc = Minecraft.getInstance();
             if (!ClientConfig.get(ClientConfig.INSPECTION_HINTS) || ModList.get().isLoaded("jade") || mc.screen != null
                     || mc.level == null || mc.player == null || mc.options.hideGui || !(mc.hitResult instanceof BlockHitResult hit)) return;

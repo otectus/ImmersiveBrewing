@@ -1,7 +1,7 @@
 package com.otectus.immersivebrewing.item;
 
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.items.IItemHandlerModifiable;
+import net.neoforged.neoforge.items.IItemHandlerModifiable;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
@@ -44,7 +44,7 @@ public final class CarrierItemHandler implements IItemHandlerModifiable {
         ItemStack existing = contents.get(slot);
         int limit = Math.min(getSlotLimit(slot), stack.getMaxStackSize());
         if (!existing.isEmpty()) {
-            if (!ItemStack.isSameItemSameTags(existing, stack)) return stack;
+            if (!ItemStack.isSameItemSameComponents(existing, stack)) return stack;
             limit -= existing.getCount();
         }
         if (limit <= 0) return stack;

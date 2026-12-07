@@ -3,7 +3,7 @@ package com.otectus.immersivebrewing.client.guide;
 import com.otectus.immersivebrewing.config.ServerConfig;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
-import net.minecraftforge.fml.ModList;
+import net.neoforged.fml.ModList;
 import vazkii.patchouli.api.IComponentRenderContext;
 
 import java.util.ArrayList;

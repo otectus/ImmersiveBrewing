@@ -1,9 +1,11 @@
 package com.otectus.immersivebrewing.block;
 
+import com.mojang.serialization.MapCodec;
 import com.otectus.immersivebrewing.blockentity.BrewersKettleBlockEntity;
 import com.otectus.immersivebrewing.registry.ModBlockEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
@@ -15,6 +17,7 @@ import org.jetbrains.annotations.Nullable;
  * lectern on the left, paddle hook and iron by-product drawer on the right.
  */
 public class BrewersKettleBlock extends StationBlock {
+    public static final MapCodec<BrewersKettleBlock> CODEC = simpleCodec(BrewersKettleBlock::new);
     private static final StationShape SHAPE = new StationShape(
             new double[] {1.0, 0.0, 1.0, 15.0, 2.0, 15.0},   // shared 14x14 slate base & chamfer
             new double[] {1.0, 2.0, 1.0, 15.0, 4.5, 14.0},   // wrought-iron firebox
@@ -41,6 +44,11 @@ public class BrewersKettleBlock extends StationBlock {
 
     public BrewersKettleBlock(Properties properties) {
         super(properties);
+    }
+
+    @Override
+    protected MapCodec<? extends BaseEntityBlock> codec() {
+        return CODEC;
     }
 
     @Override

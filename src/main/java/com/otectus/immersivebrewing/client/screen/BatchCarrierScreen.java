@@ -82,7 +82,6 @@ public class BatchCarrierScreen extends AbstractContainerScreen<BatchCarrierMenu
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        renderBackground(g);
         super.render(g, mouseX, mouseY, partialTick);
         renderTooltip(g, mouseX, mouseY);
         if (font.width(title) > imageWidth - 16 && Ui.inside(mouseX, mouseY, leftPos + 8, topPos + 6, imageWidth - 16, 10)) {
@@ -105,12 +104,12 @@ public class BatchCarrierScreen extends AbstractContainerScreen<BatchCarrierMenu
                 g.fill(x, y, x + 16, y + 16, 0x88707070);
             }
             ItemStack actual = slot.getItem();
-            boolean missing = !ghost.isEmpty() && (actual.isEmpty() || !ItemStack.isSameItemSameTags(ghost, actual) || actual.getCount() < ghost.getCount());
+            boolean missing = !ghost.isEmpty() && (actual.isEmpty() || !ItemStack.isSameItemSameComponents(ghost, actual) || actual.getCount() < ghost.getCount());
             if (missing) {
                 g.drawString(font, "!", x + 11, y - 3, Ui.palette().bad(), true);
                 if (menu.selected() == i) {
                     String key = actual.isEmpty() ? "screen.immersive_brewing.carrier.missing"
-                            : !ItemStack.isSameItemSameTags(ghost, actual) ? "screen.immersive_brewing.carrier.different"
+                            : !ItemStack.isSameItemSameComponents(ghost, actual) ? "screen.immersive_brewing.carrier.different"
                             : "screen.immersive_brewing.carrier.count_short";
                     // Full mismatch text stays in the selected-slot tooltip/narration;
                     // never draw it over the player inventory.

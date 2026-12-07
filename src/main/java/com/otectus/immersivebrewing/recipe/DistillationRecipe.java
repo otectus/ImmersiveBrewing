@@ -1,36 +1,40 @@
 package com.otectus.immersivebrewing.recipe;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
+import com.mojang.serialization.JsonOps;
+import com.mojang.serialization.MapCodec;
 import com.otectus.immersivebrewing.data.Json;
 import com.otectus.immersivebrewing.registry.ModRecipeSerializers;
 import com.otectus.immersivebrewing.registry.ModRecipeTypes;
-import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.Container;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.RecipeInput;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.Set;
 
 /**
- * {@code type: immersive_brewing:distillation} (spec 9.1, 16.1): an explicitly supported purification policy. A group of
- * {@code group_size} identical, unrefined potions becomes {@code yield} of the same potion with improved, capped
- * craftsmanship; the sacrificed potions return {@code container}. The server's own cap narrows {@code quality_cap}.
+ * {@code type: immersive_brewing:distillation} (spec 9.1, 16.1): an explicitly supported purification policy.
  */
-public final class DistillationRecipe implements Recipe<Container> {
+public final class DistillationRecipe implements Recipe<RecipeInput> {
     private static final Set<String> KNOWN = Set.of("type", "schema_version", "input", "group_size", "yield", "fuel_charges",
-            "quality_cap", "container", "conditions", "forge:conditions", "group");
+            "quality_cap", "container", "conditions", "neoforge:conditions", "group");
 
-    private final ResourceLocation id;
     private final PotionMatcher input;
     private final int groupSize;
     private final int yield;
@@ -38,8 +42,7 @@ public final class DistillationRecipe implements Recipe<Container> {
     private final int qualityCap;
     private final Item container;
 
-    public DistillationRecipe(ResourceLocation id, PotionMatcher input, int groupSize, int yield, int fuelCharges, int qualityCap, Item container) {
-        this.id = id;
+    public DistillationRecipe(PotionMatcher input, int groupSize, int yield, int fuelCharges, int qualityCap, Item container) {
         this.input = input;
         this.groupSize = groupSize;
         this.yield = yield;
@@ -73,12 +76,12 @@ public final class DistillationRecipe implements Recipe<Container> {
     }
 
     @Override
-    public boolean matches(Container c, Level level) {
+    public boolean matches(RecipeInput c, Level level) {
         return false;
     }
 
     @Override
-    public ItemStack assemble(Container c, RegistryAccess access) {
+    public ItemStack assemble(RecipeInput c, HolderLookup.Provider registries) {
         return ItemStack.EMPTY;
     }
 
@@ -88,18 +91,13 @@ public final class DistillationRecipe implements Recipe<Container> {
     }
 
     @Override
-    public ItemStack getResultItem(RegistryAccess access) {
+    public ItemStack getResultItem(HolderLookup.Provider registries) {
         return ItemStack.EMPTY;
     }
 
     @Override
     public boolean isSpecial() {
         return true;
-    }
-
-    @Override
-    public ResourceLocation getId() {
-        return id;
     }
 
     @Override
@@ -114,14 +112,38 @@ public final class DistillationRecipe implements Recipe<Container> {
 
     static Item item(JsonObject json, String field) {
         ResourceLocation id = Json.id(json, "item");
-        Item item = ForgeRegistries.ITEMS.getValue(id);
+        Item item = BuiltInRegistries.ITEM.getOptional(id).orElse(null);
         if (item == null || item == Items.AIR) throw new JsonParseException(field + ".item: unknown item " + id);
         return item;
     }
 
     public static final class Serializer implements RecipeSerializer<DistillationRecipe> {
+        private static final MapCodec<DistillationRecipe> CODEC = MapCodec.assumeMapUnsafe(Codec.PASSTHROUGH.flatXmap(
+                dyn -> {
+                    try {
+                        JsonElement el = dyn.convert(JsonOps.INSTANCE).getValue();
+                        return DataResult.success(fromJson(Json.object(el, "root")));
+                    } catch (RuntimeException e) {
+                        return DataResult.error(e::getMessage);
+                    }
+                },
+                recipe -> DataResult.error(() -> "DistillationRecipe encoding is not supported")
+        ));
+
+        private static final StreamCodec<RegistryFriendlyByteBuf, DistillationRecipe> STREAM_CODEC = StreamCodec.of(
+                Serializer::toNetwork, Serializer::fromNetwork);
+
         @Override
-        public DistillationRecipe fromJson(ResourceLocation id, JsonObject json) {
+        public MapCodec<DistillationRecipe> codec() {
+            return CODEC;
+        }
+
+        @Override
+        public StreamCodec<RegistryFriendlyByteBuf, DistillationRecipe> streamCodec() {
+            return STREAM_CODEC;
+        }
+
+        public static DistillationRecipe fromJson(JsonObject json) {
             int schema = Json.integer(json, "schema_version", 1, 1, 1000);
             if (schema > 1) throw new JsonParseException("schema_version: " + schema + " is newer than this version understands (1)");
             PotionMatcher input = PotionMatcher.parse(Json.object(json, "input"), "input");
@@ -131,24 +153,22 @@ public final class DistillationRecipe implements Recipe<Container> {
             int fuel = Json.integer(json, "fuel_charges", 1, 1, 20);
             int cap = Json.integer(json, "quality_cap", 70, 35, 89);
             Item container = item(Json.object(json, "container"), "container");
-            for (String f : Json.unknown(json, KNOWN)) com.otectus.immersivebrewing.ImmersiveBrewing.LOGGER.warn("Immersive Brewing: recipe {}: {}: unknown field ignored", id, f);
-            return new DistillationRecipe(id, input, group, yield, fuel, cap, container);
+            for (String f : Json.unknown(json, KNOWN)) com.otectus.immersivebrewing.ImmersiveBrewing.LOGGER.warn("Immersive Brewing: distillation recipe: {}: unknown field ignored", f);
+            return new DistillationRecipe(input, group, yield, fuel, cap, container);
         }
 
-        @Override
-        public DistillationRecipe fromNetwork(ResourceLocation id, FriendlyByteBuf buf) {
-            return new DistillationRecipe(id, PotionMatcher.read(buf), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(),
-                    buf.readById(BuiltInRegistries.ITEM));
+        public static DistillationRecipe fromNetwork(RegistryFriendlyByteBuf buf) {
+            return new DistillationRecipe(PotionMatcher.read(buf), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(),
+                    ByteBufCodecs.registry(Registries.ITEM).decode(buf));
         }
 
-        @Override
-        public void toNetwork(FriendlyByteBuf buf, DistillationRecipe r) {
+        public static void toNetwork(RegistryFriendlyByteBuf buf, DistillationRecipe r) {
             r.input.write(buf);
             buf.writeVarInt(r.groupSize);
             buf.writeVarInt(r.yield);
             buf.writeVarInt(r.fuelCharges);
             buf.writeVarInt(r.qualityCap);
-            buf.writeId(BuiltInRegistries.ITEM, r.container);
+            ByteBufCodecs.registry(Registries.ITEM).encode(buf, r.container);
         }
     }
 }

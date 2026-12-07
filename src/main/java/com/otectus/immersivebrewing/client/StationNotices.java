@@ -3,19 +3,19 @@ package com.otectus.immersivebrewing.client;
 import com.otectus.immersivebrewing.ImmersiveBrewing;
 import com.otectus.immersivebrewing.config.ClientConfig;
 import net.minecraft.Util;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.client.event.RegisterGuiOverlaysEvent;
-import net.minecraftforge.client.gui.overlay.ForgeGui;
-import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayDeque;
@@ -28,7 +28,7 @@ import java.util.List;
  * hotbar, newest lowest, each for the configured time; a repeated message refreshes instead of stacking, and failures
  * are marked. Every notice is also narrated. With {@code stationNotices} off, messages go to the action bar.
  */
-@Mod.EventBusSubscriber(modid = ImmersiveBrewing.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = ImmersiveBrewing.MOD_ID, bus = EventBusSubscriber.Bus.GAME, value = Dist.CLIENT)
 public final class StationNotices {
     private static final int MAX_NOTICES = 3;
     private static final int MAX_LINES = 2;
@@ -84,8 +84,8 @@ public final class StationNotices {
         mc.getNarrator().sayNow(line);
     }
 
-    static void register(RegisterGuiOverlaysEvent event) {
-        event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "station_notices", StationNotices::render);
+    static void register(RegisterGuiLayersEvent event) {
+        event.registerAbove(VanillaGuiLayers.HOTBAR, ImmersiveBrewing.id("station_notices"), StationNotices::render);
     }
 
     public static boolean visible() {
@@ -93,7 +93,9 @@ public final class StationNotices {
         return NOTICES.stream().anyMatch(notice->now-notice.shownMs()<life);
     }
 
-    private static void render(ForgeGui gui, GuiGraphics g, float partialTick, int width, int height) {
+    private static void render(GuiGraphics g, DeltaTracker deltaTracker) {
+        int width = g.guiWidth();
+        int height = g.guiHeight();
         long now = Util.getMillis();
         if (NOTICES.isEmpty()) return;
         long life = ClientConfig.get(ClientConfig.NOTICE_SECONDS) * 1000L;

@@ -2,13 +2,13 @@ package com.otectus.immersivebrewing.data;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -44,7 +44,7 @@ public record Exclusions(Set<ResourceLocation> items, Set<ResourceLocation> item
     }
 
     public boolean excludesItem(Item item) {
-        ResourceLocation id = ForgeRegistries.ITEMS.getKey(item);
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(item);
         if (id != null && items.contains(id)) return true;
         if (itemTags.isEmpty()) return false;
         for (ResourceLocation tag : itemTags) {

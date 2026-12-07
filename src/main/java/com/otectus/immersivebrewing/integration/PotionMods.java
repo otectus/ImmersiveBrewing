@@ -2,7 +2,7 @@ package com.otectus.immersivebrewing.integration;
 
 import com.otectus.immersivebrewing.ImmersiveBrewing;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraftforge.fml.ModList;
+import net.neoforged.fml.ModList;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -11,14 +11,14 @@ import java.util.List;
 /**
  * The third-party potion mods Immersive Brewing ships data for (spec 18, "broader mod support"): plans for their
  * registered brewing recipes, reagent profiles, effect policies and Alembic recipes under {@code compat/<modid>/}, each
- * file loaded only with its mod ({@code forge:mod_loaded}). No class of theirs is referenced, so nothing here can load
- * without them; their brewing reaches the Kettle through Forge's brewing registry like any other recipe.
+ * file loaded only with its mod ({@code neoforge:mod_loaded}). No class of theirs is referenced, so nothing here can load
+ * without them; their brewing reaches the Kettle through NeoForge's potion brewing registry like any other recipe.
  */
 public final class PotionMods {
     /** Original 1.0–1.4 integrations: Apothecary, Potions, Potions And More Potions, PotionsMaster, RPG Potions. */
     public static final List<String> IDS = List.of("apothecary", "morepotions", "potionsmaster", "rpg_potions");
 
-    /** 1.4.1 Forge registry-backed mod integrations shipped under {@code compat/<modid>/}. */
+    /** 1.4.1 registry-backed mod integrations shipped under {@code compat/<modid>/}. */
     public static final List<String> EXTENDED_IDS = List.of(
             "apotheosis", "alexsmobs", "alexscaves", "irons_spellbooks",
             "brewing_notes", "floral_tonics_and_tinctures",

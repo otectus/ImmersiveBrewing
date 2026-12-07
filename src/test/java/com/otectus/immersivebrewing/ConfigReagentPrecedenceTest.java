@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * family references, material/profile reuse, exact diagnostics, and datapack/config precedence & overrides.
  */
 class ConfigReagentPrecedenceTest {
-    private static final ResourceLocation CUSTOM_FAMILY_ID = new ResourceLocation("example_alchemy", "gentle_eddies");
+    private static final ResourceLocation CUSTOM_FAMILY_ID = ResourceLocation.fromNamespaceAndPath("example_alchemy", "gentle_eddies");
     private static final Map<ResourceLocation, ReactionFamilyDefinition> FAMILIES = Map.of(
             ReactionFamily.GENERIC.id(), ReactionFamilyDefinition.GENERIC,
             ReactionFamily.LIGHT_FOAM.id(), ReactionFamilyDefinition.ofPreset(ReactionFamily.LIGHT_FOAM),
@@ -55,12 +55,12 @@ class ConfigReagentPrecedenceTest {
 
     @Test
     void parsesShortMappingsWithBuiltInAndCustomFamiliesMaterialPresetsAndExistingProfile() {
-        ResourceLocation sugarProfileId = new ResourceLocation("immersive_brewing", "sugar");
+        ResourceLocation sugarProfileId = ResourceLocation.fromNamespaceAndPath("immersive_brewing", "sugar");
         ReagentProfile sugarBase = new ReagentProfile(
                 sugarProfileId, 0,
-                new Selector(Set.of(new ResourceLocation("minecraft", "sugar")), Set.of(), Set.of(), Set.of()),
+                new Selector(Set.of(ResourceLocation.fromNamespaceAndPath("minecraft", "sugar")), Set.of(), Set.of(), Set.of()),
                 new ReagentProfile.Preparation(PreparationMode.CRYSTALLINE, 220, 0.62, 0.80, 0.72, 0.88),
-                new ReagentProfile.Reaction(new ResourceLocation("immersive_brewing", "light_foam"), 0.08, 1.25));
+                new ReagentProfile.Reaction(ResourceLocation.fromNamespaceAndPath("immersive_brewing", "light_foam"), 0.08, 1.25));
 
         List<String> lines = List.of(
                 "mod_a:shard = light_foam, crystalline",
@@ -69,7 +69,7 @@ class ConfigReagentPrecedenceTest {
 
         ConfigReagentMappings.Compiled compiled = ConfigReagentMappings.compile(
                 lines,
-                id -> id.equals(new ResourceLocation("mod_a", "shard")),
+                id -> id.equals(ResourceLocation.fromNamespaceAndPath("mod_a", "shard")),
                 FAMILIES,
                 List.of(sugarBase),
                 List.of());
@@ -81,7 +81,7 @@ class ConfigReagentPrecedenceTest {
         assertEquals(PreparationMode.CRYSTALLINE, shard.preparation().mode());
         assertFalse(shard.operatorOverride());
         assertEquals("serverconfig:reagents.mappings[0]", shard.provenance());
-        assertTrue(shard.selector().ids().contains(new ResourceLocation("mod_a", "shard")));
+        assertTrue(shard.selector().ids().contains(ResourceLocation.fromNamespaceAndPath("mod_a", "shard")));
 
         ReagentProfile herb = compiled.reagents().get(1);
         assertTrue(herb.operatorOverride());
@@ -90,7 +90,7 @@ class ConfigReagentPrecedenceTest {
         assertEquals(0.9, herb.reaction().sensitivity(), 1e-9);
         assertEquals(0.62, herb.preparation().endpointLow(), 1e-9);
         assertEquals(0.80, herb.preparation().endpointHigh(), 1e-9);
-        assertTrue(herb.selector().tags().contains(new ResourceLocation("mod_a", "herbs")));
+        assertTrue(herb.selector().tags().contains(ResourceLocation.fromNamespaceAndPath("mod_a", "herbs")));
 
         // Verify matching workshop brewing profiles point at the intended reaction families.
         WorkshopProfile w0 = compiled.workshop().stream()
@@ -106,17 +106,17 @@ class ConfigReagentPrecedenceTest {
 
     @Test
     void precedenceFollowsExistingLayersUnlessOperatorOverrideIsSet() {
-        ResourceLocation item = new ResourceLocation("apothecary", "test_herb");
-        ResourceLocation tag = new ResourceLocation("apothecary", "herbs");
+        ResourceLocation item = ResourceLocation.fromNamespaceAndPath("apothecary", "test_herb");
+        ResourceLocation tag = ResourceLocation.fromNamespaceAndPath("apothecary", "herbs");
 
         ReagentProfile shippedTag = new ReagentProfile(
-                new ResourceLocation("immersive_brewing", "compat/apothecary/herb_tag"),
+                ResourceLocation.fromNamespaceAndPath("immersive_brewing", "compat/apothecary/herb_tag"),
                 0,
                 new Selector(Set.of(), Set.of(tag), Set.of(), Set.of()),
                 null,
                 ReagentProfile.Reaction.DEFAULT);
         ReagentProfile shippedItem = new ReagentProfile(
-                new ResourceLocation("immersive_brewing", "compat/apothecary/test_herb"),
+                ResourceLocation.fromNamespaceAndPath("immersive_brewing", "compat/apothecary/test_herb"),
                 0,
                 new Selector(Set.of(item), Set.of(), Set.of(), Set.of()),
                 null,
@@ -169,7 +169,7 @@ class ConfigReagentPrecedenceTest {
                         "minecraft:sugar = nonexistent:family",
                         "minecraft:sugar = light_foam, unknown_material"
                 ),
-                id -> id.equals(new ResourceLocation("minecraft", "sugar")),
+                id -> id.equals(ResourceLocation.fromNamespaceAndPath("minecraft", "sugar")),
                 FAMILIES,
                 List.of(),
                 List.of());
@@ -179,9 +179,9 @@ class ConfigReagentPrecedenceTest {
         assertTrue(bad.errors().get(2).contains("reagents.mappings[2]"));
         assertTrue(bad.errors().get(3).contains("reagents.mappings[3]"));
 
-        assertEquals("apothecary", PotionMods.compatModOf(new ResourceLocation("immersive_brewing", "compat/apothecary/foo")));
-        assertEquals("apotheosis", PotionMods.compatModOf(new ResourceLocation("immersive_brewing", "compat/apotheosis/bar")));
-        assertNull(PotionMods.compatModOf(new ResourceLocation("user_pack", "custom_reagent")));
-        assertNull(PotionMods.compatModOf(new ResourceLocation("immersive_brewing", "nether_wart")));
+        assertEquals("apothecary", PotionMods.compatModOf(ResourceLocation.fromNamespaceAndPath("immersive_brewing", "compat/apothecary/foo")));
+        assertEquals("apotheosis", PotionMods.compatModOf(ResourceLocation.fromNamespaceAndPath("immersive_brewing", "compat/apotheosis/bar")));
+        assertNull(PotionMods.compatModOf(ResourceLocation.fromNamespaceAndPath("user_pack", "custom_reagent")));
+        assertNull(PotionMods.compatModOf(ResourceLocation.fromNamespaceAndPath("immersive_brewing", "nether_wart")));
     }
 }

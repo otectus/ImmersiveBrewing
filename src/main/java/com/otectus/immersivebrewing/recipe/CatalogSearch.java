@@ -9,8 +9,8 @@ import com.otectus.immersivebrewing.potion.PotionContentsService;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.alchemy.PotionUtils;
-import net.minecraftforge.registries.ForgeRegistries;
+import com.otectus.immersivebrewing.potion.PotionContentsService;
+import net.minecraft.core.registries.BuiltInRegistries;
 import java.util.*;
 
 /** Server-thread search scheduler: at most 256 candidate inspections per tick across all viewers, with cached catalogs.
@@ -133,10 +133,10 @@ public final class CatalogSearch {
     }
     private static boolean matches(BrewPlan plan,String query,List<String> aliases) {
         StringBuilder text=new StringBuilder(plan.output().getHoverName().getString()).append(' ')
-                .append(ForgeRegistries.ITEMS.getKey(plan.output().getItem())).append(' ')
-                .append(ForgeRegistries.POTIONS.getKey(PotionUtils.getPotion(plan.output())));
-        for(var effect:PotionUtils.getMobEffects(plan.output())) text.append(' ').append(ForgeRegistries.MOB_EFFECTS.getKey(effect.getEffect()));
-        for(var step:plan.steps()) text.append(' ').append(step.source()).append(' ').append(ForgeRegistries.ITEMS.getKey(step.reagent()))
+                .append(BuiltInRegistries.ITEM.getKey(plan.output().getItem())).append(' ')
+                .append(PotionContentsService.potionKey(plan.output()));
+        for(var effect:PotionContentsService.allEffects(plan.output())) text.append(' ').append(BuiltInRegistries.MOB_EFFECT.getKey(effect.getEffect().value()));
+        for(var step:plan.steps()) text.append(' ').append(step.source()).append(' ').append(BuiltInRegistries.ITEM.getKey(step.reagent()))
                 .append(' ').append(new ItemStack(step.reagent()).getHoverName().getString());
         String hay=text.toString().toLowerCase(Locale.ROOT);
         return hay.contains(query) || aliases.stream().anyMatch(hay::contains);

@@ -19,9 +19,9 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.registries.ForgeRegistries;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -100,8 +100,11 @@ public class ResultScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {}
+
+    @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        renderBackground(g);
+        super.renderBackground(g, mouseX, mouseY, partialTick);
         Ui.panel(g, px, py, pw, ph);
         content.begin(g);
         int bottom = drawResult(g);
@@ -254,8 +257,8 @@ public class ResultScreen extends Screen {
     }
 
     @Override
-    public boolean mouseScrolled(double mx, double my, double delta) {
-        return content.wheel(mx, my, delta) || super.mouseScrolled(mx, my, delta);
+    public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
+        return content.wheel(mx, my, scrollY) || super.mouseScrolled(mx, my, scrollX, scrollY);
     }
 
     @Override
@@ -297,7 +300,7 @@ public class ResultScreen extends Screen {
 
     private static ItemStack item(String id) {
         ResourceLocation rl = ResourceLocation.tryParse(id);
-        if (rl == null || !ForgeRegistries.ITEMS.containsKey(rl)) return ItemStack.EMPTY;
-        return new ItemStack(ForgeRegistries.ITEMS.getValue(rl));
+        if (rl == null || !BuiltInRegistries.ITEM.containsKey(rl)) return ItemStack.EMPTY;
+        return new ItemStack(BuiltInRegistries.ITEM.get(rl));
     }
 }

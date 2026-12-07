@@ -3,14 +3,13 @@ package com.otectus.immersivebrewing.api.event;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.eventbus.api.Cancelable;
-import net.minecraftforge.eventbus.api.Event;
+import net.neoforged.bus.api.Event;
+import net.neoforged.bus.api.ICancellableEvent;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A kettle brew resolves (spec 16.7). {@link Pre} fires before commit and may veto it (the job is held for recovery with
- * every material intact; nothing already charged is lost) or narrow the quality; inventory mutation still belongs to the
- * station. {@link Post} fires exactly once, after the outputs exist.
+ * A kettle brew resolves (spec 16.7). {@link Pre} fires before commit and may veto it or narrow the quality;
+ * {@link Post} fires exactly once, after the outputs exist.
  */
 public abstract class BrewResultEvent extends Event {
     @Nullable
@@ -56,8 +55,7 @@ public abstract class BrewResultEvent extends Event {
         return control;
     }
 
-    @Cancelable
-    public static class Pre extends BrewResultEvent {
+    public static class Pre extends BrewResultEvent implements ICancellableEvent {
         private int quality;
 
         public Pre(@Nullable ServerPlayer player, BlockPos station, ItemStack output, int servings, int extraction, int control, int quality) {

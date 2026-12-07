@@ -4,13 +4,11 @@ import com.otectus.immersivebrewing.potion.PotionContentsService;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.projectile.ThrownPotion;
-import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.alchemy.PotionContents;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyArg;
 import org.spongepowered.asm.mixin.injection.Redirect;
-
-import java.util.List;
 
 /**
  * Splash and lingering bottles, thrown by players or dispensers (spec 12.2).
@@ -26,9 +24,9 @@ import java.util.List;
 @Mixin(ThrownPotion.class)
 public abstract class ThrownPotionMixin {
     @Redirect(method = "onHit", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/world/item/alchemy/PotionUtils;getMobEffects(Lnet/minecraft/world/item/ItemStack;)Ljava/util/List;"))
-    private List<MobEffectInstance> immersiveBrewing$effectiveEffects(ItemStack stack) {
-        return PotionContentsService.effectiveEffects(stack);
+            target = "Lnet/minecraft/world/item/alchemy/PotionContents;getAllEffects()Ljava/lang/Iterable;"))
+    private Iterable<MobEffectInstance> immersiveBrewing$effectiveEffects(PotionContents contents) {
+        return PotionContentsService.effectiveEffects(((ThrownPotion) (Object) this).getItem());
     }
 
     @ModifyArg(method = "makeAreaOfEffectCloud", at = @At(value = "INVOKE",

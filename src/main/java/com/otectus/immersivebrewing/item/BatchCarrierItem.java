@@ -4,38 +4,27 @@ import com.otectus.immersivebrewing.config.ServerConfig;
 import com.otectus.immersivebrewing.integration.curios.CuriosCarrierCompat;
 import com.otectus.immersivebrewing.menu.BatchCarrierMenu;
 import com.otectus.immersivebrewing.potion.BrewingMetadata;
+import com.otectus.immersivebrewing.potion.PotionContentsService;
+import com.otectus.immersivebrewing.registry.ModDataComponents;
 import net.minecraft.ChatFormatting;
-import net.minecraft.core.Direction;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
-import net.minecraft.world.effect.MobEffectCategory;
-import net.minecraft.world.item.alchemy.PotionUtils;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.common.capabilities.Capability;
-import net.minecraftforge.common.capabilities.ForgeCapabilities;
-import net.minecraftforge.common.capabilities.ICapabilityProvider;
-import net.minecraftforge.common.util.LazyOptional;
-import net.minecraftforge.network.NetworkHooks;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
 /**
- * Reusable transport for up to six potion stacks (spec 10). It holds exact stacks, has no effect of its own and can not
- * enter a recipe. Use it in the air to open it; use it on a Kettle or Alembic to load an idle rack or collect finished
- * bottles. Hoppers see a narrow six-slot handler when automation is enabled.
+ * Reusable transport for up to six potion stacks (spec 10).
  */
 public class BatchCarrierItem extends Item {
-    /** Root tag flag of the leather-strapped look (Immersive Tanning recipe): presentation only, never behaviour. */
     public static final String STRAPPED = "Strapped";
 
     public BatchCarrierItem(Properties properties) {
@@ -43,16 +32,11 @@ public class BatchCarrierItem extends Item {
     }
 
     public static boolean strapped(ItemStack stack) {
-        CompoundTag tag = stack.getTag();
-        return tag != null && tag.getBoolean(STRAPPED);
+        return Boolean.TRUE.equals(stack.get(ModDataComponents.CARRIER_STRAPPED.get()));
     }
 
     public enum EquipResult { EQUIPPED, EMPTY_SELECTION, NO_SAFE_HOTBAR_SLOT, UNREADABLE_DATA, NOT_A_CARRIER }
 
-    /**
-     * Moves one real selected item into the hotbar. A full hotbar is changed only by a lossless swap with another
-     * carrier-storable stack; arbitrary items are never deleted or pushed into a full inventory.
-     */
     public static EquipResult equipSelected(Player player, InteractionHand hand) {
         InteractionHand carrierHand = hand;
         ItemStack carrier = player.getItemInHand(carrierHand);
@@ -132,8 +116,8 @@ public class BatchCarrierItem extends Item {
         for (int step = 1; step <= CarrierContents.SLOTS; step++) {
             int slot = (after + step) % CarrierContents.SLOTS;
             ItemStack stack = contents.get(slot);
-            if (!stack.isEmpty() && PotionUtils.getMobEffects(stack).stream()
-                    .noneMatch(effect -> effect.getEffect().getCategory() == MobEffectCategory.HARMFUL)) return slot;
+            if (!stack.isEmpty() && PotionContentsService.allEffects(stack).stream()
+                    .noneMatch(effect -> effect.getEffect().value().getCategory() == MobEffectCategory.HARMFUL)) return slot;
         }
         return -1;
     }
@@ -142,14 +126,14 @@ public class BatchCarrierItem extends Item {
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
         if (!level.isClientSide && player instanceof ServerPlayer sp) {
-            NetworkHooks.openScreen(sp, new SimpleMenuProvider((id, inventory, p) -> new BatchCarrierMenu(id, inventory, hand),
+            sp.openMenu(new SimpleMenuProvider((id, inventory, p) -> new BatchCarrierMenu(id, inventory, hand),
                     stack.getHoverName()), buf -> buf.writeEnum(hand));
         }
         return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
+    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
         List<ItemStack> contents = CarrierContents.read(stack);
         CarrierContents.Meta meta = CarrierContents.meta(stack);
         if (meta.loadoutName() != null) tooltip.add(Component.translatable("tooltip.immersive_brewing.carrier.loadout", meta.loadoutName())
@@ -179,18 +163,5 @@ public class BatchCarrierItem extends Item {
     @Override
     public boolean canFitInsideContainerItems() {
         return false;
-    }
-
-    @Override
-    public @Nullable ICapabilityProvider initCapabilities(ItemStack stack, @Nullable CompoundTag nbt) {
-        return new ICapabilityProvider() {
-            private final LazyOptional<CarrierItemHandler> handler = LazyOptional.of(() -> new CarrierItemHandler(stack));
-
-            @Override
-            public <T> @NotNull LazyOptional<T> getCapability(@NotNull Capability<T> cap, @Nullable Direction side) {
-                if (cap == ForgeCapabilities.ITEM_HANDLER && ServerConfig.get(ServerConfig.ALLOW_AUTOMATION_INPUTS)) return handler.cast();
-                return LazyOptional.empty();
-            }
-        };
     }
 }

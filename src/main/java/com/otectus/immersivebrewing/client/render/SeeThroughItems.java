@@ -59,20 +59,17 @@ public final class SeeThroughItems {
         int open = printed.indexOf('['), colon = open < 0 ? -1 : printed.indexOf(':', open + 1);
         if (colon < 0 || !OPAQUE_ENTITY.contains(printed.substring(open + 1, colon))) return type;
         Matcher texture = TEXTURE.matcher(printed);
-        return texture.find() ? RenderType.itemEntityTranslucentCull(new ResourceLocation(texture.group(1))) : type;
+        return texture.find() ? RenderType.itemEntityTranslucentCull(ResourceLocation.parse(texture.group(1))) : type;
     }
 
     /** Scales the alpha of everything written through it. */
     private record Faded(VertexConsumer inner, float alpha) implements VertexConsumer {
-        @Override public VertexConsumer vertex(double x, double y, double z) { inner.vertex(x, y, z); return this; }
-        @Override public VertexConsumer color(int r, int g, int b, int a) { inner.color(r, g, b, Math.round(a * alpha)); return this; }
-        @Override public VertexConsumer uv(float u, float v) { inner.uv(u, v); return this; }
-        @Override public VertexConsumer overlayCoords(int u, int v) { inner.overlayCoords(u, v); return this; }
-        @Override public VertexConsumer uv2(int u, int v) { inner.uv2(u, v); return this; }
-        @Override public VertexConsumer normal(float x, float y, float z) { inner.normal(x, y, z); return this; }
-        @Override public void endVertex() { inner.endVertex(); }
-        @Override public void defaultColor(int r, int g, int b, int a) { inner.defaultColor(r, g, b, Math.round(a * alpha)); }
-        @Override public void unsetDefaultColor() { inner.unsetDefaultColor(); }
+        @Override public VertexConsumer addVertex(float x, float y, float z) { inner.addVertex(x, y, z); return this; }
+        @Override public VertexConsumer setColor(int r, int g, int b, int a) { inner.setColor(r, g, b, Math.round(a * alpha)); return this; }
+        @Override public VertexConsumer setUv(float u, float v) { inner.setUv(u, v); return this; }
+        @Override public VertexConsumer setUv1(int u, int v) { inner.setUv1(u, v); return this; }
+        @Override public VertexConsumer setUv2(int u, int v) { inner.setUv2(u, v); return this; }
+        @Override public VertexConsumer setNormal(float x, float y, float z) { inner.setNormal(x, y, z); return this; }
     }
 
     private SeeThroughItems() {}

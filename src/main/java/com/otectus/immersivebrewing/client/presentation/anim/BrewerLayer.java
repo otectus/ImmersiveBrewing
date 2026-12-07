@@ -42,7 +42,8 @@ final class BrewerLayer extends ModifierLayer<IAnimation> {
     }
 
     void play(BrewerClip next, KeyframeAnimation animation, int fadeIn, @Nullable Vec3 at) {
-        KeyframeAnimationPlayer keyframes = new KeyframeAnimationPlayer(animation, 0).setFirstPersonMode(FirstPersonMode.DISABLED);
+        KeyframeAnimationPlayer keyframes = new KeyframeAnimationPlayer(animation, 0);
+        keyframes.setFirstPersonMode(FirstPersonMode.DISABLED);
         clip = next;
         target = at;
         if (fadeIn > 0) replaceAnimationWithFade(AbstractFadeModifier.standardFadeIn(fadeIn, Ease.INOUTSINE), keyframes, true);

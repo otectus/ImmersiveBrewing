@@ -12,7 +12,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.items.SlotItemHandler;
+import net.neoforged.neoforge.items.SlotItemHandler;
 import org.jetbrains.annotations.Nullable;
 
 /** Conventional six-slot rack inventory. Filter and pack buttons are server-routed through the open menu. */
@@ -29,8 +29,8 @@ public class ApothecaryRackMenu extends AbstractContainerMenu {
         this.rack = inventory.player.level().getBlockEntity(pos) instanceof ApothecaryRackBlockEntity be ? be : null;
         // Server indices remain row-major: 0..2 top, 3..5 bottom. A client that has not received the rack's block entity
         // yet (placed a moment before) still gets the server's slot layout, over a stand-in, so the contents land right.
-        net.minecraftforge.items.IItemHandler positions = rack != null ? rack.inventory()
-                : new net.minecraftforge.items.ItemStackHandler(ApothecaryRackBlockEntity.SLOTS);
+        net.neoforged.neoforge.items.IItemHandler positions = rack != null ? rack.inventory()
+                : new net.neoforged.neoforge.items.ItemStackHandler(ApothecaryRackBlockEntity.SLOTS);
         for (int i = 0; i < ApothecaryRackBlockEntity.SLOTS; i++)
             addSlot(new SlotItemHandler(positions, i, 70 + i * 18, 36));
         for (int row = 0; row < 3; row++) for (int col = 0; col < 9; col++) {

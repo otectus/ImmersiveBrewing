@@ -33,7 +33,6 @@ public abstract class StationScreen<M extends StationMenu> extends AbstractConta
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         hoveredText = null;
-        renderBackground(g);
         super.render(g, mouseX, mouseY, partialTick);
         renderTooltip(g, mouseX, mouseY);
         if (hoveredText != null) g.renderTooltip(font, font.split(hoveredText, 240), mouseX, mouseY);

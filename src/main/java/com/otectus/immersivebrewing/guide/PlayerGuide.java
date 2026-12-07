@@ -14,9 +14,11 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.alchemy.PotionUtils;
-import net.minecraft.world.item.alchemy.Potions;
-import net.minecraftforge.registries.ForgeRegistries;
+import com.otectus.immersivebrewing.potion.PotionContentsService;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.RegistryAccess;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.item.alchemy.PotionContents;
 
 import java.util.List;
 
@@ -74,13 +76,13 @@ public final class PlayerGuide {
                     data.putString("favoriteNotice", "notebook.immersive_brewing.favorite.capacity");
                     CompoundTag pending = new CompoundTag();
                     pending.putString("key", msg.key());
-                    pending.put("output", displayOnly(msg.display()).save(new CompoundTag()));
+                    pending.put("output", displayOnly(msg.display()).saveOptional(player.registryAccess()));
                     data.put("pendingFavorite", pending);
                     break;
                 }
                 CompoundTag entry = new CompoundTag();
                 entry.putString("key", msg.key());
-                entry.put("output", displayOnly(msg.display()).save(new CompoundTag()));
+                entry.put("output", displayOnly(msg.display()).saveOptional(player.registryAccess()));
                 list.add(entry);
                 data.put("favorites", list);
                 data.remove("favoriteNotice");
@@ -95,7 +97,7 @@ public final class PlayerGuide {
                 }
                 CompoundTag entry = new CompoundTag();
                 entry.putString("key", msg.key());
-                entry.put("output", displayOnly(msg.display()).save(new CompoundTag()));
+                entry.put("output", displayOnly(msg.display()).saveOptional(player.registryAccess()));
                 list.set(msg.value(), entry);
                 data.put("favorites", list);
                 data.remove("favoriteNotice");
@@ -123,7 +125,7 @@ public final class PlayerGuide {
                 PlanKey key = PlanKey.parse(msg.key());
                 if (key == null) return;
                 PlanIndex index = PlanIndex.get(player.server.getRecipeManager());
-                ItemStack water = PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.WATER);
+                ItemStack water = PotionContents.createItemStack(Items.POTION, net.minecraft.world.item.alchemy.Potions.WATER);
                 ItemStack input = index.inputForKey(key, water);
                 BrewPlan plan = index.resolve(key, input, List.of());
                 if (plan == null) {
@@ -134,12 +136,12 @@ public final class PlayerGuide {
                 CompoundTag pin = new CompoundTag();
                 pin.putString("key", plan.key().serialize());
                 pin.putByte("servings", (byte) servings);
-                pin.put("output", displayOnly(plan.output()).save(new CompoundTag()));
+                pin.put("output", displayOnly(plan.output()).saveOptional(player.registryAccess()));
                 pin.putInt("generation", index.generation());
                 ListTag costs = new ListTag();
                 for (BrewPlan.Cost cost : plan.costs(servings)) {
                     if (costs.size() >= PlanKey.MAX_PARTS) break;
-                    var id = ForgeRegistries.ITEMS.getKey(cost.item());
+                    var id = BuiltInRegistries.ITEM.getKey(cost.item());
                     if (id == null || cost.count() <= 0) continue;
                     CompoundTag encoded = new CompoundTag();
                     encoded.putString("item", id.toString());
@@ -158,7 +160,7 @@ public final class PlayerGuide {
                 PlanKey key = PlanKey.parse(msg.key());
                 if (key == null) return;
                 PlanIndex index = PlanIndex.get(player.server.getRecipeManager());
-                ItemStack water = PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.WATER);
+                ItemStack water = PotionContents.createItemStack(Items.POTION, net.minecraft.world.item.alchemy.Potions.WATER);
                 BrewPlan plan = index.resolve(key, index.inputForKey(key, water), List.of());
                 if (plan == null) {
                     ModNetwork.notice(player, net.minecraft.network.chat.Component.translatable("notice.immersive_brewing.practice_unavailable"), true);
@@ -195,8 +197,7 @@ public final class PlayerGuide {
      */
     static ItemStack displayOnly(ItemStack display) {
         ItemStack shown = new ItemStack(display.getItem());
-        net.minecraft.world.item.alchemy.Potion potion = net.minecraft.world.item.alchemy.PotionUtils.getPotion(display);
-        if (potion != net.minecraft.world.item.alchemy.Potions.EMPTY) net.minecraft.world.item.alchemy.PotionUtils.setPotion(shown, potion);
+        PotionContentsService.potionHolder(display).ifPresent(potion -> PotionContentsService.withPotion(shown, potion));
         return shown;
     }
 
@@ -208,7 +209,7 @@ public final class PlayerGuide {
         data.put("last", copy);
         if ("brewing".equals(result.getString("kind"))) {
             ListTag history = data.getList("history", Tag.TAG_COMPOUND);
-            history.add(0, summary(result));
+            history.add(0, summary(result, player.registryAccess()));
             while (history.size() > MAX_HISTORY) history.remove(history.size() - 1);
             data.put("history", history);
         }
@@ -218,14 +219,18 @@ public final class PlayerGuide {
 
     /** Compact, stable journal record: identity, time, output, assistance and the aggregate metrics needed to compare. */
     public static CompoundTag summary(CompoundTag result) {
+        return summary(result, RegistryAccess.EMPTY);
+    }
+
+    public static CompoundTag summary(CompoundTag result, HolderLookup.Provider registries) {
         CompoundTag out = new CompoundTag();
         out.putLong("timestamp", System.currentTimeMillis());
         out.putString("plan", bounded(result.getString("plan"), MAX_KEY));
         out.putByte("servings", (byte) Math.max(1, Math.min(6, result.getInt("count"))));
-        ItemStack output = ItemStack.of(result.getCompound("output"));
-        out.put("output", displayOnly(output).save(new CompoundTag()));
+        ItemStack output = ItemStack.parseOptional(registries, result.getCompound("output"));
+        out.put("output", displayOnly(output).saveOptional(registries));
         if (result.contains("input", Tag.TAG_COMPOUND)) {
-            out.put("input", displayOnly(ItemStack.of(result.getCompound("input"))).save(new CompoundTag()));
+            out.put("input", displayOnly(ItemStack.parseOptional(registries, result.getCompound("input"))).saveOptional(registries));
         }
         for (String key : new String[] {"Q", "E", "C"}) out.putByte(key, (byte) Math.max(0, Math.min(100, result.getInt(key))));
         for (String key : new String[] {"thermal", "circulation", "dosing"}) {

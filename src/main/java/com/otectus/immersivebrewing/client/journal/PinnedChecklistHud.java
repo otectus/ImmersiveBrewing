@@ -5,29 +5,31 @@ import com.otectus.immersivebrewing.client.ClientGuide;
 import com.otectus.immersivebrewing.client.ServerCatalog;
 import com.otectus.immersivebrewing.client.screen.Ui;
 import com.otectus.immersivebrewing.config.ClientConfig;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.RegisterGuiOverlaysEvent;
-import net.minecraftforge.client.gui.overlay.ForgeGui;
-import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 
 /** Minimal outside-the-Notebook reminder from the server-resolved, generation-bound cost snapshot. */
-@Mod.EventBusSubscriber(modid = ImmersiveBrewing.MOD_ID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
+@EventBusSubscriber(modid = ImmersiveBrewing.MOD_ID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
 public final class PinnedChecklistHud {
     private static final int MAX_LINES = 5;
     private static final int ROW_HEIGHT = 18;
 
     @SubscribeEvent
-    public static void register(RegisterGuiOverlaysEvent event) {
-        event.registerAbove(VanillaGuiOverlay.HOTBAR.id(), "pinned_checklist", PinnedChecklistHud::render);
+    public static void register(RegisterGuiLayersEvent event) {
+        event.registerAbove(VanillaGuiLayers.HOTBAR, ImmersiveBrewing.id("pinned_checklist"), PinnedChecklistHud::render);
     }
 
-    private static void render(ForgeGui gui, GuiGraphics g, float partialTick, int width, int height) {
+    private static void render(GuiGraphics g, DeltaTracker deltaTracker) {
+        int width = g.guiWidth();
+        int height = g.guiHeight();
         Minecraft mc = Minecraft.getInstance();
         ClientGuide.Pinned pin = ClientGuide.pinned();
         if (pin == null || mc.level == null || mc.options.hideGui

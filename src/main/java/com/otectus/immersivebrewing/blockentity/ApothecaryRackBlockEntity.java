@@ -7,7 +7,7 @@ import com.otectus.immersivebrewing.network.ModNetwork;
 import com.otectus.immersivebrewing.potion.BrewingMetadata;
 import com.otectus.immersivebrewing.registry.ModBlockEntities;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
@@ -25,11 +25,8 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.common.capabilities.Capability;
-import net.minecraftforge.common.capabilities.ForgeCapabilities;
-import net.minecraftforge.common.util.LazyOptional;
-import net.minecraftforge.items.IItemHandler;
-import net.minecraftforge.items.ItemStackHandler;
+import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.ItemStackHandler;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -51,7 +48,7 @@ public class ApothecaryRackBlockEntity extends BlockEntity implements MenuProvid
         @Override public int getSlotLimit(int slot) { return 64; }
         @Override protected void onContentsChanged(int slot) { contentChanged(); }
     };
-    private LazyOptional<IItemHandler> itemHandler = LazyOptional.of(RackAutomationHandler::new);
+    private final IItemHandler automationHandler = new RackAutomationHandler();
     @Nullable private CompoundTag futurePayload;
     private boolean dropped;
     private long displayRevision;
@@ -77,7 +74,7 @@ public class ApothecaryRackBlockEntity extends BlockEntity implements MenuProvid
         if (!readable() || slot < 0 || slot >= SLOTS || (!stack.isEmpty() && !CarrierContents.accepts(stack))) return false;
         ItemStack existing = inventory.getStackInSlot(slot);
         ItemStack ghost = stack.isEmpty() ? ItemStack.EMPTY : stack.copyWithCount(Math.max(1, stack.getCount()));
-        if (!existing.isEmpty() && !ghost.isEmpty() && !ItemStack.isSameItemSameTags(existing, ghost)) return false;
+        if (!existing.isEmpty() && !ghost.isEmpty() && !ItemStack.isSameItemSameComponents(existing, ghost)) return false;
         filters.set(slot, ghost);
         contentChanged();
         return true;
@@ -85,7 +82,7 @@ public class ApothecaryRackBlockEntity extends BlockEntity implements MenuProvid
 
     private boolean filterMatches(int slot, ItemStack stack) {
         ItemStack filter = filters.get(slot);
-        return filter.isEmpty() || ItemStack.isSameItemSameTags(filter, stack);
+        return filter.isEmpty() || ItemStack.isSameItemSameComponents(filter, stack);
     }
 
     public String label(int slot) {
@@ -127,7 +124,7 @@ public class ApothecaryRackBlockEntity extends BlockEntity implements MenuProvid
                     int n = Math.min(left.getCount(), left.getMaxStackSize());
                     contents.set(c, left.copyWithCount(n));
                     left.shrink(n);
-                } else if (ItemStack.isSameItemSameTags(target, left)) {
+                } else if (ItemStack.isSameItemSameComponents(target, left)) {
                     int n = Math.min(left.getCount(), target.getMaxStackSize() - target.getCount());
                     if (n > 0) {
                         contents.set(c, target.copyWithCount(target.getCount() + n));
@@ -159,7 +156,7 @@ public class ApothecaryRackBlockEntity extends BlockEntity implements MenuProvid
                 int sourceSlot = -1;
                 for (int c = 0; c < CarrierContents.SLOTS; c++) {
                     ItemStack candidate = contents.get(c);
-                    if (!candidate.isEmpty() && (wanted.isEmpty() || ItemStack.isSameItemSameTags(wanted, candidate))) {
+                    if (!candidate.isEmpty() && (wanted.isEmpty() || ItemStack.isSameItemSameComponents(wanted, candidate))) {
                         sourceSlot = c;
                         break;
                     }
@@ -211,8 +208,8 @@ public class ApothecaryRackBlockEntity extends BlockEntity implements MenuProvid
     }
 
     @Override
-    public void load(CompoundTag tag) {
-        super.load(tag);
+    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.loadAdditional(tag, registries);
         displayRevision++;
         int schema = tag.contains("schema", Tag.TAG_ANY_NUMERIC) ? tag.getInt("schema") : 1;
         if (schema > SCHEMA) {
@@ -220,14 +217,14 @@ public class ApothecaryRackBlockEntity extends BlockEntity implements MenuProvid
             return;
         }
         futurePayload = null;
-        if (tag.contains("Inventory", Tag.TAG_COMPOUND)) inventory.deserializeNBT(tag.getCompound("Inventory"));
+        if (tag.contains("Inventory", Tag.TAG_COMPOUND)) inventory.deserializeNBT(registries, tag.getCompound("Inventory"));
         for (int i = 0; i < SLOTS; i++) filters.set(i, ItemStack.EMPTY);
         if (tag.contains("Filters", Tag.TAG_LIST)) {
             ListTag list = tag.getList("Filters", Tag.TAG_COMPOUND);
             for (int i = 0; i < list.size(); i++) {
                 CompoundTag entry = list.getCompound(i);
                 int slot = entry.getByte("Slot");
-                ItemStack stack = ItemStack.of(entry);
+                ItemStack stack = ItemStack.parseOptional(registries, entry);
                 if (slot >= 0 && slot < SLOTS && CarrierContents.accepts(stack)) filters.set(slot, stack);
             }
         }
@@ -236,8 +233,8 @@ public class ApothecaryRackBlockEntity extends BlockEntity implements MenuProvid
     }
 
     @Override
-    protected void saveAdditional(CompoundTag tag) {
-        super.saveAdditional(tag);
+    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.saveAdditional(tag, registries);
         if (futurePayload != null) {
             for (String key : futurePayload.getAllKeys()) if (!key.equals("id") && !key.equals("x") && !key.equals("y") && !key.equals("z")) {
                 Tag value = futurePayload.get(key);
@@ -246,11 +243,11 @@ public class ApothecaryRackBlockEntity extends BlockEntity implements MenuProvid
             return;
         }
         tag.putInt("schema", SCHEMA);
-        tag.put("Inventory", inventory.serializeNBT());
+        tag.put("Inventory", inventory.serializeNBT(registries));
         ListTag filterList = new ListTag();
         for (int i = 0; i < SLOTS; i++) {
             if (filters.get(i).isEmpty()) continue;
-            CompoundTag entry = filters.get(i).save(new CompoundTag());
+            CompoundTag entry = (CompoundTag) filters.get(i).save(registries);
             entry.putByte("Slot", (byte) i);
             filterList.add(entry);
         }
@@ -260,7 +257,7 @@ public class ApothecaryRackBlockEntity extends BlockEntity implements MenuProvid
         tag.put("Labels", labelList);
     }
 
-    @Override public CompoundTag getUpdateTag() { return saveWithoutMetadata(); }
+    @Override public CompoundTag getUpdateTag(HolderLookup.Provider registries) { return saveWithoutMetadata(registries); }
     @Override public Packet<ClientGamePacketListener> getUpdatePacket() { return ClientboundBlockEntityDataPacket.create(this); }
 
     @Override public Component getDisplayName() { return Component.translatable("container.immersive_brewing.apothecary_rack"); }
@@ -268,13 +265,10 @@ public class ApothecaryRackBlockEntity extends BlockEntity implements MenuProvid
         return readable() ? new ApothecaryRackMenu(id, inventory, worldPosition) : null;
     }
 
-    @Override
-    public <T> @NotNull LazyOptional<T> getCapability(@NotNull Capability<T> cap, @Nullable Direction side) {
-        if (cap == ForgeCapabilities.ITEM_HANDLER && !remove && readable()) return itemHandler.cast();
-        return super.getCapability(cap, side);
+    @Nullable
+    public IItemHandler itemHandler() {
+        return readable() ? automationHandler : null;
     }
-    @Override public void invalidateCaps() { super.invalidateCaps(); itemHandler.invalidate(); }
-    @Override public void reviveCaps() { super.reviveCaps(); itemHandler = LazyOptional.of(RackAutomationHandler::new); }
 
     /** Gates external hopper/pipe transfers behind ServerConfig while keeping GUI transfers on {@link #inventory()}. */
     private final class RackAutomationHandler implements IItemHandler {

@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "N",
+    "N",
+    "S"
+  ],
+  "key": {
+    "N": {
+      "item": "minecraft:iron_nugget"
+    },
+    "S": {
+      "item": "minecraft:stick"
+    }
+  },
+  "result": {
+    "id": "immersive_brewing:iron_brewing_paddle"
+  },
+  "neoforge:conditions": [
+    {
+      "type": "immersive_brewing:smithing_fallback"
+    }
+  ]
+}

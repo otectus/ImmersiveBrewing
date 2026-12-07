@@ -5,7 +5,6 @@ import com.otectus.immersivebrewing.blockentity.KettleSetupService;
 import com.otectus.immersivebrewing.workshop.KettleProcess;
 import com.otectus.immersivebrewing.workshop.WorkshopKind;
 import com.otectus.immersivebrewing.workshop.WorkshopParts;
-import com.otectus.immersivebrewing.workshop.WorkshopText;
 import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -34,14 +33,15 @@ public final class WorkshopGuidance {
     @Nullable
     private static Component kettle(WorkshopTargets.View v) {
         CompoundTag k = v.kettle();
-        if (k.contains("cue")) return WorkshopText.translatable(k.getString("cue"), k.contains("cueFallback") ? k.getString("cueFallback") : null);
+        if (k.contains("cue")) return com.otectus.immersivebrewing.workshop.WorkshopText.translatable(k.getString("cue"), k.contains("cueFallback") ? k.getString("cueFallback") : null);
         if (v.finishing().contains("cue")) return Component.translatable(v.finishing().getString("cue"));
         if (v.state() != null) return null;
         KettleSetupService.Status status = status(v);
         return switch (status) {
             case READY -> Component.translatable("workshop.immersive_brewing.guide.tip_to_begin");
             case CHOOSE -> Component.translatable("workshop.immersive_brewing.guide.choose_page", v.setup().getByte("pages"));
-            case MISSING -> v.setup().contains("problem") ? Component.Serializer.fromJson(v.setup().getString("problem"))
+            case MISSING -> v.setup().contains("problem") ? Component.Serializer.fromJson(v.setup().getString("problem"),
+                    com.otectus.immersivebrewing.batch.LedgerCodec.defaultRegistries())
                     : Component.translatable("workshop.immersive_brewing.guide.missing");
             case NEED_BOTTLES -> Component.translatable("workshop.immersive_brewing.guide.need_bottles");
             case NEED_INGREDIENTS -> Component.translatable("workshop.immersive_brewing.guide.need_ingredients");

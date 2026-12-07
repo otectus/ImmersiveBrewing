@@ -10,6 +10,7 @@ import com.otectus.immersivebrewing.recipe.PlanKey;
 import com.otectus.immersivebrewing.recipe.QuickFinishing;
 import com.otectus.immersivebrewing.registry.ModItems;
 import com.otectus.immersivebrewing.workshop.WorkshopParts;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.ByteArrayTag;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -18,7 +19,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraftforge.registries.ForgeRegistries;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -355,9 +355,9 @@ public final class KettleSetupService {
             h = 31 * h + r.check().fuelNeeded();
             h = 31 * h + r.check().fuelAvailable();
             h = 31 * h + (r.finishing() ? 1 : 0);
-            for (ItemStack rem : r.check().remainders()) h = 31 * h + Objects.hashCode(ForgeRegistries.ITEMS.getKey(rem.getItem())) + rem.getCount();
+            for (ItemStack rem : r.check().remainders()) h = 31 * h + Objects.hashCode(BuiltInRegistries.ITEM.getKey(rem.getItem())) + rem.getCount();
         }
-        for (Ghost g : p.ghosts()) h = 31 * h + g.part() * 131 + g.item().getCount() + Objects.hashCode(ForgeRegistries.ITEMS.getKey(g.item().getItem()));
+        for (Ghost g : p.ghosts()) h = 31 * h + g.part() * 131 + g.item().getCount() + Objects.hashCode(BuiltInRegistries.ITEM.getKey(g.item().getItem()));
         h = 31 * h + BrewingDefinitions.server().generation();
         return h;
     }
@@ -374,7 +374,7 @@ public final class KettleSetupService {
         s.putBoolean("more", p.more());
         s.putByte("servings", (byte) p.servings());
         if (p.problem() != null) {
-            String json = Component.Serializer.toJson(p.problem());
+            String json = Component.Serializer.toJson(p.problem(), LedgerCodec.defaultRegistries());
             if (json.length() <= 1024) s.putString("problem", json);
         }
         Route shown = p.shown();
@@ -387,7 +387,7 @@ public final class KettleSetupService {
             List<BrewPlan.Cost> costs = shown.plan().costs(Math.max(1, p.servings()));
             for (int i = 0; i < counts.length; i++) {
                 BrewPlan.Step step = shown.plan().steps().get(i);
-                steps.add(StringTag.valueOf(String.valueOf(ForgeRegistries.ITEMS.getKey(step.reagent()))));
+                steps.add(StringTag.valueOf(String.valueOf(BuiltInRegistries.ITEM.getKey(step.reagent()))));
                 int need = step.batch().reagentCost(Math.max(1, p.servings()));
                 counts[i] = (byte) Math.min(64, need);
             }
@@ -412,7 +412,7 @@ public final class KettleSetupService {
         for (Ghost g : p.ghosts()) {
             CompoundTag gt = new CompoundTag();
             gt.putByte("part", (byte) g.part());
-            gt.putString("item", String.valueOf(ForgeRegistries.ITEMS.getKey(g.item().getItem())));
+            gt.putString("item", String.valueOf(BuiltInRegistries.ITEM.getKey(g.item().getItem())));
             gt.putByte("count", (byte) Math.min(64, g.item().getCount()));
             ghosts.add(gt);
         }

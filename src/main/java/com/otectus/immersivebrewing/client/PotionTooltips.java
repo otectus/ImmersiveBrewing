@@ -8,18 +8,20 @@ import com.otectus.immersivebrewing.potion.Grade;
 import com.otectus.immersivebrewing.potion.PotionContentsService;
 import com.otectus.immersivebrewing.potion.QualityMath;
 import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.alchemy.PotionUtils;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.event.entity.player.ItemTooltipEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.minecraft.world.item.alchemy.PotionContents;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -31,7 +33,7 @@ import java.util.Locale;
  * are regenerated from the effective effects with the item's own duration factor and replaced in place; the grade
  * prefixes the name; scores, purification, brewer, label and note follow. Unlabelled base names stay visible.
  */
-@Mod.EventBusSubscriber(modid = ImmersiveBrewing.MOD_ID, value = Dist.CLIENT)
+@EventBusSubscriber(modid = ImmersiveBrewing.MOD_ID, bus = EventBusSubscriber.Bus.GAME, value = Dist.CLIENT)
 public final class PotionTooltips {
     /** One truthful result-screen line; detailed effect policy remains in the tooltip. */
     public static Component boundedBenefitSummary(ItemStack stack, BrewingMetadata meta) {
@@ -52,9 +54,9 @@ public final class PotionTooltips {
         if (found.isEmpty()) return;
         BrewingMetadata meta = found.get();
         List<Component> tooltip = event.getToolTip();
-        if (PotionContentsService.effectsSupported(stack)) replaceEffectLines(stack, tooltip);
+        if (PotionContentsService.effectsSupported(stack)) replaceEffectLines(stack, tooltip, event.getContext().tickRate());
         Grade grade = meta.grade();
-        if (!tooltip.isEmpty() && !stack.hasCustomHoverName()) {
+        if (!tooltip.isEmpty() && !stack.has(DataComponents.CUSTOM_NAME)) {
             MutableComponent name = Component.translatable("tooltip.immersive_brewing.graded_name", Component.translatable(grade.key()), tooltip.get(0));
             tooltip.set(0, name.withStyle(tooltip.get(0).getStyle()));
         }
@@ -104,18 +106,19 @@ public final class PotionTooltips {
             changed++;
         }
 
-        boolean bundle = EffectPolicies.isBundle(PotionUtils.getPotion(stack));
-        boolean instant = PotionUtils.getPotion(stack).getEffects().stream().anyMatch(e -> e.getEffect().isInstantenous());
-        boolean custom = !PotionUtils.getCustomEffects(stack).isEmpty();
+        var potion = PotionContentsService.potion(stack);
+        boolean bundle = potion != null && EffectPolicies.isBundle(potion);
+        boolean instant = potion != null && potion.getEffects().stream().anyMatch(e -> e.getEffect().value().isInstantenous());
+        boolean custom = !PotionContentsService.customEffects(stack).isEmpty();
         if (bundle) tooltip.add(Component.translatable("tooltip.immersive_brewing.quality.mixed_unchanged").withStyle(ChatFormatting.DARK_GRAY));
         if (instant) tooltip.add(Component.translatable("tooltip.immersive_brewing.quality.instant_unchanged").withStyle(ChatFormatting.DARK_GRAY));
         if (custom) tooltip.add(Component.translatable("tooltip.immersive_brewing.quality.custom_unchanged").withStyle(ChatFormatting.DARK_GRAY));
-        if (changed == 0 && !bundle && !instant && !PotionUtils.getPotion(stack).getEffects().isEmpty()) {
+        if (changed == 0 && !bundle && !instant && potion != null && !potion.getEffects().isEmpty()) {
             tooltip.add(Component.translatable("tooltip.immersive_brewing.quality.policy_unchanged").withStyle(ChatFormatting.DARK_GRAY));
         }
 
-        if (stack.is(Items.POTION)) {
-            int ordinaryTicks = ordinary.getUseDuration();
+        if (stack.is(Items.POTION) && Minecraft.getInstance().player != null) {
+            int ordinaryTicks = ordinary.getUseDuration(Minecraft.getInstance().player);
             int actualTicks = PotionContentsService.effectiveUseTicks(stack, ordinaryTicks);
             if (actualTicks != ordinaryTicks) tooltip.add(Component.translatable("tooltip.immersive_brewing.quality.drink_time",
                     actualTicks, ordinaryTicks).withStyle(actualTicks < ordinaryTicks ? ChatFormatting.GREEN : ChatFormatting.RED));
@@ -135,13 +138,13 @@ public final class PotionTooltips {
         }
     }
 
-    private static void replaceEffectLines(ItemStack stack, List<Component> tooltip) {
+    private static void replaceEffectLines(ItemStack stack, List<Component> tooltip, float tickRate) {
         float factor = stack.is(Items.TIPPED_ARROW) ? 0.125F : stack.is(Items.LINGERING_POTION) ? 0.25F : 1.0F;
         List<Component> vanilla = new ArrayList<>();
-        PotionUtils.addPotionTooltip(stack, vanilla, factor);
+        PotionContentsService.contents(stack).addPotionTooltip(vanilla::add, factor, tickRate);
         List<MobEffectInstance> effective = PotionContentsService.effectiveEffects(stack, BrewingDefinitions.client());
         List<Component> resolved = new ArrayList<>();
-        PotionUtils.addPotionTooltip(effective, resolved, factor);
+        PotionContents.addPotionTooltip(effective, resolved::add, factor, tickRate);
         if (vanilla.isEmpty() || vanilla.equals(resolved)) return;
         for (int i = 1; i + vanilla.size() <= tooltip.size(); i++) {
             if (tooltip.subList(i, i + vanilla.size()).equals(vanilla)) {

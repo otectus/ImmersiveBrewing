@@ -25,7 +25,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.TickEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayDeque;
@@ -102,8 +102,10 @@ public final class BrewerPoses {
     /** The clip's asset (the reduced twin when asked, the full clip if a pack removed the twin), or null. */
     @Nullable
     public static KeyframeAnimation animation(BrewerClip clip, boolean reduced) {
-        KeyframeAnimation animation = PlayerAnimationRegistry.getAnimation(clip.id(reduced));
-        if (animation == null && reduced) animation = PlayerAnimationRegistry.getAnimation(clip.id(false));
+        KeyframeAnimation animation = PlayerAnimationRegistry.getAnimation(clip.id(reduced)) instanceof KeyframeAnimation kf ? kf : null;
+        if (animation == null && reduced && PlayerAnimationRegistry.getAnimation(clip.id(false)) instanceof KeyframeAnimation fallback) {
+            animation = fallback;
+        }
         if (animation == null && MISSING.add(clip.id(false))) {
             ImmersiveBrewing.LOGGER.warn("Immersive Brewing: body clip {} is missing (assets/immersive_brewing/player_animation/); that pose is skipped",
                     clip.id(false));
@@ -157,8 +159,7 @@ public final class BrewerPoses {
         track.playing = null; // restart even when the same one-shot is already playing
     }
 
-    public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
+    public static void onClientTick(ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
         ClientLevel level = mc.level;
         if (level == null || !registered || failed) return;

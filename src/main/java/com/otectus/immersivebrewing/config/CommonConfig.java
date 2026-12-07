@@ -1,20 +1,20 @@
 package com.otectus.immersivebrewing.config;
 
-import net.minecraftforge.common.ForgeConfigSpec;
+import net.neoforged.neoforge.common.ModConfigSpec;
 
 /**
  * Integration switches. COMMON (not per world) because recipe conditions read them while datapacks load, before any
  * SERVER config exists.
  */
 public final class CommonConfig {
-    public static final ForgeConfigSpec SPEC;
+    public static final ModConfigSpec SPEC;
 
-    public static final ForgeConfigSpec.BooleanValue SMITHING_INTEGRATION;
-    public static final ForgeConfigSpec.BooleanValue TANNING_INTEGRATION;
-    public static final ForgeConfigSpec.BooleanValue ENCHANTING_INTEGRATION;
+    public static final ModConfigSpec.BooleanValue SMITHING_INTEGRATION;
+    public static final ModConfigSpec.BooleanValue TANNING_INTEGRATION;
+    public static final ModConfigSpec.BooleanValue ENCHANTING_INTEGRATION;
 
     static {
-        ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
+        ModConfigSpec.Builder b = new ModConfigSpec.Builder();
         b.comment("Optional sister-mod integrations. Each applies only when the mod is installed.").push("integrations");
         SMITHING_INTEGRATION = b.comment("Immersive Smithing: the iron brewing paddle is smithed (its crafting recipe stays as the fallback when off or absent).")
                 .define("smithing", true);
@@ -26,7 +26,7 @@ public final class CommonConfig {
         SPEC = b.build();
     }
 
-    public static boolean get(ForgeConfigSpec.BooleanValue value) {
+    public static boolean get(ModConfigSpec.BooleanValue value) {
         if (!SPEC.isLoaded()) return value.getDefault();
         // A reload can make a read return null for an instant (see ClientConfig.get); unboxing it would throw.
         Boolean current = value.get();

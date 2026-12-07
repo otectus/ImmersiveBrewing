@@ -6,17 +6,19 @@ import com.otectus.immersivebrewing.blockentity.BrewersKettleBlockEntity;
 import com.otectus.immersivebrewing.client.guide.Lessons;
 import com.otectus.immersivebrewing.client.presentation.anim.BrewerClip;
 import com.otectus.immersivebrewing.minigame.preparation.PreparationMode;
+import com.otectus.immersivebrewing.potion.PotionContentsService;
 import com.otectus.immersivebrewing.registry.ModItems;
 import com.otectus.immersivebrewing.workshop.KettleProcess;
 import com.otectus.immersivebrewing.workshop.ReactionFamily;
 import com.otectus.immersivebrewing.workshop.WorkshopKind;
 import net.createmod.ponder.api.PonderPalette;
 import net.createmod.ponder.api.scene.PonderStoryBoard;
+import net.minecraft.core.Holder;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.Potion;
-import net.minecraft.world.item.alchemy.PotionUtils;
+import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
 
 import java.util.List;
@@ -60,8 +62,8 @@ final class LessonScenes {
 
     // ------------------------------------------------------------------------------------------------ helpers
 
-    static ItemStack potion(Potion potion) {
-        return PotionUtils.setPotion(new ItemStack(Items.POTION), potion);
+    static ItemStack potion(Holder<Potion> potion) {
+        return PotionContents.createItemStack(Items.POTION, potion);
     }
 
     private static ItemStack stack(Item item, int count) {
@@ -87,7 +89,9 @@ final class LessonScenes {
 
     private static DemoBench.Kettle swiftness(ReactionFamily family) {
         return new DemoBench.Kettle(family, 3, potion(Potions.WATER), potion(Potions.SWIFTNESS), List.of(Items.NETHER_WART, Items.SUGAR),
-                PotionUtils.getColor(Potions.WATER), PotionUtils.getColor(Potions.AWKWARD), PotionUtils.getColor(Potions.SWIFTNESS));
+                PotionContentsService.colorRgb(potion(Potions.WATER)),
+                PotionContentsService.colorRgb(potion(Potions.AWKWARD)),
+                PotionContentsService.colorRgb(potion(Potions.SWIFTNESS)));
     }
 
     /** A complete scripted batch: three pours, burner, two doses with stirring and rests, a settle (shortened). */
@@ -101,7 +105,7 @@ final class LessonScenes {
                 .fast(40, 130, 3).fast(240, 330, 4).fast(460, 560, 6);
     }
 
-    private static void finishBottles(SceneKit k, Potion result) {
+    private static void finishBottles(SceneKit k, Holder<Potion> result) {
         k.present(k.kettle(), DemoBench.idle(WorkshopKind.KETTLE));
         for (int i = 0; i < 3; i++) k.put(k.kettle(), BrewersKettleBlockEntity.RACK + i, potion(result));
     }
@@ -299,7 +303,7 @@ final class LessonScenes {
         k.note(2);
         k.put(k.kettle(), BrewersKettleBlockEntity.TRAY, ItemStack.EMPTY);
         for (int i = 0; i < 3; i++) {
-            ItemStack splash = PotionUtils.setPotion(new ItemStack(Items.SPLASH_POTION), Potions.SWIFTNESS);
+            ItemStack splash = PotionContents.createItemStack(Items.SPLASH_POTION, Potions.SWIFTNESS);
             k.put(k.kettle(), BrewersKettleBlockEntity.RACK + i, splash);
         }
         k.good(3, k.rail());

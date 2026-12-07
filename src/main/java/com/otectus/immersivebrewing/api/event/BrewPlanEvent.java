@@ -3,16 +3,15 @@ package com.otectus.immersivebrewing.api.event;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.eventbus.api.Cancelable;
-import net.minecraftforge.eventbus.api.Event;
+import net.neoforged.bus.api.Event;
+import net.neoforged.bus.api.ICancellableEvent;
 
 /**
  * A plan is offered ({@link #preview()} true, once per listed plan) or about to be reserved (false). Cancelling refuses
  * it: a preview cancel hides the plan, a start cancel refuses to reserve anything. Server thread; no inventory has
  * changed when it fires.
  */
-@Cancelable
-public class BrewPlanEvent extends Event {
+public class BrewPlanEvent extends Event implements ICancellableEvent {
     private final ServerPlayer player;
     private final BlockPos station;
     private final String planKey;

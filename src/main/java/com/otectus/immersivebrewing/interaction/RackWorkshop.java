@@ -8,7 +8,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.network.NetworkHooks;
 
 import java.util.List;
 
@@ -74,7 +73,7 @@ public final class RackWorkshop {
                 yield unpackSelected(rack, player, held, position ? slot : -1);
             }
             case DRAWER -> {
-                NetworkHooks.openScreen(player, rack, buf -> buf.writeBlockPos(rack.getBlockPos()));
+                player.openMenu(rack, buf -> buf.writeBlockPos(rack.getBlockPos()));
                 yield WorkshopResult.ACCEPTED;
             }
             default -> WorkshopResult.IGNORED;
@@ -98,7 +97,7 @@ public final class RackWorkshop {
         int moved = 0;
         for (int i = 0; i < ApothecaryRackBlockEntity.SLOTS; i++) {
             ItemStack stack = rack.inventory().getStackInSlot(i);
-            if (stack.isEmpty() || !ItemStack.isSameItemSameTags(stack, template)) continue;
+            if (stack.isEmpty() || !ItemStack.isSameItemSameComponents(stack, template)) continue;
             if (!fits(player.getInventory(), stack)) break;
             ItemStack taken = rack.inventory().extractItem(i, stack.getCount(), false);
             moved += give(player, taken);
@@ -143,7 +142,7 @@ public final class RackWorkshop {
         for (int i = 0; i < 36 && left > 0; i++) {
             ItemStack s = inventory.getItem(i);
             if (s.isEmpty()) left -= Math.min(left, stack.getMaxStackSize());
-            else if (ItemStack.isSameItemSameTags(s, stack)) left -= Math.min(left, Math.max(0, s.getMaxStackSize() - s.getCount()));
+            else if (ItemStack.isSameItemSameComponents(s, stack)) left -= Math.min(left, Math.max(0, s.getMaxStackSize() - s.getCount()));
         }
         return left <= 0;
     }

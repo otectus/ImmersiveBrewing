@@ -1,8 +1,10 @@
 package com.otectus.immersivebrewing.client.compat.ponder;
 
 import com.otectus.immersivebrewing.batch.JobState;
+import com.otectus.immersivebrewing.batch.LedgerCodec;
 import com.otectus.immersivebrewing.batch.Operation;
 import com.otectus.immersivebrewing.minigame.preparation.PreparationMode;
+import com.otectus.immersivebrewing.potion.PotionContentsService;
 import com.otectus.immersivebrewing.workshop.AlembicProcess;
 import com.otectus.immersivebrewing.workshop.KettleProcess;
 import com.otectus.immersivebrewing.workshop.MortarProcess;
@@ -16,7 +18,6 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.alchemy.PotionUtils;
 
 import java.util.List;
 import java.util.UUID;
@@ -64,7 +65,7 @@ final class DemoBench {
             this.input = input.copyWithCount(1);
             this.output = output.copyWithCount(1);
             this.doses = doses;
-            this.colors = colors.length > 0 ? colors : new int[] {PotionUtils.getColor(input), PotionUtils.getColor(output)};
+            this.colors = colors.length > 0 ? colors : new int[] {PotionContentsService.colorRgb(input), PotionContentsService.colorRgb(output)};
         }
 
         /** One server step of the process with the current hands (stirring moves the paddle around the vessel). */
@@ -111,7 +112,7 @@ final class DemoBench {
             t.put("held", held);
             t.putBoolean("paddle", true);
             t.putInt("fuel", 20);
-            t.put("jobOutput", output.save(new CompoundTag()));
+            t.put("jobOutput", LedgerCodec.saveStack(output));
             ListTag doseItems = new ListTag();
             for (Item item : doses) doseItems.add(StringTag.valueOf(BuiltInRegistries.ITEM.getKey(item).toString()));
             t.put("doseItems", doseItems);
@@ -119,7 +120,7 @@ final class DemoBench {
             for (int i = 0; i < stage.length; i++) stage[i] = colors[Math.min(colors.length - 1, i * (colors.length - 1) / Math.max(1, doses.size()))];
             t.put("stageColors", new IntArrayTag(stage));
             ListTag portions = new ListTag();
-            for (int i = 0; i < process.portions(); i++) portions.add(input.save(new CompoundTag()));
+            for (int i = 0; i < process.portions(); i++) portions.add(LedgerCodec.saveStack(input));
             t.put("portionItems", portions);
             CompoundTag k = new CompoundTag();
             process.writeSnapshot(k);
@@ -224,7 +225,7 @@ final class DemoBench {
                 held.add(h);
             }
             t.put("held", held);
-            t.put("reagent", reagent.save(new CompoundTag()));
+            t.put("reagent", LedgerCodec.saveStack(reagent));
             t.putInt("units", units);
             t.putBoolean("preparable", true);
             CompoundTag m = new CompoundTag();
@@ -265,7 +266,7 @@ final class DemoBench {
             t.putInt("coolantCapacity", 2000);
             t.putBoolean("reclaimMode", false);
             t.putBoolean("reclaimAllowed", true);
-            t.put("charge", charge.save(new CompoundTag()));
+            t.put("charge", LedgerCodec.saveStack(charge));
             t.putInt("chargeCount", servings);
             CompoundTag a = new CompoundTag();
             process.writeSnapshot(a);

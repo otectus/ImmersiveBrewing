@@ -40,6 +40,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -52,7 +53,7 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.PotionItem;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.common.MinecraftForge;
+import net.neoforged.neoforge.common.NeoForge;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -213,7 +214,7 @@ public class ApothecaryMortarBlockEntity extends StationBlockEntity {
         }
         player.closeContainer();
         ItemStack reagent = ledger.inputs().isEmpty() ? ItemStack.EMPTY : ledger.inputs().get(0);
-        SessionManager.begin(player, this, sim, true, display(reagent, new ResourceLocation(ledger.snapshot().getString("profile")),
+        SessionManager.begin(player, this, sim, true, display(reagent, ResourceLocation.parse(ledger.snapshot().getString("profile")),
                 ledger.snapshot().getInt("kits")));
     }
 
@@ -259,7 +260,7 @@ public class ApothecaryMortarBlockEntity extends StationBlockEntity {
         for (ItemStack s : l.inputs()) {
             ItemStack live = inventory.getStackInSlot(INPUT);
             if (live.isEmpty()) putDirect(INPUT, s.copy());
-            else if (ItemStack.isSameItemSameTags(live, s)) putDirect(INPUT, live.copyWithCount(live.getCount() + s.getCount()));
+            else if (ItemStack.isSameItemSameComponents(live, s)) putDirect(INPUT, live.copyWithCount(live.getCount() + s.getCount()));
             else if (level != null) net.minecraft.world.Containers.dropItemStack(level, worldPosition.getX() + 0.5, worldPosition.getY() + 1, worldPosition.getZ() + 0.5, s.copy());
         }
         changed();
@@ -290,7 +291,7 @@ public class ApothecaryMortarBlockEntity extends StationBlockEntity {
                 score.tipKey(), List.of(), l.brewerName());
         changed();
         effect(com.otectus.immersivebrewing.network.packet.StationEffectEvent.Kind.COMPLETE, l.jobId(), sim.step(), 0, 0);
-        MinecraftForge.EVENT_BUS.post(new ReagentPreparedEvent(player, worldPosition, output, score.extraction()));
+        NeoForge.EVENT_BUS.post(new ReagentPreparedEvent(player, worldPosition, output, score.extraction()));
         if (player != null) ModAdvancements.milestone(player, Milestone.PREPARE_KIT);
         CompoundTag result = new CompoundTag();
         result.putString("kind", "preparation");
@@ -497,7 +498,7 @@ public class ApothecaryMortarBlockEntity extends StationBlockEntity {
         if (actor == null && lastActor != null && level != null && level.getServer() != null) {
             actor = com.otectus.immersivebrewing.interaction.WorkshopPresence.player(level.getServer(), lastActor);
         }
-        MinecraftForge.EVENT_BUS.post(new ReagentPreparedEvent(actor, worldPosition, output, extraction));
+        NeoForge.EVENT_BUS.post(new ReagentPreparedEvent(actor, worldPosition, output, extraction));
         if (actor != null) {
             ModAdvancements.milestone(actor, Milestone.PREPARE_KIT);
             CompoundTag result = new CompoundTag();
@@ -536,7 +537,7 @@ public class ApothecaryMortarBlockEntity extends StationBlockEntity {
             return InteractionResult.CONSUME;
         }
         ItemStack bowl = inventory.getStackInSlot(INPUT);
-        if (!bowl.isEmpty() && !ItemStack.isSameItemSameTags(bowl, held)) {
+        if (!bowl.isEmpty() && !ItemStack.isSameItemSameComponents(bowl, held)) {
             notice(player, Component.translatable("workshop.immersive_brewing.mortar.bowl_other"), true);
             return InteractionResult.CONSUME;
         }
@@ -723,8 +724,8 @@ public class ApothecaryMortarBlockEntity extends StationBlockEntity {
     }
 
     @Override
-    public void load(CompoundTag tag) {
-        super.load(tag);
+    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.loadAdditional(tag, registries);
         if (level == null || !level.isClientSide) {
             process = null;
             pestleTrack.reset();
@@ -743,13 +744,6 @@ public class ApothecaryMortarBlockEntity extends StationBlockEntity {
     @Override
     public Component getDisplayName() {
         return Component.translatable("block.immersive_brewing.apothecary_mortar");
-    }
-
-    /** Culling extent: the dose cup's ledge reaches toward the player and the pestle stands above the bowl. */
-    @Override
-    public net.minecraft.world.phys.AABB getRenderBoundingBox() {
-        return new net.minecraft.world.phys.AABB(worldPosition.getX() - 0.15, worldPosition.getY(), worldPosition.getZ() - 0.15,
-                worldPosition.getX() + 1.15, worldPosition.getY() + 1.15, worldPosition.getZ() + 1.15);
     }
 
     @Nullable

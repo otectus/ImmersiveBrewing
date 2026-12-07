@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
-  "conditions": [
+  "neoforge:conditions": [
     {
-      "type": "forge:mod_loaded",
+      "type": "neoforge:mod_loaded",
       "modid": "apotheosis"
     },
     {
-      "type": "forge:item_exists",
+      "type": "neoforge:item_exists",
       "item": "apotheosis:skull_fragment"
     }
   ],

@@ -69,7 +69,7 @@ class ReactionFamilyDefinitionTest {
     @Test
     void identicalPaddleInputProducesDifferentBehaviorAcrossTwoCustomFamilies() {
         ReactionFamilyDefinition delicateSurface = parse(
-                new ResourceLocation("pack", "delicate_surface"),
+                ResourceLocation.fromNamespaceAndPath("pack", "delicate_surface"),
                 """
                 {
                   "schema_version": 1,
@@ -94,7 +94,7 @@ class ReactionFamilyDefinitionTest {
                 """);
 
         ReactionFamilyDefinition sluggishBottom = parse(
-                new ResourceLocation("pack", "sluggish_bottom"),
+                ResourceLocation.fromNamespaceAndPath("pack", "sluggish_bottom"),
                 """
                 {
                   "schema_version": 1,
@@ -138,7 +138,7 @@ class ReactionFamilyDefinitionTest {
     void boundaryCustomDefinitionsAlwaysSettleAndComplete() {
         List<ReactionFamilyDefinition> extremes = List.of(
                 // Minimal calm_ceiling + high overstir + slow rest decay + longest rest.
-                parse(new ResourceLocation("pack", "fragile_max"), """
+                parse(ResourceLocation.fromNamespaceAndPath("pack", "fragile_max"), """
                         {
                           "schema_version": 1,
                           "preset": "light_foam",
@@ -158,7 +158,7 @@ class ReactionFamilyDefinitionTest {
                         }
                         """),
                 // High minimum_circulation + still_gain + hot ideal band + high bottom posture.
-                parse(new ResourceLocation("pack", "needy_min_circ"), """
+                parse(ResourceLocation.fromNamespaceAndPath("pack", "needy_min_circ"), """
                         {
                           "schema_version": 1,
                           "preset": "magma_streaks",
@@ -227,7 +227,7 @@ class ReactionFamilyDefinitionTest {
         }
 
         // Invalid minimum_circulation >= calm_ceiling - 0.08
-        assertThrows(JsonParseException.class, () -> parse(new ResourceLocation("pack", "bad_deadlock"), """
+        assertThrows(JsonParseException.class, () -> parse(ResourceLocation.fromNamespaceAndPath("pack", "bad_deadlock"), """
                 {
                   "schema_version": 1,
                   "agitation": { "calm_ceiling": 0.30, "minimum_circulation": 0.26 }
@@ -235,7 +235,7 @@ class ReactionFamilyDefinitionTest {
                 """));
 
         // Invalid settling rest_decay < 0.08
-        assertThrows(JsonParseException.class, () -> parse(new ResourceLocation("pack", "bad_decay"), """
+        assertThrows(JsonParseException.class, () -> parse(ResourceLocation.fromNamespaceAndPath("pack", "bad_decay"), """
                 {
                   "schema_version": 1,
                   "settling": { "rest_decay": 0.01 }
@@ -243,14 +243,14 @@ class ReactionFamilyDefinitionTest {
                 """));
 
         // Unknown schema version
-        assertThrows(JsonParseException.class, () -> parse(new ResourceLocation("pack", "bad_schema"), """
+        assertThrows(JsonParseException.class, () -> parse(ResourceLocation.fromNamespaceAndPath("pack", "bad_schema"), """
                 { "schema_version": 99 }
                 """));
     }
 
     @Test
     void kettleProcessSnapshotsCustomFamilyRulesIntoNbt() {
-        ReactionFamilyDefinition custom = parse(new ResourceLocation("pack", "amber_swirl"), """
+        ReactionFamilyDefinition custom = parse(ResourceLocation.fromNamespaceAndPath("pack", "amber_swirl"), """
                 {
                   "schema_version": 1,
                   "preset": "magma_streaks",

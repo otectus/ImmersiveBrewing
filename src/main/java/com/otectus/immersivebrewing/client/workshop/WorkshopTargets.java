@@ -15,8 +15,10 @@ import com.otectus.immersivebrewing.workshop.WorkshopAction;
 import com.otectus.immersivebrewing.workshop.WorkshopKind;
 import com.otectus.immersivebrewing.workshop.WorkshopPart;
 import com.otectus.immersivebrewing.workshop.WorkshopParts;
-import com.otectus.immersivebrewing.workshop.WorkshopText;
+import com.otectus.immersivebrewing.batch.LedgerCodec;
+import com.otectus.immersivebrewing.potion.PotionContentsService;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -25,10 +27,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.PotionItem;
-import net.minecraft.world.item.alchemy.PotionUtils;
 import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraftforge.registries.ForgeRegistries;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -300,7 +300,7 @@ public final class WorkshopTargets {
             if (hand.carried() >= 0) return commitCarry(v, part, hand);
             if (v.sealed()) return Target.send(part, t("kettle.unseal"), WorkshopAction.UNSEAL, 0);
             if (hand.tool() == WorkshopParts.K_PADDLE) return Target.info(part, t("kettle.stirring"));
-            if (k.contains("cue")) return Target.info(part, WorkshopText.translatable(k.getString("cue"), k.contains("cueFallback") ? k.getString("cueFallback") : null));
+            if (k.contains("cue")) return Target.info(part, com.otectus.immersivebrewing.workshop.WorkshopText.translatable(k.getString("cue"), k.contains("cueFallback") ? k.getString("cueFallback") : null));
             if (v.finishing().contains("cue")) return Target.info(part, Component.translatable(v.finishing().getString("cue")));
             return Target.info(part, kettle.view().status());
         }
@@ -459,12 +459,12 @@ public final class WorkshopTargets {
     /** The potion the recipe page shows. */
     public static ItemStack pageOutput(View v) {
         CompoundTag page = v.setup();
-        return page.contains("output") ? ItemStack.of(page.getCompound("output")) : ItemStack.EMPTY;
+        return page.contains("output") ? LedgerCodec.loadStack(page.getCompound("output")) : ItemStack.EMPTY;
     }
 
     /** The potion the batch in progress makes. */
     public static ItemStack jobOutput(View v) {
-        return v.snapshot().contains("jobOutput") ? ItemStack.of(v.snapshot().getCompound("jobOutput")) : ItemStack.EMPTY;
+        return v.snapshot().contains("jobOutput") ? LedgerCodec.loadStack(v.snapshot().getCompound("jobOutput")) : ItemStack.EMPTY;
     }
 
     /** The page in words (also what narration reads): the batch, its steps and costs, or why there is none. */
@@ -472,7 +472,7 @@ public final class WorkshopTargets {
         CompoundTag page = v.setup();
         var status = com.otectus.immersivebrewing.blockentity.KettleSetupService.Status.values()[Math.max(0, Math.min(
                 com.otectus.immersivebrewing.blockentity.KettleSetupService.Status.values().length - 1, page.getByte("status")))];
-        Component problem = page.contains("problem") ? Component.Serializer.fromJson(page.getString("problem")) : null;
+        Component problem = page.contains("problem") ? Component.Serializer.fromJson(page.getString("problem"), LedgerCodec.defaultRegistries()) : null;
         ItemStack output = pageOutput(v);
         if (!output.isEmpty()) {
             net.minecraft.network.chat.MutableComponent steps = Component.empty();
@@ -480,7 +480,7 @@ public final class WorkshopTargets {
             byte[] counts = page.getByteArray("counts");
             for (int i = 0; i < ids.size(); i++) {
                 ResourceLocation rid = ResourceLocation.tryParse(ids.getString(i));
-                var item = rid == null ? null : ForgeRegistries.ITEMS.getValue(rid);
+                var item = rid == null ? null : BuiltInRegistries.ITEM.getOptional(rid).orElse(null);
                 if (item == null) continue;
                 if (i > 0) steps.append(Component.translatable("target.immersive_brewing.kettle.book.then"));
                 steps.append(Component.translatable("target.immersive_brewing.kettle.book.step", i < counts.length ? counts[i] : 1, new ItemStack(item).getHoverName()));
@@ -507,7 +507,7 @@ public final class WorkshopTargets {
             CompoundTag g = ghosts.getCompound(i);
             if (g.getByte("part") != part) continue;
             ResourceLocation id = ResourceLocation.tryParse(g.getString("item"));
-            var item = id == null ? null : ForgeRegistries.ITEMS.getValue(id);
+            var item = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
             if (item != null) return new ItemStack(item, Math.max(1, g.getByte("count")));
         }
         return ItemStack.EMPTY;
@@ -517,13 +517,13 @@ public final class WorkshopTargets {
         ListTag items = v.snapshot().getList("doseItems", Tag.TAG_STRING);
         if (step < 0 || step >= items.size()) return ItemStack.EMPTY;
         ResourceLocation id = ResourceLocation.tryParse(items.getString(step));
-        var item = id == null ? null : ForgeRegistries.ITEMS.getValue(id);
+        var item = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
         return item == null ? ItemStack.EMPTY : new ItemStack(item);
     }
 
     public static ItemStack portionItem(View v, int portion) {
         ListTag items = v.snapshot().getList("portionItems", Tag.TAG_COMPOUND);
-        return portion < 0 || portion >= items.size() ? ItemStack.EMPTY : ItemStack.of(items.getCompound(portion));
+        return portion < 0 || portion >= items.size() ? ItemStack.EMPTY : LedgerCodec.loadStack(items.getCompound(portion));
     }
 
     public static int portionAt(CompoundTag kettle, int slot) {
@@ -664,7 +664,7 @@ public final class WorkshopTargets {
         }
         if (id == WorkshopParts.A_COOLANT) {
             int mb = v.snapshot().getInt("coolantMb"), cap = v.snapshot().getInt("coolantCapacity");
-            boolean water = held.is(Items.POTION) && PotionUtils.getPotion(held) == Potions.WATER;
+            boolean water = held.is(Items.POTION) && PotionContentsService.potionHolder(held).map(h -> h.is(Potions.WATER)).orElse(false);
             if (water) return Target.send(part, t("alembic.coolant.pour", mb, cap), WorkshopAction.INSERT, 0);
             return Target.info(part, t("alembic.coolant", mb, cap, v.snapshot().getInt("coolantNeed")));
         }
@@ -682,7 +682,7 @@ public final class WorkshopTargets {
     /** What a purification charge would do (or why it can not), from the snapshot's preview. */
     static Component purifyOutcome(CompoundTag snap) {
         if (snap.contains("previewProblem")) {
-            Component problem = Component.Serializer.fromJson(snap.getString("previewProblem"));
+            Component problem = Component.Serializer.fromJson(snap.getString("previewProblem"), LedgerCodec.defaultRegistries());
             return problem == null ? t("alembic.charge.empty") : t("alembic.charge.cannot_purify", problem);
         }
         return t("alembic.charge", snap.getInt("previewIn"), snap.getInt("previewOut"), snap.getInt("previewReturned"), snap.getInt("previewCoolant"));
@@ -691,10 +691,10 @@ public final class WorkshopTargets {
     /** What a reclamation would do (or why it can not). */
     static Component reclaimOutcome(CompoundTag snap) {
         if (snap.contains("reclaimProblem")) {
-            Component problem = Component.Serializer.fromJson(snap.getString("reclaimProblem"));
+            Component problem = Component.Serializer.fromJson(snap.getString("reclaimProblem"), LedgerCodec.defaultRegistries());
             return problem == null ? t("alembic.charge.empty") : t("alembic.charge.cannot_reclaim", problem);
         }
-        ItemStack result = ItemStack.of(snap.getCompound("reclaimResult"));
+        ItemStack result = LedgerCodec.loadStack(snap.getCompound("reclaimResult"));
         return t("alembic.reclaim", snap.getInt("reclaimUsed"), snap.getInt("reclaimOut"), result.getHoverName(), snap.getInt("reclaimUsed"),
                 snap.getInt("reclaimFuel"));
     }

@@ -1,9 +1,9 @@
 package com.otectus.immersivebrewing.recipe;
 
 import com.otectus.immersivebrewing.potion.PotionContentsService;
+import com.otectus.immersivebrewing.recipe.adapter.RegistryQuery;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.common.brewing.BrewingRecipeRegistry;
 
 import java.util.Set;
 
@@ -55,7 +55,7 @@ public final class CoverageIndex {
             if (bottle.isEmpty()) continue;
             if (covers(bottle, ingredient.getItem(), includeModifiers)) {
                 any = true;
-            } else if (BrewingRecipeRegistry.hasOutput(bottle, ingredient)) {
+            } else if (RegistryQuery.activeBrewing().hasMix(bottle, ingredient)) {
                 return false;
             }
         }

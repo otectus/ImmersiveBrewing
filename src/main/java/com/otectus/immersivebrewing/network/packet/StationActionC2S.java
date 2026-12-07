@@ -1,19 +1,25 @@
 package com.otectus.immersivebrewing.network.packet;
+import com.otectus.immersivebrewing.ImmersiveBrewing;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import com.otectus.immersivebrewing.blockentity.StationBlockEntity;
 import com.otectus.immersivebrewing.menu.StationMenu;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.network.NetworkEvent;
 
-import java.util.function.Supplier;
 
 /**
  * A button on a station's menu. Accepted only from a player who has that station's menu open (a normal accepted
  * interaction, spec 21.1), so a guessed block position does nothing.
  */
-public record StationActionC2S(BlockPos pos, Action action, int argument) {
+public record StationActionC2S(BlockPos pos, Action action, int argument) implements CustomPacketPayload {
+    public static final CustomPacketPayload.Type<StationActionC2S> TYPE = new CustomPacketPayload.Type<>(ImmersiveBrewing.id("station_action_c2_s"));
+    public static final StreamCodec<FriendlyByteBuf, StationActionC2S> STREAM_CODEC = StreamCodec.ofMember(StationActionC2S::encode, StationActionC2S::decode);
+    @Override public Type<? extends CustomPacketPayload> type() { return TYPE; }
+
     public enum Action {
         REQUEST_PLANS, START_PREPARATION, RESUME, TOGGLE_COMPARATOR, START_PURIFICATION, START_RECLAMATION, CANCEL_PASSIVE
     }
@@ -50,8 +56,8 @@ public record StationActionC2S(BlockPos pos, Action action, int argument) {
         return new StationActionC2S(buf.readBlockPos(), buf.readEnum(Action.class), buf.readVarInt());
     }
 
-    public void handle(Supplier<NetworkEvent.Context> ctx) {
-        ServerPlayer player = ctx.get().getSender();
+    public void handle(IPayloadContext ctx) {
+        ServerPlayer player = ctx.player() instanceof ServerPlayer sp ? sp : null;
         if (player == null) return;
         StationBlockEntity station = StationMenu.openStation(player, pos);
         if (station != null) station.handleAction(player, action, argument);

@@ -9,6 +9,8 @@ import com.otectus.immersivebrewing.client.screen.KettlePlanScreen;
 import com.otectus.immersivebrewing.client.screen.PreparationScreen;
 import com.otectus.immersivebrewing.client.screen.ResultScreen;
 import com.otectus.immersivebrewing.data.BrewingDefinitions;
+import com.otectus.immersivebrewing.network.packet.BatchPreviewS2C;
+import com.otectus.immersivebrewing.network.packet.CatalogSupportS2C;
 import com.otectus.immersivebrewing.network.packet.DefinitionsSyncS2C;
 import com.otectus.immersivebrewing.network.packet.GuideSyncS2C;
 import com.otectus.immersivebrewing.network.packet.OpenPracticeS2C;
@@ -114,6 +116,14 @@ public final class ClientPacketHandler {
     private static WeakReference<Screen> plannerAskedFrom = new WeakReference<>(null);
 
     /** The player asked for the planner on this screen (the drawer's button, the book of a working view). */
+    public static void batchPreview(BatchPreviewS2C msg) {
+        if (Minecraft.getInstance().screen instanceof KettlePlanScreen screen) screen.preview(msg);
+    }
+
+    public static void catalogSupport(CatalogSupportS2C msg) {
+        ServerCatalog.accept(msg);
+    }
+
     public static void plannerAsked() {
         plannerAskedFrom = new WeakReference<>(Minecraft.getInstance().screen);
     }

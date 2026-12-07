@@ -13,54 +13,58 @@ import com.otectus.immersivebrewing.client.sound.BrewingSounds;
 import com.otectus.immersivebrewing.data.BrewingDefinitions;
 import com.otectus.immersivebrewing.guide.GuideHooks;
 import com.otectus.immersivebrewing.potion.BrewingMetadata;
+import com.otectus.immersivebrewing.recipe.adapter.RegistryQuery;
 import com.otectus.immersivebrewing.registry.ModBlockEntities;
 import com.otectus.immersivebrewing.registry.ModMenus;
 import com.otectus.immersivebrewing.registry.ModParticles;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.MenuScreens;
-import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.client.event.EntityRenderersEvent;
-import net.minecraftforge.client.event.RegisterGuiOverlaysEvent;
-import net.minecraftforge.client.event.RegisterParticleProvidersEvent;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.eventbus.api.IEventBus;
-import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
+import net.minecraft.client.resources.model.ModelResourceLocation;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.EntityRenderersEvent;
+import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
+import net.neoforged.neoforge.client.event.RegisterParticleProvidersEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 
-/** Client wiring, reached from the mod constructor only through {@code DistExecutor}. */
+/** Client wiring, reached from the mod constructor only on the client dist. */
 public final class ClientSetup {
 
     public static void init(IEventBus modBus) {
+        RegistryQuery.setClientBrewingSupplier(() -> Minecraft.getInstance().level != null ? Minecraft.getInstance().level.potionBrewing() : null);
         modBus.addListener(ClientSetup::onClientSetup);
-        modBus.addListener((net.minecraftforge.client.event.ModelEvent.RegisterAdditional event) ->
-                event.register(new net.minecraft.resources.ResourceLocation("immersive_brewing", "block/presentation_assets")));
-        MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.client.event.RenderLevelStageEvent event) -> {
-            if(event.getStage()==net.minecraftforge.client.event.RenderLevelStageEvent.Stage.AFTER_SOLID_BLOCKS)
+        modBus.addListener(ClientSetup::registerScreens);
+        modBus.addListener((net.neoforged.neoforge.client.event.ModelEvent.RegisterAdditional event) ->
+                event.register(ModelResourceLocation.standalone(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("immersive_brewing", "block/presentation_assets"))));
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.RenderLevelStageEvent event) -> {
+            if(event.getStage()==net.neoforged.neoforge.client.event.RenderLevelStageEvent.Stage.AFTER_SOLID_BLOCKS)
                 com.otectus.immersivebrewing.client.render.ApparatusBits.beginFrame();
         });
-        MinecraftForge.EVENT_BUS.addListener(com.otectus.immersivebrewing.client.render.WorkshopArmRenderer::renderStage);
+        NeoForge.EVENT_BUS.addListener(com.otectus.immersivebrewing.client.render.WorkshopArmRenderer::renderStage);
         modBus.addListener(Keys::register);
         // GeckoLib rigs and the brewer's body poses (ADR-7).
         com.otectus.immersivebrewing.client.presentation.Presentation.init(modBus);
         modBus.addListener(com.otectus.immersivebrewing.client.workshop.WorkshopKeys::register);
-        MinecraftForge.EVENT_BUS.addListener(com.otectus.immersivebrewing.client.workshop.ClientWorkshop::tick);
-        MinecraftForge.EVENT_BUS.addListener(com.otectus.immersivebrewing.client.workshop.ClientWorkshop::onFov);
-        MinecraftForge.EVENT_BUS.addListener(com.otectus.immersivebrewing.client.workshop.ClientWorkshop::onAngles);
+        NeoForge.EVENT_BUS.addListener(com.otectus.immersivebrewing.client.workshop.ClientWorkshop::tick);
+        NeoForge.EVENT_BUS.addListener(com.otectus.immersivebrewing.client.workshop.ClientWorkshop::onFov);
+        NeoForge.EVENT_BUS.addListener(com.otectus.immersivebrewing.client.workshop.ClientWorkshop::onAngles);
         // While working at a station the hands belong to the apparatus: no first-person hand or held item over it, and no
         // vanilla block outline competing with the part outline.
-        MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.client.event.RenderHandEvent event) -> {
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.RenderHandEvent event) -> {
             if (Minecraft.getInstance().screen instanceof com.otectus.immersivebrewing.client.workshop.WorkshopScreen
                     || com.otectus.immersivebrewing.client.workshop.WorkshopCamera.overriding()) event.setCanceled(true);
         });
-        MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.client.event.RenderHighlightEvent.Block event) -> {
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.RenderHighlightEvent.Block event) -> {
             if (Minecraft.getInstance().screen instanceof com.otectus.immersivebrewing.client.workshop.WorkshopScreen) event.setCanceled(true);
         });
-        MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.client.event.ClientPlayerNetworkEvent.Clone event) ->
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.Clone event) ->
                 com.otectus.immersivebrewing.client.workshop.WorkshopCamera.reset());
-        MinecraftForge.EVENT_BUS.addListener(com.otectus.immersivebrewing.client.workshop.ClientWorkshop::renderOutlines);
-        MinecraftForge.EVENT_BUS.addListener(com.otectus.immersivebrewing.client.workshop.WorkshopScreen::onOverlay);
-        modBus.addListener((RegisterGuiOverlaysEvent event) -> StationNotices.register(event));
-        modBus.addListener((RegisterGuiOverlaysEvent event) -> StationInspection.register(event));
-        MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.event.level.LevelEvent.Unload event) -> {
+        NeoForge.EVENT_BUS.addListener(com.otectus.immersivebrewing.client.workshop.ClientWorkshop::renderOutlines);
+        NeoForge.EVENT_BUS.addListener(com.otectus.immersivebrewing.client.workshop.WorkshopScreen::onOverlay);
+        modBus.addListener((RegisterGuiLayersEvent event) -> StationNotices.register(event));
+        modBus.addListener((RegisterGuiLayersEvent event) -> StationInspection.register(event));
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.level.LevelEvent.Unload event) -> {
             if (event.getLevel().isClientSide()) {
                 // A dimension change or disconnect: nothing may stay framed, held or in flight.
                 com.otectus.immersivebrewing.client.workshop.WorkshopCamera.reset();
@@ -71,10 +75,10 @@ public final class ClientSetup {
         });
         modBus.addListener(ClientSetup::registerRenderers);
         modBus.addListener(ClientSetup::registerParticles);
-        MinecraftForge.EVENT_BUS.addListener(ClientSetup::onLogout);
-        MinecraftForge.EVENT_BUS.addListener(Keys::tick);
-        MinecraftForge.EVENT_BUS.addListener(com.otectus.immersivebrewing.client.sound.StationSoundManager::tick);
-        modBus.addListener((net.minecraftforge.client.event.RegisterClientReloadListenersEvent event) -> {
+        NeoForge.EVENT_BUS.addListener(ClientSetup::onLogout);
+        NeoForge.EVENT_BUS.addListener(Keys::tick);
+        NeoForge.EVENT_BUS.addListener(com.otectus.immersivebrewing.client.sound.StationSoundManager::tick);
+        modBus.addListener((net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent event) -> {
             event.registerReloadListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener) manager -> clearPresentation());
             event.registerReloadListener(com.otectus.immersivebrewing.client.presentation.PresentationProfiles.LISTENER);
         });
@@ -107,11 +111,6 @@ public final class ClientSetup {
             event.enqueueWork(com.otectus.immersivebrewing.client.compat.ponder.BrewingPonder::init);
         }
         event.enqueueWork(() -> {
-            MenuScreens.register(ModMenus.KETTLE.get(), KettleScreen::new);
-            MenuScreens.register(ModMenus.MORTAR.get(), MortarScreen::new);
-            MenuScreens.register(ModMenus.ALEMBIC.get(), AlembicScreen::new);
-            MenuScreens.register(ModMenus.BATCH_CARRIER.get(), BatchCarrierScreen::new);
-            MenuScreens.register(ModMenus.APOTHECARY_RACK.get(), com.otectus.immersivebrewing.client.screen.ApothecaryRackScreen::new);
             com.otectus.immersivebrewing.blockentity.ApothecaryRackBlockEntity.clientRemoved =
                     com.otectus.immersivebrewing.client.render.ApothecaryRackRenderer::remove;
             com.otectus.immersivebrewing.blockentity.StationBlockEntity.clientEffects = station -> {
@@ -146,6 +145,14 @@ public final class ClientSetup {
                     com.otectus.immersivebrewing.ImmersiveBrewing.id("strapped"),
                     (stack, level, entity, seed) -> com.otectus.immersivebrewing.item.BatchCarrierItem.strapped(stack) ? 1F : 0F);
         });
+    }
+
+    private static void registerScreens(RegisterMenuScreensEvent event) {
+        event.register(ModMenus.KETTLE.get(), KettleScreen::new);
+        event.register(ModMenus.MORTAR.get(), MortarScreen::new);
+        event.register(ModMenus.ALEMBIC.get(), AlembicScreen::new);
+        event.register(ModMenus.BATCH_CARRIER.get(), BatchCarrierScreen::new);
+        event.register(ModMenus.APOTHECARY_RACK.get(), com.otectus.immersivebrewing.client.screen.ApothecaryRackScreen::new);
     }
 
     private static void registerRenderers(EntityRenderersEvent.RegisterRenderers event) {

@@ -62,7 +62,7 @@ class ProtocolEightCodecTest {
 
     @Test
     void definitionsRoundTripCustomFamiliesAndOperatorOverrides() {
-        ResourceLocation familyId = new ResourceLocation("example_alchemy", "gentle_eddies");
+        ResourceLocation familyId = ResourceLocation.fromNamespaceAndPath("example_alchemy", "gentle_eddies");
         ReactionFamilyDefinition custom = new ReactionFamilyDefinition(
                 familyId,
                 ReactionFamily.SUSPENDED_BUBBLES,
@@ -76,12 +76,12 @@ class ProtocolEightCodecTest {
                 new ReactionFamilyDefinition.Settling(0.32, 4.5),
                 true, false);
 
-        ResourceLocation reagentId = new ResourceLocation("immersive_brewing", "serverconfig/mapping_0");
-        ResourceLocation brewId = new ResourceLocation("immersive_brewing", "serverconfig/brew_0");
+        ResourceLocation reagentId = ResourceLocation.fromNamespaceAndPath("immersive_brewing", "serverconfig/mapping_0");
+        ResourceLocation brewId = ResourceLocation.fromNamespaceAndPath("immersive_brewing", "serverconfig/brew_0");
         ReagentProfile reagent = new ReagentProfile(
                 reagentId,
                 1200,
-                new Selector(Set.of(new ResourceLocation("minecraft", "amethyst_shard")), Set.of(), Set.of(), Set.of()),
+                new Selector(Set.of(ResourceLocation.fromNamespaceAndPath("minecraft", "amethyst_shard")), Set.of(), Set.of(), Set.of()),
                 new ReagentProfile.Preparation(PreparationMode.CRYSTALLINE, 240, 0.60, 0.78, 0.70, 0.86),
                 new ReagentProfile.Reaction(brewId, 0.07, 1.1),
                 true,
@@ -91,7 +91,7 @@ class ProtocolEightCodecTest {
                 new KettleSetup.Reaction(Signature.LIGHT_FOAM, 0.42, 0.58, 0.20, 0.46, 0.0),
                 null, null, List.of(Disturbance.Kind.values()), 1.0, 0x4FD0C5, "steam");
         EffectPolicyDefinition policy = new EffectPolicyDefinition(
-                new ResourceLocation("example_alchemy", "policy"), 10,
+                ResourceLocation.fromNamespaceAndPath("example_alchemy", "policy"), 10,
                 new Selector(Set.of(), Set.of(), Set.of("minecraft"), Set.of()),
                 EffectPolicyDefinition.Mode.DURATION, 0.80, 1.20);
 

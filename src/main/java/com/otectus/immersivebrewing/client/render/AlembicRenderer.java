@@ -22,10 +22,11 @@ import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import com.otectus.immersivebrewing.batch.LedgerCodec;
+import com.otectus.immersivebrewing.potion.PotionContentsService;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.alchemy.PotionUtils;
 import net.minecraft.world.level.Level;
 
 /**
@@ -87,13 +88,13 @@ public class AlembicRenderer implements BlockEntityRenderer<AlembicBlockEntity> 
         }
 
         // Boiler charge read through the vertical 1 px front sight strip (x=4.6..5.4, y=5.05..8.5, z=4.35..5.05).
-        ItemStack charge = snap.contains("charge") ? ItemStack.of(snap.getCompound("charge")) : ItemStack.EMPTY;
+        ItemStack charge = snap.contains("charge") ? LedgerCodec.loadStack(snap.getCompound("charge")) : ItemStack.EMPTY;
         boolean purifying = view.operation() == Operation.PURIFY && !charge.isEmpty();
         boolean reclaiming = view.operation() == Operation.RECLAIM;
         boolean activeReclaim = reclaiming && active;
         double temp = a.getByte("temp") / 100.0;
         if (purifying || reclaiming) {
-            int baseRgb = charge.isEmpty() ? BrewingPalette.COPPER_2 : PotionUtils.getColor(charge);
+            int baseRgb = charge.isEmpty() ? BrewingPalette.COPPER_2 : PotionContentsService.colorRgb(charge);
             int darkened = RenderBits.darken(baseRgb, (float) (0.72 + temp * 0.28));
             double fraction = a.getByte("fraction") / 100.0;
             float fillTarget = Mth.clamp((float) ((0.28 + Math.min(0.72, snap.getInt("chargeCount") * 0.14)) * (1.0 - fraction * 0.65)), 0.08F, 1.0F);
@@ -211,7 +212,7 @@ public class AlembicRenderer implements BlockEntityRenderer<AlembicBlockEntity> 
         if (toReceiver > 0.01F) {
             var b = StationAnchors.ALEMBIC_RECEIVER_FILL;
             int baseRgb = charge.isEmpty() ? BrewingPalette.GLASS_BODY_RGB
-                    : BrewingPalette.mix(PotionUtils.getColor(charge), BrewingPalette.GLASS_GLINT, 0.35F);
+                    : BrewingPalette.mix(PotionContentsService.colorRgb(charge), BrewingPalette.GLASS_GLINT, 0.35F);
             int rColor = condensate >= AlembicProcess.Condensate.HAZE_RISING.ordinal()
                     ? BrewingPalette.mix(baseRgb, BrewingPalette.PAPER_1, 0.15F) : baseRgb;
             ApparatusBits.liquidFill(pose, buffers, b.minX() * 16, b.minY() * 16, b.minZ() * 16,
@@ -256,7 +257,7 @@ public class AlembicRenderer implements BlockEntityRenderer<AlembicBlockEntity> 
 
     /** Section 7.4 fraction appearance: 90% cloudy heads, 55% clear heart, 75% yellow-grey shifted hazy tails. */
     private static int condensateColor(int condensate, ItemStack charge) {
-        int base = charge.isEmpty() ? BrewingPalette.GLASS_BODY_RGB : PotionUtils.getColor(charge);
+        int base = charge.isEmpty() ? BrewingPalette.GLASS_BODY_RGB : PotionContentsService.colorRgb(charge);
         return switch (AlembicProcess.Condensate.values()[condensate]) {
             case CLOUDY -> BrewingPalette.withAlpha(BrewingPalette.mix(base, BrewingPalette.PAPER_3, 0.55F), 230);
             case CLEARING -> BrewingPalette.withAlpha(BrewingPalette.mix(base, BrewingPalette.GLASS_BODY_RGB, 0.4F), 195);

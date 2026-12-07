@@ -1,6 +1,7 @@
 package com.otectus.immersivebrewing.client.render;
 
-import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import net.minecraft.util.FastColor;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
@@ -11,7 +12,7 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -25,7 +26,7 @@ public final class WorkshopArmRenderer {
     private static final float PX = 1F / 16F;
     private static final List<Arm> PENDING = new ArrayList<>();
     // A private buffer avoids flushing or changing another renderer's translucent batches.
-    private static final MultiBufferSource.BufferSource BUFFERS = MultiBufferSource.immediate(new BufferBuilder(4096));
+    private static final MultiBufferSource.BufferSource BUFFERS = MultiBufferSource.immediate(new ByteBufferBuilder(4096));
     private static ModelPart classic, slim;
 
     private record Arm(Matrix4f pose, Matrix3f normal, ResourceLocation skin, boolean slim, boolean right,
@@ -71,9 +72,9 @@ public final class WorkshopArmRenderer {
         // Cull back faces so a translucent box does not accumulate four overlapping skin layers.
         VertexConsumer vertices = buffers.getBuffer(RenderType.itemEntityTranslucentCull(skin));
         if (opacity < 1) vertices = new ShoulderFade(vertices, pose.last().pose());
-        root.getChild(side + "_arm").render(pose, vertices, light, OverlayTexture.NO_OVERLAY, 1, 1, 1, opacity);
+        root.getChild(side + "_arm").render(pose, vertices, light, OverlayTexture.NO_OVERLAY, FastColor.ARGB32.colorFromFloat(opacity, 1, 1, 1));
         if (sleeve) root.getChild(side + "_sleeve").render(pose, vertices, light, OverlayTexture.NO_OVERLAY,
-                1, 1, 1, opacity * .55F);
+                FastColor.ARGB32.colorFromFloat(opacity * .55F, 1, 1, 1));
     }
 
     /** Feather the unattached shoulder into the view, without lengthening, tapering or cropping the vanilla mesh. */
@@ -88,20 +89,17 @@ public final class WorkshopArmRenderer {
             inverse = new Matrix4f(transform).invert();
         }
 
-        @Override public VertexConsumer vertex(double x, double y, double z) {
-            inverse.transformPosition(local.set((float) x, (float) y, (float) z));
+        @Override public VertexConsumer addVertex(float x, float y, float z) {
+            inverse.transformPosition(local.set(x, y, z));
             fade = Math.max(0, Math.min(1, (local.y * 16 + 2) / 12));
-            inner.vertex(x, y, z);
+            inner.addVertex(x, y, z);
             return this;
         }
-        @Override public VertexConsumer color(int r, int g, int b, int a) { inner.color(r, g, b, Math.round(a * fade)); return this; }
-        @Override public VertexConsumer uv(float u, float v) { inner.uv(u, v); return this; }
-        @Override public VertexConsumer overlayCoords(int u, int v) { inner.overlayCoords(u, v); return this; }
-        @Override public VertexConsumer uv2(int u, int v) { inner.uv2(u, v); return this; }
-        @Override public VertexConsumer normal(float x, float y, float z) { inner.normal(x, y, z); return this; }
-        @Override public void endVertex() { inner.endVertex(); }
-        @Override public void defaultColor(int r, int g, int b, int a) { inner.defaultColor(r, g, b, Math.round(a * fade)); }
-        @Override public void unsetDefaultColor() { inner.unsetDefaultColor(); }
+        @Override public VertexConsumer setColor(int r, int g, int b, int a) { inner.setColor(r, g, b, Math.round(a * fade)); return this; }
+        @Override public VertexConsumer setUv(float u, float v) { inner.setUv(u, v); return this; }
+        @Override public VertexConsumer setUv1(int u, int v) { inner.setUv1(u, v); return this; }
+        @Override public VertexConsumer setUv2(int u, int v) { inner.setUv2(u, v); return this; }
+        @Override public VertexConsumer setNormal(float x, float y, float z) { inner.setNormal(x, y, z); return this; }
     }
 
     public static void renderStage(RenderLevelStageEvent event) {

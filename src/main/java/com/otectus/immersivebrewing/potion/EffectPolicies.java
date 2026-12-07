@@ -1,10 +1,10 @@
 package com.otectus.immersivebrewing.potion;
 
-import com.otectus.immersivebrewing.config.ServerConfig;
 import com.otectus.immersivebrewing.data.BrewingDefinitions;
 import com.otectus.immersivebrewing.data.EffectPolicyDefinition;
 import com.otectus.immersivebrewing.data.ProfileSelector;
 import com.otectus.immersivebrewing.data.Selector;
+import com.otectus.immersivebrewing.config.ServerConfig;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -14,7 +14,6 @@ import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.item.alchemy.Potion;
-import net.minecraftforge.registries.ForgeRegistries;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -39,6 +38,10 @@ public final class EffectPolicies {
      */
     private static final Map<BrewingDefinitions, Map<MobEffect, Treatment>> CACHES = new java.util.IdentityHashMap<>();
 
+    public static Treatment treatment(Holder<MobEffect> effect, BrewingDefinitions defs) {
+        return treatment(effect.value(), defs);
+    }
+
     public static Treatment treatment(MobEffect effect, BrewingDefinitions defs) {
         Map<MobEffect, Treatment> cache;
         synchronized (CACHES) {
@@ -57,7 +60,7 @@ public final class EffectPolicies {
         boolean beneficial = false;
         boolean harmful = false;
         for (MobEffectInstance instance : potion.getEffects()) {
-            MobEffectCategory category = instance.getEffect().getCategory();
+            MobEffectCategory category = instance.getEffect().value().getCategory();
             if (category == MobEffectCategory.BENEFICIAL) beneficial = true;
             if (category == MobEffectCategory.HARMFUL) harmful = true;
         }
@@ -66,7 +69,7 @@ public final class EffectPolicies {
 
     private static Treatment resolve(MobEffect effect, BrewingDefinitions defs) {
         if (effect.isInstantenous()) return Treatment.METADATA_ONLY;
-        ResourceLocation id = ForgeRegistries.MOB_EFFECTS.getKey(effect);
+        ResourceLocation id = BuiltInRegistries.MOB_EFFECT.getKey(effect);
         if (id == null) return Treatment.METADATA_ONLY;
         Holder<MobEffect> holder = BuiltInRegistries.MOB_EFFECT.wrapAsHolder(effect);
         List<EffectPolicyDefinition> policies = defs.effectPolicies();

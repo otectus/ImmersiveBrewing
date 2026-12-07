@@ -200,7 +200,7 @@ public abstract class GameScreen extends Screen {
         settingsButtons.add(button);
     }
 
-    private static void toggle(net.minecraftforge.common.ForgeConfigSpec.BooleanValue value) {
+    private static void toggle(net.neoforged.neoforge.common.ModConfigSpec.BooleanValue value) {
         value.set(!ClientConfig.get(value));
     }
 
@@ -220,7 +220,7 @@ public abstract class GameScreen extends Screen {
         ClientConfig.PARTICLE_DENSITY.set(v <= 0 ? 0.5 : v < 1 ? 1.0 : 0.0);
     }
 
-    private static void cycleVolume(net.minecraftforge.common.ForgeConfigSpec.DoubleValue value) {
+    private static void cycleVolume(net.neoforged.neoforge.common.ModConfigSpec.DoubleValue value) {
         double v = ClientConfig.get(value);
         value.set(v <= 0 ? 0.5 : v < 1 ? 1.0 : 0.0);
     }
@@ -497,14 +497,14 @@ public abstract class GameScreen extends Screen {
     }
 
     @Override
-    public boolean mouseScrolled(double mx, double my, double delta) {
-        if (noticeHistory) return noticeScroll.wheel(mx, my, delta);
+    public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
+        if (noticeHistory) return noticeScroll.wheel(mx, my, scrollY);
         if (settings) {
-            settingsOffset = Math.max(0, Math.min(264, settingsOffset - (int) Math.signum(delta) * 22));
+            settingsOffset = Math.max(0, Math.min(264, settingsOffset - (int) Math.signum(scrollY) * 22));
             updateSettingsButtons();
             return true;
         }
-        return super.mouseScrolled(mx, my, delta);
+        return super.mouseScrolled(mx, my, scrollX, scrollY);
     }
 
     /** "[key]" label for a binding as currently bound. */

@@ -7,7 +7,6 @@ import com.otectus.immersivebrewing.blockentity.StationBlockEntity;
 import com.otectus.immersivebrewing.blockentity.StationResult;
 import com.otectus.immersivebrewing.event.BrewingStandGuard;
 import com.otectus.immersivebrewing.potion.Grade;
-import com.otectus.immersivebrewing.workshop.WorkshopText;
 import net.minecraft.core.NonNullList;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -99,7 +98,7 @@ public final class BrewingJadePlugin implements IWailaPlugin {
             if (!(accessor.getBlockEntity() instanceof StationBlockEntity station)) return;
             CompoundTag tag = accessor.getServerData().getCompound("immersive_brewing");
             if(!accessor.getPlayer().isShiftKeyDown()) {
-                if(tag.contains("cue")) tooltip.add(WorkshopText.translatable(tag.getString("cue"), tag.contains("cueFallback") ? tag.getString("cueFallback") : null));
+                if(tag.contains("cue")) tooltip.add(com.otectus.immersivebrewing.workshop.WorkshopText.translatable(tag.getString("cue"), tag.contains("cueFallback") ? tag.getString("cueFallback") : null));
                 else com.otectus.immersivebrewing.blockentity.StationSummary.lines(station.view()).stream().limit(2).forEach(tooltip::add);
                 if(tag.contains("heat")) tooltip.add(Component.translatable("jade.immersive_brewing.heat",Component.translatable("heat.immersive_brewing.band."+tag.getInt("heat"))));
                 if(tag.contains("ready")) tooltip.add(Component.translatable("jade.immersive_brewing.ready",tag.getInt("ready")));
@@ -108,7 +107,7 @@ public final class BrewingJadePlugin implements IWailaPlugin {
                 return;
             }
             com.otectus.immersivebrewing.blockentity.StationSummary.lines(station.view()).forEach(tooltip::add);
-            if (tag.contains("cue")) tooltip.add(WorkshopText.translatable(tag.getString("cue"), tag.contains("cueFallback") ? tag.getString("cueFallback") : null));
+            if (tag.contains("cue")) tooltip.add(com.otectus.immersivebrewing.workshop.WorkshopText.translatable(tag.getString("cue"), tag.contains("cueFallback") ? tag.getString("cueFallback") : null));
             if (tag.contains("heat")) tooltip.add(Component.translatable("jade.immersive_brewing.heat",
                     Component.translatable("heat.immersive_brewing.band." + tag.getInt("heat"))));
             if (tag.contains("working")) tooltip.add(Component.translatable("jade.immersive_brewing.working", tag.getString("working")));
@@ -162,7 +161,10 @@ public final class BrewingJadePlugin implements IWailaPlugin {
             if (!(accessor.getBlockEntity() instanceof BrewingStandBlockEntity stand)) return;
             NonNullList<ItemStack> items = NonNullList.withSize(4, ItemStack.EMPTY);
             for (int i = 0; i < 4; i++) items.set(i, stand.getItem(i));
-            if (BrewingStandGuard.blocks(items)) data.putBoolean("immersive_brewing_blocked", true);
+            boolean blocked = stand.getLevel() != null
+                    ? BrewingStandGuard.blocks(stand.getLevel().potionBrewing(), items)
+                    : BrewingStandGuard.blocks(items);
+            if (blocked) data.putBoolean("immersive_brewing_blocked", true);
         }
 
         @Override

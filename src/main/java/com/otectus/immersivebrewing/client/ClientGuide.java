@@ -1,11 +1,12 @@
 package com.otectus.immersivebrewing.client;
 
+import com.otectus.immersivebrewing.batch.LedgerCodec;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -77,7 +78,7 @@ public final class ClientGuide {
         ListTag list = data.getList("favorites", Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size(); i++) {
             CompoundTag t = list.getCompound(i);
-            out.add(new Favorite(t.getString("key"), ItemStack.of(t.getCompound("output"))));
+            out.add(new Favorite(t.getString("key"), LedgerCodec.loadStack(t.getCompound("output"))));
         }
         return out;
     }
@@ -99,7 +100,7 @@ public final class ClientGuide {
             ListTag encodedArgs = t.getList("observationArgs", Tag.TAG_STRING);
             for (int j = 0; j < encodedArgs.size(); j++) args.add(encodedArgs.getString(j));
             out.add(new History(t.getLong("timestamp"), t.getString("plan"), Math.max(1, t.getByte("servings")),
-                    ItemStack.of(t.getCompound("input")), ItemStack.of(t.getCompound("output")), Byte.toUnsignedInt(t.getByte("Q")), Byte.toUnsignedInt(t.getByte("E")),
+                    LedgerCodec.loadStack(t.getCompound("input")), LedgerCodec.loadStack(t.getCompound("output")), Byte.toUnsignedInt(t.getByte("Q")), Byte.toUnsignedInt(t.getByte("E")),
                     Byte.toUnsignedInt(t.getByte("C")), t.getFloat("thermal"), t.getFloat("circulation"), t.getFloat("dosing"),
                     t.getFloat("assistTime"), t.getFloat("assistBand"), t.getString("observation"), List.copyOf(args)));
         }
@@ -126,11 +127,11 @@ public final class ClientGuide {
         for (int i = 0; i < Math.min(encoded.size(), com.otectus.immersivebrewing.recipe.PlanKey.MAX_PARTS); i++) {
             CompoundTag cost = encoded.getCompound(i);
             ResourceLocation id = ResourceLocation.tryParse(cost.getString("item"));
-            var item = id == null ? null : ForgeRegistries.ITEMS.getValue(id);
+            var item = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
             int count = cost.getInt("count");
             if (item != null && count > 0) costs.add(new PinCost(new ItemStack(item), Math.min(64, count)));
         }
-        return new Pinned(pin.getString("key"), Math.max(1, pin.getByte("servings")), ItemStack.of(pin.getCompound("output")),
+        return new Pinned(pin.getString("key"), Math.max(1, pin.getByte("servings")), LedgerCodec.loadStack(pin.getCompound("output")),
                 pin.getInt("generation"), List.copyOf(costs));
     }
 
@@ -140,7 +141,7 @@ public final class ClientGuide {
 
     public static Favorite pendingFavorite() {
         CompoundTag pending = data.getCompound("pendingFavorite");
-        return pending.isEmpty() ? null : new Favorite(pending.getString("key"), ItemStack.of(pending.getCompound("output")));
+        return pending.isEmpty() ? null : new Favorite(pending.getString("key"), LedgerCodec.loadStack(pending.getCompound("output")));
     }
 
     private ClientGuide() {}

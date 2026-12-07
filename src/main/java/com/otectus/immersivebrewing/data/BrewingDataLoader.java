@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
+import com.mojang.serialization.JsonOps;
 import com.otectus.immersivebrewing.ImmersiveBrewing;
 import com.otectus.immersivebrewing.config.ServerConfig;
 import com.otectus.immersivebrewing.integration.PotionMods;
@@ -12,15 +13,14 @@ import com.otectus.immersivebrewing.recipe.PlanIndex;
 import com.otectus.immersivebrewing.workshop.ReactionFamilyDefinition;
 import com.otectus.immersivebrewing.workshop.WorkshopProfile;
 import com.otectus.immersivebrewing.workshop.WorkshopProfiles;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
 import net.minecraft.util.profiling.ProfilerFiller;
-import net.minecraftforge.common.crafting.CraftingHelper;
-import net.minecraftforge.common.crafting.conditions.ICondition;
-import net.minecraftforge.registries.ForgeRegistries;
-import org.jetbrains.annotations.Nullable;
+import net.neoforged.neoforge.common.conditions.ConditionalOps;
+import net.neoforged.neoforge.common.conditions.ICondition;
 
 import java.io.Reader;
 import java.util.ArrayList;
@@ -31,13 +31,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Loads {@code data/<ns>/immersive_brewing/{reagent_profiles,brew_profiles,effect_policies,exclusions,workshop_profiles}} into one
- * candidate dataset, validates it as a whole and activates it atomically (spec 16.6):
- * <ul>
- * <li>on the first load, invalid files are skipped (reported) and the valid built-in core stays usable;</li>
- * <li>on a later reload, any invalid file keeps the whole previous dataset active and the report names every problem.</li>
- * </ul>
- * A file may carry Forge load {@code conditions}, as recipes do; when they fail the file is not loaded at all (no error),
- * which is how the built-in data for optional mods ({@code compat/}) stays out of worlds without them.
+ * candidate dataset, validates it as a whole and activates it atomically (spec 16.6).
  */
 public final class BrewingDataLoader extends SimplePreparableReloadListener<BrewingDataLoader.Candidate> {
     public static final int MAX_DEFINITIONS = 2048;
@@ -45,15 +39,13 @@ public final class BrewingDataLoader extends SimplePreparableReloadListener<Brew
     private static final String ROOT = "immersive_brewing/";
     private static final AtomicInteger GENERATIONS = new AtomicInteger();
     private static volatile Report lastReport = new Report(0, List.of(), List.of(), false);
-    @Nullable
+    @org.jetbrains.annotations.Nullable
     private static volatile BaseDataset baseDataset;
 
     private final ICondition.IContext conditions;
 
-    /** The outcome of the last reload, for the log and {@code /immersivebrewing report}. */
     public record Report(int generation, List<String> errors, List<String> warnings, boolean keptPrevious) {}
 
-    /** Parsed files of one reload, before validation. */
     public record Candidate(List<ReagentProfile> reagents, Map<ResourceLocation, BrewProfile> brews,
                             List<EffectPolicyDefinition> policies, Exclusions exclusions,
                             List<WorkshopProfile> workshop, Map<ResourceLocation, ReactionFamilyDefinition> families,
@@ -64,7 +56,6 @@ public final class BrewingDataLoader extends SimplePreparableReloadListener<Brew
                                List<WorkshopProfile> workshop, Map<ResourceLocation, ReactionFamilyDefinition> families,
                                List<String> errors, List<String> warnings) {}
 
-    /** @param conditions the reload's condition context, for definition files that carry {@code conditions} */
     public BrewingDataLoader(ICondition.IContext conditions) {
         this.conditions = conditions;
     }
@@ -98,6 +89,16 @@ public final class BrewingDataLoader extends SimplePreparableReloadListener<Brew
         void parse(ResourceLocation id, JsonObject json, List<String> warnings);
     }
 
+    private static boolean testConditions(JsonObject json, String key, ICondition.IContext context) {
+        if (!json.has(key)) return true;
+        List<ICondition> list = ICondition.LIST_CODEC.parse(JsonOps.INSTANCE, json.get(key))
+                .getOrThrow(JsonParseException::new);
+        for (ICondition c : list) {
+            if (!c.test(context)) return false;
+        }
+        return true;
+    }
+
     private static void read(ResourceManager manager, String kind, List<String> errors, List<String> warnings, ICondition.IContext conditions,
                              Parser parser) {
         String dir = ROOT + kind;
@@ -106,7 +107,8 @@ public final class BrewingDataLoader extends SimplePreparableReloadListener<Brew
         for (Map.Entry<ResourceLocation, Resource> entry : files.entrySet()) {
             ResourceLocation file = entry.getKey();
             String path = file.getPath();
-            ResourceLocation id = new ResourceLocation(file.getNamespace(), path.substring(dir.length() + 1, path.length() - ".json".length()));
+            ResourceLocation id = ResourceLocation.fromNamespaceAndPath(file.getNamespace(),
+                    path.substring(dir.length() + 1, path.length() - ".json".length()));
             if (++count > MAX_DEFINITIONS) {
                 errors.add(kind + ": more than " + MAX_DEFINITIONS + " files; the rest were ignored");
                 break;
@@ -114,8 +116,12 @@ public final class BrewingDataLoader extends SimplePreparableReloadListener<Brew
             List<String> fileWarnings = new ArrayList<>();
             try (Reader reader = entry.getValue().openAsReader()) {
                 JsonObject json = Json.object(GSON.fromJson(reader, JsonElement.class), "root");
+                if (json.has(ConditionalOps.DEFAULT_CONDITIONS_KEY)) {
+                    if (!testConditions(json, ConditionalOps.DEFAULT_CONDITIONS_KEY, conditions)) continue;
+                    json.remove(ConditionalOps.DEFAULT_CONDITIONS_KEY);
+                }
                 if (json.has("conditions")) {
-                    if (!CraftingHelper.processConditions(json, "conditions", conditions)) continue;
+                    if (!testConditions(json, "conditions", conditions)) continue;
                     json.remove("conditions");
                 }
                 parser.parse(id, json, fileWarnings);
@@ -132,14 +138,14 @@ public final class BrewingDataLoader extends SimplePreparableReloadListener<Brew
     protected void apply(Candidate candidate, ResourceManager manager, ProfilerFiller profiler) {
         List<String> errors = new ArrayList<>(candidate.errors());
         List<String> warnings = new ArrayList<>(candidate.warnings());
-        // Cross-references: a reagent's reaction profile must exist.
         List<ReagentProfile> reagents = new ArrayList<>();
         for (ReagentProfile p : candidate.reagents()) {
-            boolean missing=false;
-            for(var item:p.selector().ids()) if(!net.minecraftforge.registries.ForgeRegistries.ITEMS.containsKey(item)) {
-                errors.add("data/"+p.id().getNamespace()+"/immersive_brewing/reagent_profiles/"+p.id().getPath()+".json: selector.items: unknown registry id "+item); missing=true;
+            boolean missing = false;
+            for (var item : p.selector().ids()) if (!BuiltInRegistries.ITEM.containsKey(item)) {
+                errors.add("data/" + p.id().getNamespace() + "/immersive_brewing/reagent_profiles/" + p.id().getPath() + ".json: selector.items: unknown registry id " + item);
+                missing = true;
             }
-            if(missing)continue;
+            if (missing) continue;
             ResourceLocation ref = p.reaction().profile();
             if (ref != null && !candidate.brews().containsKey(ref)) {
                 errors.add("reagent_profiles " + p.id() + ": reaction.profile: unknown brew profile " + ref);
@@ -149,25 +155,25 @@ public final class BrewingDataLoader extends SimplePreparableReloadListener<Brew
         }
         List<EffectPolicyDefinition> policies = new ArrayList<>();
         for (EffectPolicyDefinition p : candidate.policies()) {
-            boolean missing=false;
-            for(var effect:p.selector().ids()) if(!net.minecraftforge.registries.ForgeRegistries.MOB_EFFECTS.containsKey(effect)) {
-                errors.add("data/"+p.id().getNamespace()+"/immersive_brewing/effect_policies/"+p.id().getPath()+".json: effects: unknown registry id "+effect); missing=true;
+            boolean missing = false;
+            for (var effect : p.selector().ids()) if (!BuiltInRegistries.MOB_EFFECT.containsKey(effect)) {
+                errors.add("data/" + p.id().getNamespace() + "/immersive_brewing/effect_policies/" + p.id().getPath() + ".json: effects: unknown registry id " + effect);
+                missing = true;
             }
-            if(missing)continue;
+            if (missing) continue;
             if (candidate.exclusions().effectPolicies().contains(p.id())) {
                 warnings.add("effect_policies " + p.id() + ": excluded by an exclusions file");
                 continue;
             }
             policies.add(p);
         }
-        // Workshop profiles refine existing data: their selectors, source profiles and targets must name something real.
         List<WorkshopProfile> workshop = new ArrayList<>();
         java.util.Set<ResourceLocation> reagentIds = new java.util.HashSet<>();
         for (ReagentProfile r : reagents) reagentIds.add(r.id());
         for (var w : candidate.workshop()) {
             String file = "data/" + w.id().getNamespace() + "/immersive_brewing/workshop_profiles/" + w.id().getPath() + ".json";
             boolean bad = false;
-            for (var item : w.selector().ids()) if (!ForgeRegistries.ITEMS.containsKey(item)) {
+            for (var item : w.selector().ids()) if (!BuiltInRegistries.ITEM.containsKey(item)) {
                 errors.add(file + ": selector.items: unknown registry id " + item);
                 bad = true;
             }
@@ -198,7 +204,6 @@ public final class BrewingDataLoader extends SimplePreparableReloadListener<Brew
             if (!bad) workshop.add(w);
         }
         BrewingDefinitions previous = BrewingDefinitions.server();
-        // Linear conflict diagnostics; do not turn reload into a pairwise scan of a large pack.
         record SelectorKey(Selector selector, int priority) {}
         java.util.Map<SelectorKey, ResourceLocation> selectors = new java.util.HashMap<>();
         for (var profile : reagents) {
@@ -249,7 +254,7 @@ public final class BrewingDataLoader extends SimplePreparableReloadListener<Brew
 
         ConfigReagentMappings.Compiled cfg = ConfigReagentMappings.compile(
                 ServerConfig.reagentMappings(),
-                id -> ForgeRegistries.ITEMS.containsKey(id),
+                id -> BuiltInRegistries.ITEM.containsKey(id),
                 base.families(),
                 base.reagents(),
                 base.workshop());
@@ -285,7 +290,6 @@ public final class BrewingDataLoader extends SimplePreparableReloadListener<Brew
         return mod == null || ServerConfig.isCompatEnabled(mod);
     }
 
-    /** Forgets the server dataset when a server stops, so the next world loads from scratch. */
     public static void reset() {
         baseDataset = null;
         BrewingDefinitions.activateServer(BrewingDefinitions.EMPTY);

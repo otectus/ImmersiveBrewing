@@ -1,0 +1,40 @@
+{
+  "display": {
+    "icon": {
+      "id": "minecraft:potion"
+    },
+    "title": {
+      "translate": "advancements.immersive_brewing.first_brew.title"
+    },
+    "description": {
+      "translate": "advancements.immersive_brewing.first_brew.description",
+      "extra": [
+        {
+          "text": " — "
+        },
+        {
+          "translate": "item.immersive_brewing.brewers_notebook"
+        },
+        {
+          "text": ": "
+        },
+        {
+          "translate": "notebook.immersive_brewing.tab.controls"
+        }
+      ]
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "parent": "immersive_brewing:root",
+  "criteria": {
+    "first_brew": {
+      "trigger": "immersive_brewing:milestone",
+      "conditions": {
+        "milestone": "first_brew"
+      }
+    }
+  }
+}

@@ -213,7 +213,7 @@ public class PreparationScreen extends GameScreen {
         // inventory item.  Current and target use the same family/stage art.
         String mode = Integer.toString(params.mode().ordinal());
         int targetStage = s.processed() > params.overworkThreshold() ? 3 : s.processed() >= params.endpointLow() ? 2 : s.processed() > .25 ? 1 : 0;
-        ResourceLocation swatch = new ResourceLocation("immersive_brewing", "textures/gui/preparation/" + mode + "_" + targetStage + ".png");
+        ResourceLocation swatch = ResourceLocation.fromNamespaceAndPath("immersive_brewing", "textures/gui/preparation/" + mode + "_" + targetStage + ".png");
         g.blit(swatch, colX, y + 2, 0, 0, 16, 16, 16, 16);
         fitted(g, Component.translatable("screen.immersive_brewing.mortar.target_texture"), colX + 20, y + 4, colW - 20, p.muted());
         y += 20;
@@ -275,7 +275,7 @@ public class PreparationScreen extends GameScreen {
             g.fill(fx, fy, fx + size, fy + size, color);
         }
         int stage = x > params.overworkThreshold() ? 3 : x >= params.endpointLow() ? 2 : x > .25 ? 1 : 0;
-        ResourceLocation material = new ResourceLocation("immersive_brewing", "textures/gui/preparation/" + params.mode().ordinal() + "_" + stage + ".png");
+        ResourceLocation material = ResourceLocation.fromNamespaceAndPath("immersive_brewing", "textures/gui/preparation/" + params.mode().ordinal() + "_" + stage + ".png");
         // Four stable tiles make every mode/family legible at a glance.  Their
         // positions derive only from texture/clump state, never wall-clock time.
         int spreadTile = Math.max(6, radius / 3);

@@ -23,8 +23,8 @@ public final class BatchStaging {
     private record Draft(List<ItemStack> station, List<ItemStack> player, List<ItemStack> carrier, Preview preview) {}
     public static long revision(BrewersKettleBlockEntity kettle, ServerPlayer player) {
         long h=17;
-        for(int i=0;i<kettle.inventory().getSlots();i++) h=31*h+kettle.inventory().getStackInSlot(i).save(new net.minecraft.nbt.CompoundTag()).hashCode();
-        for(int i=0;i<36;i++) h=31*h+player.getInventory().getItem(i).save(new net.minecraft.nbt.CompoundTag()).hashCode();
+        for(int i=0;i<kettle.inventory().getSlots();i++) h=31*h+com.otectus.immersivebrewing.batch.LedgerCodec.saveStack(kettle.inventory().getStackInSlot(i), player.registryAccess()).hashCode();
+        for(int i=0;i<36;i++) h=31*h+com.otectus.immersivebrewing.batch.LedgerCodec.saveStack(player.getInventory().getItem(i), player.registryAccess()).hashCode();
         return 31*h+kettle.fuelCharges();
     }
     public static Preview preview(BrewersKettleBlockEntity kettle,ServerPlayer player,BrewPlan plan,int count,Kits mode,int carrier) {
@@ -66,7 +66,7 @@ public final class BatchStaging {
         for(int i=0;i<count;i++) {
             final ItemStack group=first;
             ItemStack bottle=take(pool,s -> PotionContentsService.sameCanonical(s,plan.input())
-                    && (group.isEmpty() || ItemStack.isSameItemSameTags(group,s)),1,true);
+                    && (group.isEmpty() || ItemStack.isSameItemSameComponents(group,s)),1,true);
             if(bottle.isEmpty()) return fail(revision,"staging.immersive_brewing.bottles",count,plan.input().getHoverName());
             if(first.isEmpty()) first=bottle.copy(); station.set(i,bottle);
         }
@@ -131,7 +131,7 @@ public final class BatchStaging {
     private static boolean insert(List<ItemStack> slots,ItemStack stack,int from,int to,int limit) {
         for(int pass=0;pass<2;pass++) for(int i=from;i<to&&!stack.isEmpty();i++) {
             ItemStack existing=slots.get(i);
-            if(pass==0 && !existing.isEmpty()&&ItemStack.isSameItemSameTags(existing,stack)) {
+            if(pass==0 && !existing.isEmpty()&&ItemStack.isSameItemSameComponents(existing,stack)) {
                 int n=Math.min(stack.getCount(),Math.max(0,Math.min(limit,existing.getMaxStackSize())-existing.getCount())); existing.grow(n); stack.shrink(n);
             } else if(pass==1&&existing.isEmpty()) { int n=Math.min(stack.getCount(),Math.min(limit,stack.getMaxStackSize())); slots.set(i,stack.split(n)); }
         }

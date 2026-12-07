@@ -2,11 +2,11 @@ package com.otectus.immersivebrewing.client.presentation;
 
 import com.otectus.immersivebrewing.client.presentation.anim.BrewerPoses;
 import com.otectus.immersivebrewing.client.presentation.geo.BrewingRigs;
-import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.client.event.RegisterClientReloadListenersEvent;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.eventbus.api.IEventBus;
-import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
+import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 
 /**
  * Client wiring of the presentation libraries (ADR-7): the GeckoLib rigs (resource reload, forgetting a world) and the
@@ -17,8 +17,8 @@ public final class Presentation {
     public static void init(IEventBus modBus) {
         modBus.addListener(Presentation::onClientSetup);
         modBus.addListener(Presentation::onReloadListeners);
-        if (OptionalLibraries.bodyPoses()) MinecraftForge.EVENT_BUS.addListener(BrewerPoses::onClientTick);
-        MinecraftForge.EVENT_BUS.addListener(Presentation::onLogout);
+        if (OptionalLibraries.bodyPoses()) NeoForge.EVENT_BUS.addListener(BrewerPoses::onClientTick);
+        NeoForge.EVENT_BUS.addListener(Presentation::onLogout);
     }
 
     private static void onClientSetup(FMLClientSetupEvent event) {

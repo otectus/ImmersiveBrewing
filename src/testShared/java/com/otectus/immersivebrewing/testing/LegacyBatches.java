@@ -21,10 +21,11 @@ import com.otectus.immersivebrewing.recipe.BrewPlan;
 import com.otectus.immersivebrewing.session.SessionKind;
 import com.otectus.immersivebrewing.session.SimHandle;
 import com.otectus.immersivebrewing.session.SimHandles;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -67,7 +68,7 @@ public final class LegacyBatches {
             }
             CompoundTag st = new CompoundTag();
             st.putString("source", step.source().toString());
-            st.putString("reagent", String.valueOf(ForgeRegistries.ITEMS.getKey(step.reagent())));
+            st.putString("reagent", String.valueOf(BuiltInRegistries.ITEM.getKey(step.reagent())));
             st.putString("adapter", step.adapter().toString());
             st.putInt("adapterVersion", step.adapterVersion());
             st.put("before", LedgerCodec.saveStack(step.before()));
@@ -140,12 +141,12 @@ public final class LegacyBatches {
         DistillBot bot = DistillBot.competent();
         for (int i = 0; i < steps && !sim.finished(); i++) sim.step(bot.decide(((SimHandles.Distillation) sim).sim()).pack());
         CompoundTag snapshot = new CompoundTag();
-        snapshot.putString("recipe", plan.recipe().getId().toString());
+        snapshot.putString("recipe", plan.entry().id().toString());
         snapshot.putInt("groups", plan.groups());
         snapshot.putInt("groupSize", plan.recipe().groupSize());
         snapshot.putInt("yield", plan.recipe().yield());
         snapshot.putInt("cap", Math.min(plan.recipe().qualityCap(), ServerConfig.get(ServerConfig.PURIFICATION_QUALITY_CAP)));
-        snapshot.putString("container", String.valueOf(ForgeRegistries.ITEMS.getKey(plan.recipe().container())));
+        snapshot.putString("container", String.valueOf(BuiltInRegistries.ITEM.getKey(plan.recipe().container())));
         snapshot.putInt("qualityIn", plan.qualityIn());
         JobLedger ledger = new JobLedger(UUID.randomUUID(), Operation.PURIFY, JobState.SEALED, taken, List.of(),
                 plan.recipe().fuelCharges() * plan.groups(), snapshot, plan.sample().copyWithCount(1), params, sim.saveState(), seed, 0,
@@ -155,8 +156,11 @@ public final class LegacyBatches {
 
     /** The station's saved NBT with this ledger written as 1.1 wrote it (schema 2). */
     public static CompoundTag withLedger(StationBlockEntity station, JobLedger ledger) {
-        CompoundTag saved = station.saveWithFullMetadata();
-        CompoundTag ledgerTag = LedgerCodec.save(ledger);
+        HolderLookup.Provider registries = station.getLevel() != null
+                ? station.getLevel().registryAccess()
+                : LedgerCodec.defaultRegistries();
+        CompoundTag saved = station.saveWithFullMetadata(registries);
+        CompoundTag ledgerTag = LedgerCodec.save(ledger, registries);
         if (ledgerTag.getInt("schema") != LedgerCodec.LEGACY_SCHEMA) throw new IllegalStateException("a legacy batch must save as schema 2");
         saved.put("Ledger", ledgerTag);
         return saved;

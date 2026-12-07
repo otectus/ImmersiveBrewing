@@ -22,11 +22,11 @@ import com.otectus.immersivebrewing.session.SimHandles;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -402,7 +402,7 @@ public class KettleBrewScreen extends GameScreen {
         // procedural marks below only add state amount, never invent chemistry.
         int motif = sig.ordinal();
         int motifColor = trouble > .45 ? KettleSignatureVisuals.of(sig).troubleColor() : KettleSignatureVisuals.of(sig).healthyColor();
-        ResourceLocation motifSprite = new ResourceLocation("immersive_brewing", "textures/gui/signatures/" + motif + ".png");
+        ResourceLocation motifSprite = ResourceLocation.fromNamespaceAndPath("immersive_brewing", "textures/gui/signatures/" + motif + ".png");
         g.blit(motifSprite, vx + vw - 18, liquidTop + 2, 0, 0, 16, 16, 16, 16);
         g.fill(vx + vw - 19, liquidTop + 1, vx + vw - 18, liquidTop + 18, 0xFF000000 | motifColor);
         switch (sig) {
@@ -528,7 +528,7 @@ public class KettleBrewScreen extends GameScreen {
     private static ItemStack itemFor(String id) {
         ResourceLocation rl = ResourceLocation.tryParse(id);
         if (rl == null) return ItemStack.EMPTY;
-        var item = ForgeRegistries.ITEMS.getValue(rl);
+        var item = BuiltInRegistries.ITEM.getOptional(rl).orElse(null);
         return item == null ? ItemStack.EMPTY : new ItemStack(item);
     }
 

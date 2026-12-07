@@ -9,13 +9,13 @@ import com.otectus.immersivebrewing.data.BrewingDefinitions;
 import com.otectus.immersivebrewing.data.ReagentProfile;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.registries.ForgeRegistries;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.Reader;
@@ -94,7 +94,7 @@ public final class PresentationProfiles implements ResourceManagerReloadListener
         Map<ResourceLocation, Resource> found = manager.listResources("immersive_brewing/presentation", id -> id.getPath().endsWith(".json"));
         for (Map.Entry<ResourceLocation, Resource> e : found.entrySet()) {
             String path = e.getKey().getPath();
-            ResourceLocation id = new ResourceLocation(e.getKey().getNamespace(),
+            ResourceLocation id = ResourceLocation.fromNamespaceAndPath(e.getKey().getNamespace(),
                     path.substring("immersive_brewing/presentation/".length(), path.length() - ".json".length()));
             try (Reader reader = e.getValue().openAsReader()) {
                 JsonElement json = JsonParser.parseReader(reader);
@@ -130,8 +130,8 @@ public final class PresentationProfiles implements ResourceManagerReloadListener
         Item item = null;
         if (fragments.has("item")) {
             ResourceLocation itemId = ResourceLocation.tryParse(fragments.get("item").getAsString());
-            item = itemId == null ? null : ForgeRegistries.ITEMS.getValue(itemId);
-            if (item == null || itemId == null || !ForgeRegistries.ITEMS.containsKey(itemId)) {
+            item = itemId == null ? null : BuiltInRegistries.ITEM.getOptional(itemId).orElse(null);
+            if (item == null || itemId == null) {
                 ImmersiveBrewing.LOGGER.warn("Immersive Brewing: presentation profile {}: fragments.item '{}' is not an item; using the dose's own", id,
                         fragments.get("item").getAsString());
                 item = null;
@@ -149,8 +149,8 @@ public final class PresentationProfiles implements ResourceManagerReloadListener
         JsonObject entries = object(json, "reagents");
         for (String key : entries.keySet()) {
             ResourceLocation id = ResourceLocation.tryParse(key);
-            Item item = id == null ? null : ForgeRegistries.ITEMS.getValue(id);
-            if (id == null || item == null || !ForgeRegistries.ITEMS.containsKey(id)) continue; // a modded item that is not installed
+            Item item = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
+            if (id == null || item == null) continue; // a modded item that is not installed
             try {
                 JsonObject e = entries.getAsJsonObject(key);
                 Arrival m = Arrival.parse(e.get("material").getAsString());

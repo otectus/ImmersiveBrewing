@@ -2,7 +2,7 @@ package com.otectus.immersivebrewing.client.workshop;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
@@ -22,7 +22,7 @@ public final class WorkshopProjector {
     /** Captures the level render's matrices (after the solid blocks: the pose stack holds just the camera rotation). */
     public static void capture(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_SOLID_BLOCKS) return;
-        capture(event.getProjectionMatrix(), event.getPoseStack().last().pose(), event.getCamera().getPosition());
+        capture(event.getProjectionMatrix(), event.getModelViewMatrix(), event.getCamera().getPosition());
     }
 
     public static void capture(Matrix4f projection, Matrix4f view, Vec3 position) {

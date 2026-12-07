@@ -15,12 +15,11 @@ import mezz.jei.api.recipe.RecipeType;
 import mezz.jei.api.recipe.category.IRecipeCategory;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.alchemy.Potion;
-import net.minecraft.world.item.alchemy.PotionUtils;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.world.item.alchemy.PotionContents;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -38,10 +37,10 @@ final class DistillationCategory implements IRecipeCategory<DistillationRecipe> 
     static List<ItemStack> examples(PotionMatcher matcher, int count) {
         List<ItemStack> out = new ArrayList<>();
         for (Item item : matcher.itemList()) {
-            for (Potion potion : ForgeRegistries.POTIONS) {
-                ItemStack stack = PotionUtils.setPotion(new ItemStack(item, count), potion);
+            BuiltInRegistries.POTION.holders().forEach(potion -> {
+                ItemStack stack = PotionContents.createItemStack(item, potion).copyWithCount(count);
                 if (matcher.matches(stack)) out.add(stack);
-            }
+            });
         }
         return out;
     }

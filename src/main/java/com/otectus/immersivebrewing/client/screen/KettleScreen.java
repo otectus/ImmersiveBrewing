@@ -78,7 +78,7 @@ public class KettleScreen extends StationScreen<KettleMenu> {
             if (!menu.slots.get(i).getItem().isEmpty()) continue;
             var slot = menu.slots.get(i);
             String role = KettleMenu.slotRole(i);
-            g.blit(new ResourceLocation("immersive_brewing", "textures/gui/slot_roles/" + role + ".png"),
+            g.blit(ResourceLocation.fromNamespaceAndPath("immersive_brewing", "textures/gui/slot_roles/" + role + ".png"),
                     leftPos + slot.x, topPos + slot.y, 0, 0, 16, 16, 16, 16);
         }
     }

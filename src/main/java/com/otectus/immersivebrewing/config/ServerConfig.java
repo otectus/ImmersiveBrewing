@@ -1,7 +1,7 @@
 package com.otectus.immersivebrewing.config;
 
-import net.minecraftforge.common.ForgeConfigSpec;
-import net.minecraftforge.fml.config.ModConfig;
+import net.neoforged.neoforge.common.ModConfigSpec;
+import net.neoforged.fml.config.ModConfig;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -17,48 +17,48 @@ import java.util.function.Supplier;
  * world is loaded and repair inconsistent pairs (an inverted quality range falls back to its defaults with a log line).
  */
 public final class ServerConfig {
-    public static final ForgeConfigSpec SPEC;
+    public static final ModConfigSpec SPEC;
 
-    public static final ForgeConfigSpec.EnumValue<BrewingMode> BREWING_MODE;
-    public static final ForgeConfigSpec.BooleanValue REPLACE_MODIFIERS;
-    public static final ForgeConfigSpec.BooleanValue QUICK_FINISHING;
-    public static final ForgeConfigSpec.IntValue FINISHING_SECONDS;
-    public static final ForgeConfigSpec.IntValue MAX_BATCH_SERVINGS;
-    public static final ForgeConfigSpec.IntValue SERVINGS_PER_VANILLA_REAGENT;
-    public static final ForgeConfigSpec.IntValue FUEL_CHARGES_PER_BLAZE_POWDER;
-    public static final ForgeConfigSpec.BooleanValue ALLOW_WATER_FLUID_FILLING;
-    public static final ForgeConfigSpec.BooleanValue ALLOW_AUTOMATION_INPUTS;
-    public static final ForgeConfigSpec.BooleanValue ALLOW_AUTOMATION_OUTPUTS;
-    public static final ForgeConfigSpec.IntValue MAX_BREW_DURATION_SECONDS;
-    public static final ForgeConfigSpec.DoubleValue QUALITY_DURATION_MIN;
-    public static final ForgeConfigSpec.DoubleValue QUALITY_DURATION_MAX;
-    public static final ForgeConfigSpec.BooleanValue QUALITY_AFFECTS_DRINK_TIME;
-    public static final ForgeConfigSpec.BooleanValue ALLOW_PURIFICATION;
-    public static final ForgeConfigSpec.IntValue PURIFICATION_QUALITY_CAP;
-    public static final ForgeConfigSpec.IntValue MAX_PURIFICATIONS_PER_LINEAGE;
-    public static final ForgeConfigSpec.BooleanValue ALLOW_RECLAMATION;
-    public static final ForgeConfigSpec.BooleanValue ALLOW_ASSISTED_CONTROLS;
-    public static final ForgeConfigSpec.DoubleValue MAX_ASSIST_TIME_MULTIPLIER;
-    public static final ForgeConfigSpec.DoubleValue MAX_ASSIST_BAND_MULTIPLIER;
-    public static final ForgeConfigSpec.IntValue MAX_DISCOVERY_PAIRS;
-    public static final ForgeConfigSpec.IntValue MAX_PLAN_STEPS;
-    public static final ForgeConfigSpec.BooleanValue ENABLE_VILLAGER_TRADES;
-    public static final ForgeConfigSpec.IntValue COMPLETION_EXPERIENCE;
-    public static final ForgeConfigSpec.BooleanValue DEBUG_LOGGING;
+    public static final ModConfigSpec.EnumValue<BrewingMode> BREWING_MODE;
+    public static final ModConfigSpec.BooleanValue REPLACE_MODIFIERS;
+    public static final ModConfigSpec.BooleanValue QUICK_FINISHING;
+    public static final ModConfigSpec.IntValue FINISHING_SECONDS;
+    public static final ModConfigSpec.IntValue MAX_BATCH_SERVINGS;
+    public static final ModConfigSpec.IntValue SERVINGS_PER_VANILLA_REAGENT;
+    public static final ModConfigSpec.IntValue FUEL_CHARGES_PER_BLAZE_POWDER;
+    public static final ModConfigSpec.BooleanValue ALLOW_WATER_FLUID_FILLING;
+    public static final ModConfigSpec.BooleanValue ALLOW_AUTOMATION_INPUTS;
+    public static final ModConfigSpec.BooleanValue ALLOW_AUTOMATION_OUTPUTS;
+    public static final ModConfigSpec.IntValue MAX_BREW_DURATION_SECONDS;
+    public static final ModConfigSpec.DoubleValue QUALITY_DURATION_MIN;
+    public static final ModConfigSpec.DoubleValue QUALITY_DURATION_MAX;
+    public static final ModConfigSpec.BooleanValue QUALITY_AFFECTS_DRINK_TIME;
+    public static final ModConfigSpec.BooleanValue ALLOW_PURIFICATION;
+    public static final ModConfigSpec.IntValue PURIFICATION_QUALITY_CAP;
+    public static final ModConfigSpec.IntValue MAX_PURIFICATIONS_PER_LINEAGE;
+    public static final ModConfigSpec.BooleanValue ALLOW_RECLAMATION;
+    public static final ModConfigSpec.BooleanValue ALLOW_ASSISTED_CONTROLS;
+    public static final ModConfigSpec.DoubleValue MAX_ASSIST_TIME_MULTIPLIER;
+    public static final ModConfigSpec.DoubleValue MAX_ASSIST_BAND_MULTIPLIER;
+    public static final ModConfigSpec.IntValue MAX_DISCOVERY_PAIRS;
+    public static final ModConfigSpec.IntValue MAX_PLAN_STEPS;
+    public static final ModConfigSpec.BooleanValue ENABLE_VILLAGER_TRADES;
+    public static final ModConfigSpec.IntValue COMPLETION_EXPERIENCE;
+    public static final ModConfigSpec.BooleanValue DEBUG_LOGGING;
 
-    public static final ForgeConfigSpec.DoubleValue MAX_STATION_DISTANCE;
-    public static final ForgeConfigSpec.IntValue COUNT_IN_TICKS;
-    public static final ForgeConfigSpec.IntValue INPUT_BUFFER_TICKS;
-    public static final ForgeConfigSpec.IntValue MAX_INPUT_BUFFER_TICKS;
-    public static final ForgeConfigSpec.DoubleValue PARTICIPANT_RANGE;
-    public static final ForgeConfigSpec.IntValue COOLANT_CAPACITY_MB;
-    public static final ForgeConfigSpec.IntValue COOLANT_PER_GROUP_MB;
-    public static final ForgeConfigSpec.ConfigValue<List<? extends String>> REAGENT_MAPPINGS;
-    public static final ForgeConfigSpec.BooleanValue ENABLE_BUILTIN_COMPAT;
-    public static final ForgeConfigSpec.ConfigValue<List<? extends String>> DISABLED_COMPAT_MODS;
+    public static final ModConfigSpec.DoubleValue MAX_STATION_DISTANCE;
+    public static final ModConfigSpec.IntValue COUNT_IN_TICKS;
+    public static final ModConfigSpec.IntValue INPUT_BUFFER_TICKS;
+    public static final ModConfigSpec.IntValue MAX_INPUT_BUFFER_TICKS;
+    public static final ModConfigSpec.DoubleValue PARTICIPANT_RANGE;
+    public static final ModConfigSpec.IntValue COOLANT_CAPACITY_MB;
+    public static final ModConfigSpec.IntValue COOLANT_PER_GROUP_MB;
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> REAGENT_MAPPINGS;
+    public static final ModConfigSpec.BooleanValue ENABLE_BUILTIN_COMPAT;
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> DISABLED_COMPAT_MODS;
 
     static {
-        ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
+        ModConfigSpec.Builder b = new ModConfigSpec.Builder();
 
         b.comment("Relationship with the ordinary brewing stand").push("brewing");
         BREWING_MODE = b.comment("COEXIST (default): stands keep working and the Kettle offers the hands-on, graded route.",
@@ -154,7 +154,7 @@ public final class ServerConfig {
                         "Format: \"<item_or_#tag> = <family>[, <material_or_profile>][, cooling=<0..0.3>][, sensitivity=<0..2.0>][, priority=<int>][, override=<true|false>]\"",
                         "Examples:",
                         "  \"alexsmobs:bear_fur = dense_sediment, fibrous\"",
-                        "  \"#forge:mushrooms = dark_whorls, soft\"",
+                        "  \"#c:mushrooms = dark_whorls, soft\"",
                         "  \"minecraft:amethyst_shard = mypack:custom_family, immersive_brewing:sugar, override=true\"")
                 .defineListAllowEmpty("mappings", ArrayList::new, o -> o instanceof String s && !s.isBlank());
         ENABLE_BUILTIN_COMPAT = b.comment("Enable Immersive Brewing's built-in mod integrations under compat/. Switching this false keeps user-authored datapacks and reagents.mappings active.")
@@ -170,7 +170,7 @@ public final class ServerConfig {
         return SPEC.isLoaded();
     }
 
-    public static <T> T get(ForgeConfigSpec.ConfigValue<T> value) {
+    public static <T> T get(ModConfigSpec.ConfigValue<T> value) {
         if (!loaded()) return value.getDefault();
         // A reload clears Forge's value cache from another thread while a reader fills it (see ClientConfig.get): a read
         // in between returns null, and the default stands in.
@@ -299,7 +299,7 @@ public final class ServerConfig {
         return config.getSpec() == SPEC;
     }
 
-    public static <T> Supplier<T> supplier(ForgeConfigSpec.ConfigValue<T> value) {
+    public static <T> Supplier<T> supplier(ModConfigSpec.ConfigValue<T> value) {
         return () -> get(value);
     }
 

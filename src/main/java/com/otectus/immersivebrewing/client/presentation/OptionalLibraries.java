@@ -1,6 +1,6 @@
 package com.otectus.immersivebrewing.client.presentation;
 
-import net.minecraftforge.fml.ModList;
+import net.neoforged.fml.ModList;
 
 /**
  * The optional client libraries: Ponder (with the Flywheel it needs) for the demonstrations, playerAnimator for the brewer's

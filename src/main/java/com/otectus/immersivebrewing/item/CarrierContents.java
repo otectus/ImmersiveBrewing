@@ -1,23 +1,31 @@
 package com.otectus.immersivebrewing.item;
 
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 import com.otectus.immersivebrewing.potion.BrewingMetadata;
+import com.otectus.immersivebrewing.registry.ModDataComponents;
 import com.otectus.immersivebrewing.registry.ModTags;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.PotionItem;
 import net.minecraft.world.item.TippedArrowItem;
-import net.minecraftforge.common.capabilities.ForgeCapabilities;
+import net.minecraft.world.item.component.CustomData;
+import net.neoforged.neoforge.capabilities.Capabilities;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 
 /**
- * Exact stacks and expedition preferences inside a Batch Carrier. The original contents list remains at {@link #KEY}
- * so 1.0 carriers keep working; versioned 1.1 preferences live beside it. Unknown newer preference payloads are never
- * rewritten by this version.
+ * Exact stacks and expedition preferences inside a Batch Carrier, backed by {@link ModDataComponents#CARRIER_CONTENTS}
+ * and {@link ModDataComponents#CARRIER_META}.
  */
 public final class CarrierContents {
     public static final String KEY = "immersive_brewing_carrier";
@@ -29,9 +37,97 @@ public final class CarrierContents {
     public static final int COLOR_COUNT = 8;
     public static final int EMBLEM_COUNT = 6;
 
+    /** Six-slot contents component with structural equality and defensive copying. */
+    public record Slots(List<ItemStack> items) {
+        public static final Codec<Slots> CODEC = ItemStack.OPTIONAL_CODEC.listOf()
+                .xmap(Slots::new, Slots::copyList);
+        public static final StreamCodec<RegistryFriendlyByteBuf, Slots> STREAM_CODEC =
+                ItemStack.OPTIONAL_STREAM_CODEC.apply(ByteBufCodecs.list())
+                        .map(Slots::new, Slots::copyList);
+
+        public Slots {
+            List<ItemStack> copy = emptySlots();
+            if (items != null) {
+                for (int i = 0; i < Math.min(SLOTS, items.size()); i++) {
+                    ItemStack s = items.get(i);
+                    if (s != null && !s.isEmpty()) copy.set(i, s.copy());
+                }
+            }
+            items = List.copyOf(copy);
+        }
+
+        public List<ItemStack> copyList() {
+            List<ItemStack> out = emptySlots();
+            for (int i = 0; i < Math.min(SLOTS, items.size()); i++) {
+                ItemStack s = items.get(i);
+                if (!s.isEmpty()) out.set(i, s.copy());
+            }
+            return out;
+        }
+
+        @Override
+        public boolean equals(Object obj) {
+            return obj instanceof Slots other && ItemStack.listMatches(items, other.items);
+        }
+
+        @Override
+        public int hashCode() {
+            return ItemStack.hashStackList(items);
+        }
+    }
+
     /** Versioned preferences. Templates are exact, slot-specific loadout ghosts and never own real items. */
-    public record Meta(int selected, @Nullable String loadoutName, int labelColor, int emblem, boolean advanceOnEmpty,
-                       List<ItemStack> templates) {
+    public record Meta(int schema, int selected, @Nullable String loadoutName, int labelColor, int emblem,
+                       boolean advanceOnEmpty, List<ItemStack> templates) {
+        public static final Codec<Meta> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                Codec.INT.optionalFieldOf("schema", SCHEMA).forGetter(Meta::schema),
+                Codec.INT.optionalFieldOf("selected", 0).forGetter(Meta::selected),
+                Codec.STRING.optionalFieldOf("loadout").forGetter(m -> Optional.ofNullable(m.loadoutName)),
+                Codec.INT.optionalFieldOf("color", DEFAULT_LABEL_COLOR).forGetter(Meta::labelColor),
+                Codec.INT.optionalFieldOf("emblem", 0).forGetter(Meta::emblem),
+                Codec.BOOL.optionalFieldOf("advance_on_empty", false).forGetter(Meta::advanceOnEmpty),
+                ItemStack.OPTIONAL_CODEC.listOf().optionalFieldOf("templates", List.of()).forGetter(Meta::templates)
+        ).apply(instance, (schema, sel, loadout, color, emblem, adv, tmpl) ->
+                new Meta(schema, sel, loadout.orElse(null), color, emblem, adv, tmpl)));
+
+        public static final StreamCodec<RegistryFriendlyByteBuf, Meta> STREAM_CODEC = new StreamCodec<>() {
+            @Override
+            public Meta decode(RegistryFriendlyByteBuf buf) {
+                int schema = buf.readVarInt();
+                int selected = buf.readByte();
+                String loadout = buf.readBoolean() ? buf.readUtf(MAX_LOADOUT_NAME) : null;
+                int color = buf.readInt();
+                int emblem = buf.readByte();
+                boolean adv = buf.readBoolean();
+                int count = Math.min(SLOTS, buf.readVarInt());
+                List<ItemStack> templates = emptySlots();
+                for (int i = 0; i < count; i++) {
+                    templates.set(i, ItemStack.OPTIONAL_STREAM_CODEC.decode(buf));
+                }
+                return new Meta(schema, selected, loadout, color, emblem, adv, templates);
+            }
+
+            @Override
+            public void encode(RegistryFriendlyByteBuf buf, Meta m) {
+                buf.writeVarInt(m.schema);
+                buf.writeByte(m.selected);
+                buf.writeBoolean(m.loadoutName != null);
+                if (m.loadoutName != null) buf.writeUtf(m.loadoutName, MAX_LOADOUT_NAME);
+                buf.writeInt(m.labelColor);
+                buf.writeByte(m.emblem);
+                buf.writeBoolean(m.advanceOnEmpty);
+                buf.writeVarInt(m.templates.size());
+                for (ItemStack s : m.templates) {
+                    ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, s);
+                }
+            }
+        };
+
+        public Meta(int selected, @Nullable String loadoutName, int labelColor, int emblem, boolean advanceOnEmpty,
+                    List<ItemStack> templates) {
+            this(SCHEMA, selected, loadoutName, labelColor, emblem, advanceOnEmpty, templates);
+        }
+
         public Meta {
             selected = Math.max(0, Math.min(SLOTS - 1, selected));
             loadoutName = BrewingMetadata.Text.limit(loadoutName, MAX_LOADOUT_NAME);
@@ -39,104 +135,75 @@ public final class CarrierContents {
             emblem = Math.max(0, Math.min(EMBLEM_COUNT - 1, emblem));
             templates = normalized(templates);
         }
+
+        @Override
+        public boolean equals(Object obj) {
+            if (this == obj) return true;
+            if (!(obj instanceof Meta other)) return false;
+            return schema == other.schema
+                    && selected == other.selected
+                    && labelColor == other.labelColor
+                    && emblem == other.emblem
+                    && advanceOnEmpty == other.advanceOnEmpty
+                    && Objects.equals(loadoutName, other.loadoutName)
+                    && ItemStack.listMatches(templates, other.templates);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(schema, selected, loadoutName, labelColor, emblem, advanceOnEmpty, ItemStack.hashStackList(templates));
+        }
     }
 
     public static boolean accepts(ItemStack stack) {
         if (stack.isEmpty() || stack.is(ModTags.CARRIER_EXCLUDED)) return false;
         if (stack.getItem() instanceof BatchCarrierItem || stack.getItem() instanceof RecoveryBatchItem) return false;
         if (!stack.getItem().canFitInsideContainerItems()) return false;
-        if (stack.getCapability(ForgeCapabilities.ITEM_HANDLER).isPresent()) return false;
-        return stack.getItem() instanceof PotionItem || stack.getItem() instanceof TippedArrowItem || stack.is(ModTags.CARRIER_STORABLE)
-                || stack.is(net.minecraft.world.item.Items.GLASS_BOTTLE);
+        if (stack.getCapability(Capabilities.ItemHandler.ITEM) != null) return false;
+        return stack.getItem() instanceof PotionItem || stack.getItem() instanceof TippedArrowItem
+                || stack.is(ModTags.CARRIER_STORABLE) || stack.is(Items.GLASS_BOTTLE);
     }
 
     public static List<ItemStack> read(ItemStack carrier) {
-        List<ItemStack> out = emptySlots();
-        CompoundTag root = carrier.getTag();
-        if (root == null || !root.contains(KEY, Tag.TAG_LIST)) return out;
-        ListTag list = root.getList(KEY, Tag.TAG_COMPOUND);
-        for (int i = 0; i < list.size(); i++) {
-            CompoundTag entry = list.getCompound(i);
-            int slot = entry.getByte("Slot");
-            if (slot < 0 || slot >= SLOTS) continue;
-            // Legacy or future-invalid contents are still data we own: preserve them and let every insertion path
-            // enforce accepts(). Silently hiding them here would make the next ordinary edit destructive.
-            out.set(slot, ItemStack.of(entry));
-        }
-        return out;
+        if (carrier.isEmpty()) return emptySlots();
+        Slots slots = carrier.get(ModDataComponents.CARRIER_CONTENTS.get());
+        return slots == null ? emptySlots() : slots.copyList();
     }
 
     public static void write(ItemStack carrier, List<ItemStack> contents) {
-        ListTag list = new ListTag();
-        for (int i = 0; i < Math.min(SLOTS, contents.size()); i++) {
-            ItemStack s = contents.get(i);
-            if (s.isEmpty()) continue;
-            CompoundTag entry = s.save(new CompoundTag());
-            entry.putByte("Slot", (byte) i);
-            list.add(entry);
-        }
-        if (list.isEmpty()) {
-            CompoundTag root = carrier.getTag();
-            if (root != null) {
-                root.remove(KEY);
-                if (root.isEmpty()) carrier.setTag(null);
-            }
+        if (carrier.isEmpty()) return;
+        boolean allEmpty = contents == null || contents.stream().limit(SLOTS).allMatch(ItemStack::isEmpty);
+        if (allEmpty) {
+            carrier.remove(ModDataComponents.CARRIER_CONTENTS.get());
         } else {
-            carrier.getOrCreateTag().put(KEY, list);
+            carrier.set(ModDataComponents.CARRIER_CONTENTS.get(), new Slots(contents));
         }
     }
 
     public static Meta meta(ItemStack carrier) {
-        CompoundTag root = carrier.getTag();
-        if (root == null || !root.contains(META_KEY, Tag.TAG_COMPOUND)) return defaults();
-        CompoundTag tag = root.getCompound(META_KEY);
-        if (!tag.contains("schema", Tag.TAG_ANY_NUMERIC) || tag.getInt("schema") < 1 || tag.getInt("schema") > SCHEMA) return defaults();
-        List<ItemStack> templates = emptySlots();
-        if (tag.contains("Templates", Tag.TAG_LIST)) {
-            ListTag list = tag.getList("Templates", Tag.TAG_COMPOUND);
-            for (int i = 0; i < list.size(); i++) {
-                CompoundTag entry = list.getCompound(i);
-                int slot = entry.getByte("Slot");
-                if (slot < 0 || slot >= SLOTS) continue;
-                ItemStack stack = ItemStack.of(entry);
-                if (accepts(stack)) templates.set(slot, stack.copy());
-            }
-        }
-        String name = tag.contains("Loadout", Tag.TAG_STRING) ? tag.getString("Loadout") : null;
-        int color = tag.contains("Color", Tag.TAG_ANY_NUMERIC) ? tag.getInt("Color") : DEFAULT_LABEL_COLOR;
-        return new Meta(tag.getByte("Selected"), name, color, tag.getByte("Emblem"), tag.getBoolean("AdvanceOnEmpty"), templates);
+        if (carrier.isEmpty()) return defaults();
+        Meta m = carrier.get(ModDataComponents.CARRIER_META.get());
+        if (m == null || m.schema() < 1 || m.schema() > SCHEMA) return defaults();
+        return m;
     }
 
-    /** False means a future schema owns the payload and this version must leave it byte-for-byte alone. */
+    /** False means a future schema owns the payload and this version must leave it alone. */
     public static boolean metadataWritable(ItemStack carrier) {
-        CompoundTag root = carrier.getTag();
-        if (root == null || !root.contains(META_KEY, Tag.TAG_COMPOUND)) return true;
-        CompoundTag tag = root.getCompound(META_KEY);
-        return !tag.contains("schema", Tag.TAG_ANY_NUMERIC) || tag.getInt("schema") <= SCHEMA;
+        if (carrier.isEmpty()) return true;
+        Meta m = carrier.get(ModDataComponents.CARRIER_META.get());
+        if (m != null && m.schema() > SCHEMA) return false;
+        CustomData custom = carrier.get(DataComponents.CUSTOM_DATA);
+        if (custom != null && custom.contains(META_KEY)) {
+            CompoundTag tag = custom.copyTag().getCompound(META_KEY);
+            if (tag.getInt("schema") > SCHEMA) return false;
+        }
+        return true;
     }
 
     public static boolean writeMeta(ItemStack carrier, Meta meta) {
         if (!metadataWritable(carrier)) return false;
-        CompoundTag root = carrier.getOrCreateTag();
-        CompoundTag tag = root.contains(META_KEY, Tag.TAG_COMPOUND) ? root.getCompound(META_KEY).copy() : new CompoundTag();
-        tag.putInt("schema", SCHEMA);
-        tag.putByte("Selected", (byte) meta.selected());
-        if (meta.loadoutName() == null) tag.remove("Loadout");
-        else tag.putString("Loadout", meta.loadoutName());
-        tag.putInt("Color", meta.labelColor());
-        tag.putByte("Emblem", (byte) meta.emblem());
-        tag.putBoolean("AdvanceOnEmpty", meta.advanceOnEmpty());
-        ListTag templates = new ListTag();
-        for (int i = 0; i < SLOTS; i++) {
-            ItemStack stack = meta.templates().get(i);
-            if (stack.isEmpty()) continue;
-            CompoundTag entry = stack.save(new CompoundTag());
-            entry.putByte("Slot", (byte) i);
-            templates.add(entry);
-        }
-        if (templates.isEmpty()) tag.remove("Templates");
-        else tag.put("Templates", templates);
-        root.put(META_KEY, tag);
+        carrier.set(ModDataComponents.CARRIER_META.get(),
+                new Meta(SCHEMA, meta.selected(), meta.loadoutName(), meta.labelColor(), meta.emblem(), meta.advanceOnEmpty(), meta.templates()));
         return true;
     }
 
@@ -155,7 +222,7 @@ public final class CarrierContents {
         ItemStack expected = meta(carrier).templates().get(slot);
         if (expected.isEmpty()) return false;
         ItemStack actual = read(carrier).get(slot);
-        return actual.isEmpty() || !ItemStack.isSameItemSameTags(expected, actual) || actual.getCount() < expected.getCount();
+        return actual.isEmpty() || !ItemStack.isSameItemSameComponents(expected, actual) || actual.getCount() < expected.getCount();
     }
 
     public static boolean isEmpty(ItemStack carrier) {

@@ -35,16 +35,15 @@ import com.otectus.immersivebrewing.workshop.WorkshopAction;
 import com.otectus.immersivebrewing.workshop.WorkshopKind;
 import com.otectus.immersivebrewing.workshop.WorkshopPart;
 import com.otectus.immersivebrewing.workshop.WorkshopParts;
+import com.otectus.immersivebrewing.potion.PotionContentsService;
 import com.otectus.immersivebrewing.workshop.WorkshopProfiles;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.item.alchemy.PotionUtils;
 import net.minecraft.world.item.alchemy.Potions;
-import net.minecraftforge.common.capabilities.Capability;
-import net.minecraftforge.common.capabilities.ForgeCapabilities;
-import net.minecraftforge.common.util.LazyOptional;
-import net.minecraftforge.fluids.FluidStack;
-import net.minecraftforge.fluids.capability.IFluidHandler;
+import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
@@ -63,10 +62,10 @@ import com.otectus.immersivebrewing.item.CarrierContents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.PotionItem;
-import net.minecraft.world.item.alchemy.PotionUtils;
+import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.common.MinecraftForge;
+import net.neoforged.neoforge.common.NeoForge;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -104,7 +103,7 @@ public class AlembicBlockEntity extends StationBlockEntity {
     private AlembicProcess process;
     @Nullable
     private UUID lastActor;
-    private LazyOptional<IFluidHandler> coolantCap = LazyOptional.of(CoolantHandler::new);
+    private final IFluidHandler coolantHandler = new CoolantHandler();
 
     public AlembicBlockEntity(BlockPos pos, BlockState state) {
         super(ModBlockEntities.ALEMBIC.get(), pos, state, SLOTS);
@@ -175,7 +174,12 @@ public class AlembicBlockEntity extends StationBlockEntity {
     // ---- purification ----
 
     /** What a purification would do with the loaded bottles, or why it can not. */
-    public record PurifyPlan(@Nullable DistillationRecipe recipe, ItemStack sample, int groups, int qualityIn, @Nullable Component problem) {}
+    public record PurifyPlan(@Nullable RecipeHolder<DistillationRecipe> entry, ItemStack sample, int groups, int qualityIn, @Nullable Component problem) {
+        @Nullable
+        public DistillationRecipe recipe() {
+            return entry == null ? null : entry.value();
+        }
+    }
 
     /** Read-only operation comparison used by the screen; every count comes from the same recipes start uses. */
     public record OperationPreview(ItemStack sample, int inputCount, int purifyOutput, ItemStack returnedContainer, int returnedContainers, int purifyFuel,
@@ -198,24 +202,25 @@ public class AlembicBlockEntity extends StationBlockEntity {
         if (BrewingMetadata.hasUnreadableCompound(first) || !PotionContentsService.effectsSupported(first)) {
             return refuse("alembic.immersive_brewing.purify.foreign");
         }
-        DistillationRecipe recipe = distillationFor(first);
-        if (recipe == null) return refuse("alembic.immersive_brewing.purify.unsupported");
+        RecipeHolder<DistillationRecipe> holder = distillationFor(first);
+        if (holder == null) return refuse("alembic.immersive_brewing.purify.unsupported");
+        DistillationRecipe recipe = holder.value();
         int groups = in.size() / recipe.groupSize();
         if (groups < 1 || groups > 2 || in.size() % recipe.groupSize() != 0) {
-            return new PurifyPlan(recipe, first, 0, 0, Component.translatable("alembic.immersive_brewing.purify.group", recipe.groupSize()));
+            return new PurifyPlan(holder, first, 0, 0, Component.translatable("alembic.immersive_brewing.purify.group", recipe.groupSize()));
         }
         int qualityIn = meta.map(BrewingMetadata::quality).orElse(QualityMath.BASELINE);
         int cap = Math.min(recipe.qualityCap(), ServerConfig.get(ServerConfig.PURIFICATION_QUALITY_CAP));
-        if (qualityIn >= cap) return new PurifyPlan(recipe, first, groups, qualityIn, Component.translatable("alembic.immersive_brewing.purify.too_good", cap));
+        if (qualityIn >= cap) return new PurifyPlan(holder, first, groups, qualityIn, Component.translatable("alembic.immersive_brewing.purify.too_good", cap));
         int done = meta.map(BrewingMetadata::purifications).orElse(0);
         if (done >= ServerConfig.get(ServerConfig.MAX_PURIFICATIONS_PER_LINEAGE)) {
-            return new PurifyPlan(recipe, first, groups, qualityIn, Component.translatable("alembic.immersive_brewing.purify.once"));
+            return new PurifyPlan(holder, first, groups, qualityIn, Component.translatable("alembic.immersive_brewing.purify.once"));
         }
         int fuel = recipe.fuelCharges() * groups;
-        if (fuelAvailable() < fuel) return new PurifyPlan(recipe, first, groups, qualityIn, Component.translatable("plan.immersive_brewing.missing.fuel", fuel, fuelAvailable()));
+        if (fuelAvailable() < fuel) return new PurifyPlan(holder, first, groups, qualityIn, Component.translatable("plan.immersive_brewing.missing.fuel", fuel, fuelAvailable()));
         int slotsNeeded = recipe.yield() * groups + 1;
-        if (freeOutputs() < slotsNeeded) return new PurifyPlan(recipe, first, groups, qualityIn, Component.translatable("alembic.immersive_brewing.output_full"));
-        return new PurifyPlan(recipe, first, groups, qualityIn, null);
+        if (freeOutputs() < slotsNeeded) return new PurifyPlan(holder, first, groups, qualityIn, Component.translatable("alembic.immersive_brewing.output_full"));
+        return new PurifyPlan(holder, first, groups, qualityIn, null);
     }
 
     @Nullable
@@ -257,9 +262,9 @@ public class AlembicBlockEntity extends StationBlockEntity {
         int fuel = 0;
         int qMax = qIn;
         int attempts = 0;
-        DistillationRecipe previewRecipe = plan.recipe() != null ? plan.recipe() : sample.isEmpty() ? null : distillationFor(sample);
-        if (previewRecipe != null) {
-            DistillationRecipe recipe = previewRecipe;
+        RecipeHolder<DistillationRecipe> previewHolder = plan.entry() != null ? plan.entry() : sample.isEmpty() ? null : distillationFor(sample);
+        if (previewHolder != null) {
+            DistillationRecipe recipe = previewHolder.value();
             int groups = count / recipe.groupSize();
             output = groups * recipe.yield();
             returnedContainer = new ItemStack(recipe.container());
@@ -271,10 +276,11 @@ public class AlembicBlockEntity extends StationBlockEntity {
             attempts = Math.max(0, ServerConfig.get(ServerConfig.MAX_PURIFICATIONS_PER_LINEAGE) - used);
         }
         BrewingDefinitions defs = definitions();
-        int totalEffects = PotionUtils.getMobEffects(sample).size();
+        int totalEffects = PotionContentsService.allEffects(sample).size();
         int eligibleEffects = 0;
-        if (!sample.isEmpty() && PotionContentsService.effectsSupported(sample) && !EffectPolicies.isBundle(PotionUtils.getPotion(sample))) {
-            for (var effect : PotionUtils.getPotion(sample).getEffects()) {
+        var samplePotion = PotionContentsService.potion(sample);
+        if (!sample.isEmpty() && PotionContentsService.effectsSupported(sample) && samplePotion != null && !EffectPolicies.isBundle(samplePotion)) {
+            for (var effect : samplePotion.getEffects()) {
                 if (!effect.isInfiniteDuration() && effect.getDuration() > 0 && EffectPolicies.treatment(effect.getEffect(), defs).scales()) eligibleEffects++;
             }
         }
@@ -284,7 +290,8 @@ public class AlembicBlockEntity extends StationBlockEntity {
         int reclaimContainers = 0;
         int reclaimFuel = 0;
         if (!sample.isEmpty()) {
-            ReclamationRecipe reclaim = reclamationFor(sample);
+            RecipeHolder<ReclamationRecipe> reclaimHolder = reclamationFor(sample);
+            ReclamationRecipe reclaim = reclaimHolder == null ? null : reclaimHolder.value();
             if (reclaim != null) {
                 int groups = count / reclaim.groupSize();
                 reclaimResult = reclaim.result().copyWithCount(1);
@@ -310,7 +317,8 @@ public class AlembicBlockEntity extends StationBlockEntity {
         for (int anchor : occupied) {
             ItemStack first = inventory.getStackInSlot(anchor);
             Optional<BrewingMetadata> meta = BrewingMetadata.read(first);
-            DistillationRecipe recipe = distillationFor(first);
+            RecipeHolder<DistillationRecipe> holder = distillationFor(first);
+            DistillationRecipe recipe = holder == null ? null : holder.value();
             if (recipe == null) continue;
             List<Integer> compatible = new ArrayList<>();
             for (int slot : occupied) if (mismatch(first, meta, inventory.getStackInSlot(slot)) == null) compatible.add(slot);
@@ -335,22 +343,22 @@ public class AlembicBlockEntity extends StationBlockEntity {
     }
 
     @Nullable
-    private DistillationRecipe distillationFor(ItemStack stack) {
+    private RecipeHolder<DistillationRecipe> distillationFor(ItemStack stack) {
         if (level == null) return null;
         RecipeManager recipes = level.getRecipeManager();
         BrewingDefinitions defs = definitions();
         return recipes.getAllRecipesFor(ModRecipeTypes.DISTILLATION.get()).stream()
-                .filter(r -> !defs.exclusions().excludesRecipe(r.getId()) && compatEnabled(r.getId()) && r.input().matches(stack))
-                .min(Comparator.comparing(r -> r.getId().toString())).orElse(null);
+                .filter(r -> !defs.exclusions().excludesRecipe(r.id()) && compatEnabled(r.id()) && r.value().input().matches(stack))
+                .min(Comparator.comparing(r -> r.id().toString())).orElse(null);
     }
 
     @Nullable
-    private ReclamationRecipe reclamationFor(ItemStack stack) {
+    private RecipeHolder<ReclamationRecipe> reclamationFor(ItemStack stack) {
         if (level == null) return null;
         BrewingDefinitions defs = definitions();
         return level.getRecipeManager().getAllRecipesFor(ModRecipeTypes.RECLAMATION.get()).stream()
-                .filter(r -> !defs.exclusions().excludesRecipe(r.getId()) && compatEnabled(r.getId()) && r.input().matches(stack))
-                .min(Comparator.comparing(r -> r.getId().toString())).orElse(null);
+                .filter(r -> !defs.exclusions().excludesRecipe(r.id()) && compatEnabled(r.id()) && r.value().input().matches(stack))
+                .min(Comparator.comparing(r -> r.id().toString())).orElse(null);
     }
 
     private static boolean compatEnabled(ResourceLocation id) {
@@ -419,10 +427,11 @@ public class AlembicBlockEntity extends StationBlockEntity {
         if (ServerConfig.disabled()) return WorkshopResult.refuse("notice.immersive_brewing.disabled");
         if (ledger != null || SessionManager.stationBusy(this)) return WorkshopResult.refuse("notice.immersive_brewing.busy");
         PurifyPlan plan = purifyPlan();
-        if (plan.problem() != null || plan.recipe() == null) {
+        if (plan.problem() != null || plan.entry() == null) {
             return plan.problem() == null ? WorkshopResult.refuse("alembic.immersive_brewing.purify.unsupported") : WorkshopResult.refuse(plan.problem());
         }
-        DistillationRecipe recipe = plan.recipe();
+        RecipeHolder<DistillationRecipe> holder = plan.entry();
+        DistillationRecipe recipe = holder.value();
         int coolant = ServerConfig.coolantFor(plan.groups());
         if (coolantMb < coolant) return WorkshopResult.refuse("workshop.immersive_brewing.alembic.coolant_needed", coolant, coolantMb);
         int fuel = recipe.fuelCharges() * plan.groups();
@@ -431,16 +440,16 @@ public class AlembicBlockEntity extends StationBlockEntity {
         List<ItemStack> taken = takeInputs();
         long seed = ((ServerLevel) level).getRandom().nextLong();
         CompoundTag snapshot = new CompoundTag();
-        snapshot.putString("recipe", recipe.getId().toString());
+        snapshot.putString("recipe", holder.id().toString());
         snapshot.putInt("groups", plan.groups());
         snapshot.putInt("groupSize", recipe.groupSize());
         snapshot.putInt("yield", recipe.yield());
         int cap = Math.min(recipe.qualityCap(), ServerConfig.get(ServerConfig.PURIFICATION_QUALITY_CAP));
         snapshot.putInt("cap", cap);
-        snapshot.putString("container", String.valueOf(net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(recipe.container())));
+        snapshot.putString("container", String.valueOf(BuiltInRegistries.ITEM.getKey(recipe.container())));
         snapshot.putInt("qualityIn", plan.qualityIn());
         snapshot.putInt("coolant", coolant);
-        var profile = WorkshopProfiles.distillation(recipe.getId());
+        var profile = WorkshopProfiles.distillation(holder.id());
         snapshot.putString("workshopProfile", profile.source());
         ResourceLocation presentation = WorkshopProfiles.presentationOf(profile.source());
         if (presentation != null) snapshot.putString("presentation", presentation.toString());
@@ -512,7 +521,7 @@ public class AlembicBlockEntity extends StationBlockEntity {
         int cap = snap.getInt("cap");
         int qualityIn = snap.getInt("qualityIn");
         ResourceLocation containerId = ResourceLocation.tryParse(snap.getString("container"));
-        net.minecraft.world.item.Item container = containerId == null ? null : net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(containerId);
+        net.minecraft.world.item.Item container = containerId == null ? null : BuiltInRegistries.ITEM.getOptional(containerId).orElse(null);
         if (container == null || freeOutputs() < yield * groups + 1 || ledger.inputs().size() != groups * groupSize) {
             ledger.setSimState(sim.saveState());
             ledger.hold(container == null ? "recovery.immersive_brewing.missing_item" : "recovery.immersive_brewing.no_room");
@@ -543,7 +552,7 @@ public class AlembicBlockEntity extends StationBlockEntity {
         lastResult = new StationResult(Operation.PURIFY, shown, placed, qualityOut, 0, score.distillation(), score.tipKey(), List.of(), refiner);
         changed();
         effect(com.otectus.immersivebrewing.network.packet.StationEffectEvent.Kind.COMPLETE, l.jobId(), sim.step(), 0, 0);
-        MinecraftForge.EVENT_BUS.post(new BatchRefinedEvent(player, worldPosition, shown, placed, true, qualityIn, qualityOut));
+        NeoForge.EVENT_BUS.post(new BatchRefinedEvent(player, worldPosition, shown, placed, true, qualityIn, qualityOut));
         if (player != null && qualityOut > qualityIn) ModAdvancements.milestone(player, Milestone.PURIFY);
         CompoundTag result = new CompoundTag();
         result.putString("kind", "distillation");
@@ -570,7 +579,7 @@ public class AlembicBlockEntity extends StationBlockEntity {
                 putDirect(OUTPUT + i, left.copyWithCount(move));
                 finished[OUTPUT + i] = true;
                 left = left.copyWithCount(left.getCount() - move);
-            } else if (ItemStack.isSameItemSameTags(s, left) && s.getCount() < s.getMaxStackSize()) {
+            } else if (ItemStack.isSameItemSameComponents(s, left) && s.getCount() < s.getMaxStackSize()) {
                 int move = Math.min(left.getCount(), s.getMaxStackSize() - s.getCount());
                 putDirect(OUTPUT + i, s.copyWithCount(s.getCount() + move));
                 finished[OUTPUT + i] = true;
@@ -678,7 +687,7 @@ public class AlembicBlockEntity extends StationBlockEntity {
         int cap = snap.getInt("cap");
         int qualityIn = snap.getInt("qualityIn");
         ResourceLocation containerId = ResourceLocation.tryParse(snap.getString("container"));
-        net.minecraft.world.item.Item container = containerId == null ? null : net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(containerId);
+        net.minecraft.world.item.Item container = containerId == null ? null : BuiltInRegistries.ITEM.getOptional(containerId).orElse(null);
         if (container == null || freeOutputs() < yield * groups + 1 || l.inputs().size() != groups * groupSize) {
             flushProcess();
             leases.clear();
@@ -720,7 +729,7 @@ public class AlembicBlockEntity extends StationBlockEntity {
         changed();
         effect(com.otectus.immersivebrewing.network.packet.StationEffectEvent.Kind.COMPLETE, l.jobId(), 0, 0, 0);
         markWorkshopDirty(true);
-        MinecraftForge.EVENT_BUS.post(new BatchRefinedEvent(actor, worldPosition, shown, placed, true, qualityIn, qualityOut));
+        NeoForge.EVENT_BUS.post(new BatchRefinedEvent(actor, worldPosition, shown, placed, true, qualityIn, qualityOut));
         if (actor != null) {
             if (qualityOut > qualityIn) ModAdvancements.milestone(actor, Milestone.PURIFY);
             CompoundTag result = new CompoundTag();
@@ -746,7 +755,8 @@ public class AlembicBlockEntity extends StationBlockEntity {
     @Override
     protected InteractionResult directInsert(Player player, InteractionHand hand, ItemStack held, @Nullable WorkshopPart part, int limit) {
         boolean client = level == null || level.isClientSide;
-        boolean water = held.is(Items.POTION) && PotionUtils.getPotion(held) == Potions.WATER && PotionUtils.getCustomEffects(held).isEmpty();
+        boolean water = held.is(Items.POTION) && PotionContentsService.potionHolder(held).map(h -> h.is(Potions.WATER)).orElse(false)
+                && PotionContentsService.customEffects(held).isEmpty();
         if (water && part != null && part.id() == WorkshopParts.A_COOLANT) {
             if (client) return InteractionResult.SUCCESS;
             if (coolantRoom() < BrewersKettleBlockEntity.MB_PER_BOTTLE) {
@@ -793,7 +803,7 @@ public class AlembicBlockEntity extends StationBlockEntity {
         if (held.is(ModTags.BURNER_FUEL)) {
             if (client) return InteractionResult.SUCCESS;
             ItemStack fuel = inventory.getStackInSlot(FUEL);
-            if (!fuel.isEmpty() && !ItemStack.isSameItemSameTags(fuel, held) || fuel.getCount() >= fuel.getMaxStackSize()) {
+            if (!fuel.isEmpty() && !ItemStack.isSameItemSameComponents(fuel, held) || fuel.getCount() >= fuel.getMaxStackSize()) {
                 notice(player, Component.translatable("workshop.immersive_brewing.kettle.burner_full"), true);
                 return InteractionResult.CONSUME;
             }
@@ -993,7 +1003,7 @@ public class AlembicBlockEntity extends StationBlockEntity {
             int coolant = ServerConfig.coolantFor(Math.max(1, plan.groups()));
             if (problem == null && coolantMb < coolant) problem = Component.translatable("workshop.immersive_brewing.alembic.coolant_needed", coolant, coolantMb);
             if (problem != null) {
-                t.putString("previewProblem", Component.Serializer.toJson(problem));
+                t.putString("previewProblem", Component.Serializer.toJson(problem, level != null ? level.registryAccess() : LedgerCodec.defaultRegistries()));
             } else if (plan.recipe() != null) {
                 t.putInt("previewIn", plan.groups() * plan.recipe().groupSize());
                 t.putInt("previewOut", plan.groups() * plan.recipe().yield());
@@ -1004,7 +1014,7 @@ public class AlembicBlockEntity extends StationBlockEntity {
             // The other operation's outcome, shown before the fitting is turned to it (handoff 9.2: costs before commitment).
             Component reclaimWhy = reclaimProblem();
             if (reclaimWhy != null) {
-                t.putString("reclaimProblem", Component.Serializer.toJson(reclaimWhy));
+                t.putString("reclaimProblem", Component.Serializer.toJson(reclaimWhy, level != null ? level.registryAccess() : LedgerCodec.defaultRegistries()));
             } else {
                 OperationPreview preview = operationPreview();
                 CompoundTag result = LedgerCodec.saveStack(preview.reclaimResult().copyWithCount(1));
@@ -1024,26 +1034,13 @@ public class AlembicBlockEntity extends StationBlockEntity {
 
     // ---- coolant capability (water only, conserved through simulation and partial fills) ----
 
-    @Override
-    public <T> @org.jetbrains.annotations.NotNull LazyOptional<T> getCapability(@org.jetbrains.annotations.NotNull Capability<T> cap, @Nullable Direction side) {
-        if (cap == ForgeCapabilities.FLUID_HANDLER && !remove && side != Direction.DOWN) return coolantCap.cast();
-        return super.getCapability(cap, side);
-    }
-
-    @Override
-    public void invalidateCaps() {
-        super.invalidateCaps();
-        coolantCap.invalidate();
-    }
-
-    @Override
-    public void reviveCaps() {
-        super.reviveCaps();
-        coolantCap = LazyOptional.of(CoolantHandler::new);
+    @Nullable
+    public IFluidHandler fluidHandler(@Nullable Direction side) {
+        return side == Direction.DOWN ? null : coolantHandler;
     }
 
     private static boolean isWater(FluidStack stack) {
-        return stack.getFluid().isSame(net.minecraft.world.level.material.Fluids.WATER) && !stack.hasTag();
+        return stack.getFluid().isSame(net.minecraft.world.level.material.Fluids.WATER) && stack.isComponentsPatchEmpty();
     }
 
     private final class CoolantHandler implements IFluidHandler {
@@ -1099,23 +1096,23 @@ public class AlembicBlockEntity extends StationBlockEntity {
     }
 
     @Override
-    protected void saveAdditional(CompoundTag tag) {
-        super.saveAdditional(tag);
+    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.saveAdditional(tag, registries);
         tag.putInt("Coolant", coolantMb);
         tag.putBoolean("ReclaimMode", reclaimMode);
     }
 
     @Override
-    public void load(CompoundTag tag) {
-        super.load(tag);
+    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.loadAdditional(tag, registries);
         if (tag.contains("Coolant", Tag.TAG_ANY_NUMERIC)) coolantMb = Math.max(0, tag.getInt("Coolant"));
         reclaimMode = tag.getBoolean("ReclaimMode");
         if (level == null || !level.isClientSide) process = null;
     }
 
     @Override
-    public CompoundTag getUpdateTag() {
-        CompoundTag tag = super.getUpdateTag();
+    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+        CompoundTag tag = super.getUpdateTag(registries);
         tag.putInt("Coolant", coolantMb);
         return tag;
     }
@@ -1142,7 +1139,8 @@ public class AlembicBlockEntity extends StationBlockEntity {
         if (ledger != null) return Component.translatable("notice.immersive_brewing.busy");
         List<ItemStack> in = inputs();
         if (in.isEmpty()) return Component.translatable("alembic.immersive_brewing.purify.empty");
-        ReclamationRecipe recipe = reclamationFor(in.get(0));
+        RecipeHolder<ReclamationRecipe> holder = reclamationFor(in.get(0));
+        ReclamationRecipe recipe = holder == null ? null : holder.value();
         if (recipe == null || in.stream().anyMatch(s -> !recipe.input().matches(s) || BrewingMetadata.hasUnreadableCompound(s)
                 || BrewingDefinitions.server().exclusions().excludesItem(s))) {
             return Component.translatable("alembic.immersive_brewing.reclaim.unsupported");
@@ -1164,7 +1162,8 @@ public class AlembicBlockEntity extends StationBlockEntity {
         Component problem = reclaimProblem();
         if (problem != null) return WorkshopResult.refuse(problem);
         List<ItemStack> in = inputs();
-        ReclamationRecipe recipe = reclamationFor(in.get(0));
+        RecipeHolder<ReclamationRecipe> holder = reclamationFor(in.get(0));
+        ReclamationRecipe recipe = holder.value();
         int groups = in.size() / recipe.groupSize();
         int fuel = recipe.fuelCharges() * groups;
         int used = groups * recipe.groupSize();
@@ -1179,10 +1178,10 @@ public class AlembicBlockEntity extends StationBlockEntity {
             moved++;
         }
         CompoundTag snapshot = new CompoundTag();
-        snapshot.putString("recipe", recipe.getId().toString());
+        snapshot.putString("recipe", holder.id().toString());
         snapshot.putInt("groups", groups);
         snapshot.put("result", LedgerCodec.saveStack(recipe.result()));
-        snapshot.putString("container", String.valueOf(net.minecraftforge.registries.ForgeRegistries.ITEMS.getKey(recipe.container())));
+        snapshot.putString("container", String.valueOf(BuiltInRegistries.ITEM.getKey(recipe.container())));
         snapshot.putInt("duration", recipe.durationTicks());
         ledger = new JobLedger(UUID.randomUUID(), Operation.RECLAIM, JobState.RUNNING, taken, List.of(), fuel, snapshot,
                 recipe.result(), new long[0], new long[] {0}, 0, 0, player.getUUID(), player.getGameProfile().getName(), List.of(), null, 0,
@@ -1225,7 +1224,7 @@ public class AlembicBlockEntity extends StationBlockEntity {
         int groups = l.snapshot().getInt("groups");
         ItemStack result = LedgerCodec.loadStack(l.snapshot().getCompound("result"));
         ResourceLocation containerId = ResourceLocation.tryParse(l.snapshot().getString("container"));
-        net.minecraft.world.item.Item container = containerId == null ? null : net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(containerId);
+        net.minecraft.world.item.Item container = containerId == null ? null : BuiltInRegistries.ITEM.getOptional(containerId).orElse(null);
         if (result.isEmpty() || container == null) {
             l.hold("recovery.immersive_brewing.missing_item");
             changed();
@@ -1240,7 +1239,7 @@ public class AlembicBlockEntity extends StationBlockEntity {
         changed();
         effect(com.otectus.immersivebrewing.network.packet.StationEffectEvent.Kind.COMPLETE, l.jobId(), 0, 0, 0);
         ServerPlayer player = level != null && level.getServer() != null && l.brewerId() != null ? level.getServer().getPlayerList().getPlayer(l.brewerId()) : null;
-        MinecraftForge.EVENT_BUS.post(new BatchRefinedEvent(player, worldPosition, result, result.getCount() * groups, false, 0, 0));
+        NeoForge.EVENT_BUS.post(new BatchRefinedEvent(player, worldPosition, result, result.getCount() * groups, false, 0, 0));
         if (player != null) ModAdvancements.milestone(player, Milestone.RECLAIM);
     }
 

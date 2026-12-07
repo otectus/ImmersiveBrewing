@@ -2,6 +2,7 @@ package com.otectus.immersivebrewing.client.compat.jei;
 
 import com.otectus.immersivebrewing.ImmersiveBrewing;
 import com.otectus.immersivebrewing.client.screen.Ui;
+import com.otectus.immersivebrewing.potion.PotionContentsService;
 import com.otectus.immersivebrewing.recipe.InfusionRecipe;
 import com.otectus.immersivebrewing.recipe.PlanIndex;
 import com.otectus.immersivebrewing.recipe.PlanStep;
@@ -16,11 +17,11 @@ import mezz.jei.api.recipe.RecipeType;
 import mezz.jei.api.recipe.category.IRecipeCategory;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.alchemy.Potion;
-import net.minecraft.world.item.alchemy.PotionUtils;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraft.world.item.alchemy.PotionContents;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -35,11 +36,13 @@ final class BrewingCategory implements IRecipeCategory<InfusionRecipe> {
     private static final int WIDTH = 176;
 
     private final IDrawable icon;
-    private final Map<net.minecraft.resources.ResourceLocation, PlanIndex.Status> statuses;
+    private final Map<ResourceLocation, PlanIndex.Status> statuses;
+    private final Map<InfusionRecipe, ResourceLocation> recipeIds;
 
-    BrewingCategory(IGuiHelper helper, Map<net.minecraft.resources.ResourceLocation, PlanIndex.Status> statuses) {
+    BrewingCategory(IGuiHelper helper, Map<ResourceLocation, PlanIndex.Status> statuses, Map<InfusionRecipe, ResourceLocation> recipeIds) {
         this.icon = helper.createDrawableItemStack(new ItemStack(ModItems.BREWERS_KETTLE.get()));
         this.statuses = statuses;
+        this.recipeIds = recipeIds;
     }
 
     @Override
@@ -72,10 +75,10 @@ final class BrewingCategory implements IRecipeCategory<InfusionRecipe> {
     static List<ItemStack> inputs(InfusionRecipe recipe) {
         if (!recipe.generic()) return List.of(recipe.input().stack(null));
         List<ItemStack> out = new ArrayList<>();
-        for (Potion potion : ForgeRegistries.POTIONS) {
-            if (potion.getEffects().isEmpty()) continue;
-            out.add(PotionUtils.setPotion(new ItemStack(recipe.input().item()), potion));
-        }
+        BuiltInRegistries.POTION.holders().forEach(potion -> {
+            if (potion.value().getEffects().isEmpty()) return;
+            out.add(PotionContents.createItemStack(recipe.input().item(), potion));
+        });
         return out;
     }
 
@@ -90,7 +93,7 @@ final class BrewingCategory implements IRecipeCategory<InfusionRecipe> {
                     .addTooltipCallback((slot, tooltip) -> tooltip.add(Component.translatable("phase.immersive_brewing." + step.phase().serialized())));
         }
         List<ItemStack> outputs = new ArrayList<>();
-        for (ItemStack i : inputs) outputs.add(recipe.expectedOutput().stack(PotionUtils.getPotion(i)));
+        for (ItemStack i : inputs) outputs.add(recipe.expectedOutput().stack(PotionContentsService.potionHolder(i).orElse(null)));
         var out = builder.addSlot(RecipeIngredientRole.OUTPUT, WIDTH - 22, 29).addItemStacks(outputs).setOutputSlotBackground();
         if (recipe.generic()) builder.createFocusLink(in, out);
     }
@@ -106,9 +109,10 @@ final class BrewingCategory implements IRecipeCategory<InfusionRecipe> {
         JeiDraw.arrow(g, Math.min(130, 36 + Math.min(4, recipe.steps().size()) * 24), 32);
         int y = 68 + Ui.wrapped(g, Component.translatable("jei.immersive_brewing.brewing.fuel", recipe.steps().size(), recipe.maxServings()),
                 2, 66, WIDTH - 4, 0xFF404040);
-        PlanIndex.Status status = statuses.getOrDefault(recipe.getId(), PlanIndex.Status.SUPPORTED);
-        ItemStack example = recipe.expectedOutput().stack(PotionUtils.getPotion(recipe.input().stack(null)));
-        boolean scales = com.otectus.immersivebrewing.potion.PotionContentsService.durationCanScale(example,
+        ResourceLocation id = recipeIds.get(recipe);
+        PlanIndex.Status status = id == null ? PlanIndex.Status.SUPPORTED : statuses.getOrDefault(id, PlanIndex.Status.SUPPORTED);
+        ItemStack example = recipe.expectedOutput().stack(PotionContentsService.potionHolder(recipe.input().stack(null)).orElse(null));
+        boolean scales = PotionContentsService.durationCanScale(example,
                 com.otectus.immersivebrewing.data.BrewingDefinitions.client());
         Component quality = Component.translatable(recipe.generic() ? "jei.immersive_brewing.brewing.container"
                 : status == PlanIndex.Status.METADATA_ONLY || !scales ? "jei.immersive_brewing.brewing.recorded" : "jei.immersive_brewing.brewing.quality");

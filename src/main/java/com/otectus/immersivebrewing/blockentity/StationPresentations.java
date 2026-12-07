@@ -3,12 +3,12 @@ package com.otectus.immersivebrewing.blockentity;
 import com.otectus.immersivebrewing.batch.JobLedger;
 import com.otectus.immersivebrewing.batch.LedgerCodec;
 import com.otectus.immersivebrewing.batch.Operation;
+import com.otectus.immersivebrewing.potion.PotionContentsService;
 import com.otectus.immersivebrewing.session.SessionKind;
 import com.otectus.immersivebrewing.session.SimHandles;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.alchemy.PotionUtils;
 
 /** Read-only adaptation of immutable accepted plans and saved simulations. Never resolves recipes. */
 public final class StationPresentations {
@@ -16,10 +16,10 @@ public final class StationPresentations {
         ListTag steps = ledger.snapshot().getList("steps", Tag.TAG_COMPOUND);
         int[] colors = new int[Math.min(64, steps.size()) + 1];
         ItemStack input = ledger.inputs().isEmpty() ? ItemStack.EMPTY : ledger.inputs().get(0);
-        colors[0] = PotionUtils.getColor(input);
+        colors[0] = PotionContentsService.colorRgb(input);
         for (int i = 1; i < colors.length; i++) {
             ItemStack after = LedgerCodec.loadStack(steps.getCompound(i - 1).getCompound("after"));
-            colors[i] = after.isEmpty() ? colors[i - 1] : PotionUtils.getColor(after);
+            colors[i] = after.isEmpty() ? colors[i - 1] : PotionContentsService.colorRgb(after);
         }
         return colors;
     }

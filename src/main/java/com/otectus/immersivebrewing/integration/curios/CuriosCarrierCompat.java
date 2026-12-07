@@ -4,8 +4,7 @@ import com.otectus.immersivebrewing.item.BatchCarrierItem;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.common.util.LazyOptional;
-import net.minecraftforge.fml.ModList;
+import net.neoforged.fml.ModList;
 import org.jetbrains.annotations.Nullable;
 
 import java.lang.reflect.Method;
@@ -37,9 +36,7 @@ public final class CuriosCarrierCompat {
         if (!ensureHandles()) return null;
         try {
             Object optRaw = getCuriosInventory.invoke(null, (LivingEntity) player);
-            if (!(optRaw instanceof LazyOptional<?> lazy)) return null;
-            Optional<?> resolved = lazy.resolve();
-            if (resolved.isEmpty()) return null;
+            if (!(optRaw instanceof Optional<?> resolved) || resolved.isEmpty()) return null;
             Object handler = resolved.get();
 
             // Prefer belt slot first, then fall back to any Curios slot holding a BatchCarrierItem.

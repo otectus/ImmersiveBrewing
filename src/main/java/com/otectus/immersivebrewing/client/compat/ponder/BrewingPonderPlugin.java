@@ -8,9 +8,9 @@ import net.createmod.ponder.api.registration.PonderPlugin;
 import net.createmod.ponder.api.registration.PonderSceneRegistrationHelper;
 import net.createmod.ponder.api.registration.PonderTagRegistrationHelper;
 import net.createmod.ponder.api.registration.SharedTextRegistrationHelper;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
-import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -114,7 +114,7 @@ final class BrewingPonderPlugin implements PonderPlugin {
     }
 
     static Item item(ResourceLocation id) {
-        Item item = ForgeRegistries.ITEMS.getValue(id);
-        return item != null ? item : ForgeRegistries.ITEMS.getValue(ImmersiveBrewing.id("brewers_notebook"));
+        return BuiltInRegistries.ITEM.getOptional(id)
+                .orElseGet(() -> BuiltInRegistries.ITEM.get(ImmersiveBrewing.id("brewers_notebook")));
     }
 }

@@ -11,13 +11,15 @@ import com.otectus.immersivebrewing.minigame.brewing.KettlePhase;
 import com.otectus.immersivebrewing.minigame.brewing.KettleSetup;
 import com.otectus.immersivebrewing.potion.PotionContentsService;
 import com.otectus.immersivebrewing.recipe.adapter.AdapterRegistry;
+import com.otectus.immersivebrewing.recipe.adapter.ForgeRegistryAdapter;
 import com.otectus.immersivebrewing.registry.ModRecipeTypes;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
-import net.minecraftforge.registries.ForgeRegistries;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayDeque;
@@ -34,22 +36,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Every infusion recipe checked against its adapter, indexed for plan search (spec 13, 15.3, 16.2). Built lazily on the
- * server thread for one recipe manager, one data generation and one relevant config; never per tick or per tooltip.
- *
- * <ul>
- * <li>A concrete recipe is replayed step by step through its adapter on canonical copies; every candidate reagent of a
- * step must give the same result, and the final result must satisfy {@code expected_output}. A failing recipe is
- * reported with the reason and never offered.</li>
- * <li>Every suffix of a validated recipe is an entry point: entering from Awkward drops the nether-wart step and its
- * cost.</li>
- * <li>Plans chain validated segments end to start (a modifier recipe after an effect recipe, a container conversion
- * after either), up to {@code maxPlanSteps} steps, never revisiting a state, and at most {@link #MAX_PLANS} per input.</li>
- * <li>Generic container recipes ({@code match: item}) are checked per concrete state when a chain uses them.</li>
- * <li>The legacy plansFrom API stops at {@link #MAX_PLANS}; catalog queries instead traverse destinations incrementally and report budgets explicitly.</li>
- * </ul>
+ * Every infusion recipe checked against its adapter, indexed for plan search (spec 13, 15.3, 16.2).
  */
 public final class PlanIndex {
     public static final int MAX_PLANS = 512;
@@ -63,7 +53,7 @@ public final class PlanIndex {
     /** A validated step of a concrete recipe. */
     record ValidStep(PlanStep spec, Item reagent, BrewingAdapter adapter, BrewingAdapter.BatchPolicy batch, ItemStack before, ItemStack after) {}
 
-    record Validated(InfusionRecipe recipe, List<ValidStep> steps) {}
+    record Validated(ResourceLocation id, InfusionRecipe recipe, List<ValidStep> steps) {}
 
     /** A suffix {@code [from, steps)} of a validated recipe. */
     record Segment(Validated recipe, int from) {
@@ -81,7 +71,7 @@ public final class PlanIndex {
     }
 
     private static volatile PlanIndex server;
-    private static final java.util.concurrent.atomic.AtomicInteger EPOCHS = new java.util.concurrent.atomic.AtomicInteger();
+    private static final AtomicInteger EPOCHS = new AtomicInteger();
 
     private final RecipeManager recipes;
     private final int generation;
@@ -90,15 +80,13 @@ public final class PlanIndex {
     private final BrewingDefinitions defs;
     private final Map<ResourceLocation, Validated> validated = new LinkedHashMap<>();
     private final Map<Long, List<Segment>> byStart = new HashMap<>();
-    private final List<InfusionRecipe> generic = new ArrayList<>();
+    private final List<RecipeHolder<InfusionRecipe>> generic = new ArrayList<>();
     private final Map<ResourceLocation, InfusionRecipe> genericById = new LinkedHashMap<>();
     private final List<Entry> report = new ArrayList<>();
     private final Map<Long, Catalog> catalogs = new LinkedHashMap<>(16, .75F, true) {
         @Override protected boolean removeEldestEntry(Map.Entry<Long, Catalog> entry) { return size() > 32; }
     };
 
-    /** Incremental destination search. The first (shortest) path to each state is expanded before alternatives.
-     * Work counts every concrete/generic candidate inspected, including refusals, on the server tick service. */
     public final class Catalog {
         private final ItemStack input;
         private final java.util.PriorityQueue<Node> pending = new java.util.PriorityQueue<>(Comparator.comparingInt(Node::steps));
@@ -109,10 +97,12 @@ public final class PlanIndex {
         private List<Segment> activeSegments = List.of();
         private int segmentCursor, genericCursor, work, omitted;
         private boolean limited;
+
         private Catalog(ItemStack input) {
             this.input = input.copyWithCount(1);
             pending.add(new Node(this.input, List.of(), 0, Set.of(PotionContentsService.fingerprint(input))));
         }
+
         public void advance(int budget) {
             int maxSteps = ServerConfig.get(ServerConfig.MAX_PLAN_STEPS);
             while (budget-- > 0 && !limited) {
@@ -146,6 +136,7 @@ public final class PlanIndex {
                 if (steps < maxSteps) pending.add(new Node(plan.output(), chain, steps, seen));
             }
         }
+
         @Nullable
         private Chained inspectNextCandidate() {
             if (segmentCursor < activeSegments.size()) {
@@ -153,12 +144,13 @@ public final class PlanIndex {
                 return PotionContentsService.sameCanonical(active.state(), segment.start()) ? chain(segment) : null;
             }
             if (genericCursor < generic.size()) {
-                InfusionRecipe recipe = generic.get(genericCursor++);
-                List<BrewPlan.Step> steps = applyGeneric(recipe, active.state(), null);
-                return steps == null ? null : new Chained(authoredPart(recipe.getId(), 0, recipe.steps().size()), steps);
+                RecipeHolder<InfusionRecipe> holder = generic.get(genericCursor++);
+                List<BrewPlan.Step> steps = applyGeneric(holder.id(), holder.value(), active.state(), null);
+                return steps == null ? null : new Chained(authoredPart(holder.id(), 0, holder.value().steps().size()), steps);
             }
             return null;
         }
+
         public List<BrewPlan> plans() { return Collections.unmodifiableList(results); }
         public boolean done() { return limited || active == null && pending.isEmpty(); }
         public boolean budgetLimited() { return limited; }
@@ -173,25 +165,26 @@ public final class PlanIndex {
     }
 
     public int generation() { return generation; }
+
     public List<String> catalogDiagnostics() {
-        List<String> lines=new ArrayList<>();
-        for(var entry:catalogs.entrySet()) {
-            Catalog c=entry.getValue();
-            lines.add("Catalog "+entry.getKey()+": "+c.destinations()+" supported destinations, "+c.plans().size()
-                    +" alternative routes, "+c.omittedAlternatives()+" omitted alternatives; "+c.work()+" candidate inspections; "
-                    +(c.budgetLimited()?"budget limited":c.done()?"destination traversal finished":"search incomplete"));
+        List<String> lines = new ArrayList<>();
+        for (var entry : catalogs.entrySet()) {
+            Catalog c = entry.getValue();
+            lines.add("Catalog " + entry.getKey() + ": " + c.destinations() + " supported destinations, " + c.plans().size()
+                    + " alternative routes, " + c.omittedAlternatives() + " omitted alternatives; " + c.work() + " candidate inspections; "
+                    + (c.budgetLimited() ? "budget limited" : c.done() ? "destination traversal finished" : "search incomplete"));
         }
-        if(lines.isEmpty())lines.add("Catalog: no destination queries yet; contextual handlers are not assumed enumerable");
+        if (lines.isEmpty()) lines.add("Catalog: no destination queries yet; contextual handlers are not assumed enumerable");
         return lines;
     }
 
-    /** Resolve the start of an authored segment without guessing from a truncated list. */
-    public ItemStack inputForKey(PlanKey key,ItemStack fallback) {
-        PlanKey.Part part=key.parts().get(0);
-        Validated v=validated.get(part.source());
-        if(v!=null&&part.from()>=0&&part.from()<v.steps().size()) return v.steps().get(part.from()).before().copy();
+    public ItemStack inputForKey(PlanKey key, ItemStack fallback) {
+        PlanKey.Part part = key.parts().get(0);
+        Validated v = validated.get(part.source());
+        if (v != null && part.from() >= 0 && part.from() < v.steps().size()) return v.steps().get(part.from()).before().copy();
         return fallback.copyWithCount(1);
     }
+
     private final Map<Long, List<BrewPlan>> cache = Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75F, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<Long, List<BrewPlan>> eldest) {
@@ -219,7 +212,6 @@ public final class PlanIndex {
         return 31 * key + ServerConfig.reagentsConfigKey();
     }
 
-    /** The current server index, rebuilt when the recipes, the brewing data or the relevant config changed. */
     public static PlanIndex get(RecipeManager recipes) {
         BrewingDefinitions defs = BrewingDefinitions.server();
         int key = configKey();
@@ -240,24 +232,18 @@ public final class PlanIndex {
         }
     }
 
-    /**
-     * A one-off diagnostic index against client recipes. JEI and the Notebook consume synchronized server statuses. Never becomes the server
-     * index and never feeds replacement-mode coverage.
-     */
     public static PlanIndex forClient(RecipeManager recipes, BrewingDefinitions defs) {
         PlanIndex index = new PlanIndex(recipes, defs, configKey());
         index.build();
         return index;
     }
 
-    /** Validation status of one recipe in this index, or null when it is not an infusion recipe here. */
     @Nullable
     public Entry entry(ResourceLocation recipe) {
         for (Entry e : report) if (e.recipe().equals(recipe)) return e;
         return null;
     }
 
-    /** The last built index, if any (diagnostics only). */
     @Nullable
     public static PlanIndex current() {
         return server;
@@ -284,18 +270,16 @@ public final class PlanIndex {
         return validated.containsKey(recipe) || genericById.containsKey(recipe);
     }
 
-    // ---- build ----
-
     private void build() {
         long start = System.nanoTime();
-        List<InfusionRecipe> all = new ArrayList<>(recipes.getAllRecipesFor(ModRecipeTypes.INFUSION.get()));
-        all.sort(Comparator.comparing(r -> r.getId().toString()));
-        for (InfusionRecipe recipe : all) {
+        List<RecipeHolder<InfusionRecipe>> all = new ArrayList<>(recipes.getAllRecipesFor(ModRecipeTypes.INFUSION.get()));
+        all.sort(Comparator.comparing(h -> h.id().toString()));
+        for (RecipeHolder<InfusionRecipe> holder : all) {
             try {
-                validate(recipe);
+                validate(holder.id(), holder.value());
             } catch (RuntimeException e) {
-                report.add(new Entry(recipe.getId(), Status.UNSUPPORTED, "plan.immersive_brewing.unsupported.error|" + e, recipe.warnings()));
-                ImmersiveBrewing.LOGGER.error("Immersive Brewing: validating {} failed", recipe.getId(), e);
+                report.add(new Entry(holder.id(), Status.UNSUPPORTED, "plan.immersive_brewing.unsupported.error|" + e, holder.value().warnings()));
+                ImmersiveBrewing.LOGGER.error("Immersive Brewing: validating {} failed", holder.id(), e);
             }
         }
         for (Validated v : validated.values()) {
@@ -309,8 +293,7 @@ public final class PlanIndex {
         }
     }
 
-    private void validate(InfusionRecipe recipe) {
-        ResourceLocation id = recipe.getId();
+    private void validate(ResourceLocation id, InfusionRecipe recipe) {
         String compatMod = PotionMods.compatModOf(id);
         if (compatMod != null && !ServerConfig.isCompatEnabled(compatMod)) {
             report.add(new Entry(id, Status.EXCLUDED, "plan.immersive_brewing.excluded.compat_disabled|" + compatMod, recipe.warnings()));
@@ -335,18 +318,21 @@ public final class PlanIndex {
             report.add(new Entry(id, Status.UNSUPPORTED, "plan.immersive_brewing.unsupported.too_long", recipe.warnings()));
             return;
         }
-        for(PlanStep step:recipe.steps()) if(step.reagent().getItems().length>16) {
-            report.add(new Entry(id,Status.UNSUPPORTED,"plan.immersive_brewing.unsupported.expansion",List.of("data/"+id.getNamespace()+"/recipes/"+id.getPath()+".json: steps[].reagent expands beyond 16 items")));
-            return;
+        for (PlanStep step : recipe.steps()) {
+            if (step.reagent().getItems().length > 16) {
+                report.add(new Entry(id, Status.UNSUPPORTED, "plan.immersive_brewing.unsupported.expansion",
+                        List.of("data/" + id.getNamespace() + "/recipe/" + id.getPath() + ".json: steps[].reagent expands beyond 16 items")));
+                return;
+            }
         }
         if (recipe.generic()) {
             for (PlanStep step : recipe.steps()) {
                 if (reagents(step.reagent()).isEmpty()) {
-                    report.add(noReagent(recipe, step, ""));
+                    report.add(noReagent(id, recipe, step, ""));
                     return;
                 }
             }
-            generic.add(recipe);
+            generic.add(new RecipeHolder<>(id, recipe));
             genericById.put(id, recipe);
             report.add(new Entry(id, Status.SUPPORTED, "plan.immersive_brewing.supported.generic", recipe.warnings()));
             return;
@@ -359,14 +345,14 @@ public final class PlanIndex {
             PlanStep step = recipe.steps().get(i);
             List<Item> candidates = reagents(step.reagent());
             if (candidates.isEmpty()) {
-                report.add(noReagent(recipe, step, "|" + i));
+                report.add(noReagent(id, recipe, step, "|" + i));
                 return;
             }
             ItemStack output = null;
             for (Item item : candidates) {
                 BrewingAdapter.Preview preview = adapter.preview(state, new ItemStack(item));
                 if (!preview.supported()) {
-                    report.add(new Entry(id, Status.UNSUPPORTED, preview.unsupportedReason() + "|" + i + "|" + ForgeRegistries.ITEMS.getKey(item), recipe.warnings()));
+                    report.add(new Entry(id, Status.UNSUPPORTED, preview.unsupportedReason() + "|" + i + "|" + BuiltInRegistries.ITEM.getKey(item), recipe.warnings()));
                     return;
                 }
                 if (output == null) output = preview.output();
@@ -388,24 +374,22 @@ public final class PlanIndex {
             report.add(new Entry(id, Status.UNSUPPORTED, "plan.immersive_brewing.unsupported.result_differs|" + describe(state), recipe.warnings()));
             return;
         }
-        validated.put(id, new Validated(recipe, steps));
+        validated.put(id, new Validated(id, recipe, steps));
         boolean effects = adapter.contentsPolicy(state) == BrewingAdapter.ContentsPolicy.EFFECTS;
         List<String> warnings = new ArrayList<>(recipe.warnings());
-        if (recipe.servingsPerReagent() > ServerConfig.servingsPerVanillaReagent() && adapter.id().equals(com.otectus.immersivebrewing.recipe.adapter.ForgeRegistryAdapter.ID)) {
+        if (recipe.servingsPerReagent() > ServerConfig.servingsPerVanillaReagent() && adapter.id().equals(ForgeRegistryAdapter.ID)) {
             warnings.add("batch.servings_per_reagent " + recipe.servingsPerReagent() + " exceeds the adapter's " + ServerConfig.servingsPerVanillaReagent() + "; the adapter's value applies");
         }
         report.add(new Entry(id, effects ? Status.SUPPORTED : Status.METADATA_ONLY, effects ? "plan.immersive_brewing.supported" : "plan.immersive_brewing.metadata_only", warnings));
     }
 
-    /** A recipe may declare fewer servings per reagent than its adapter (costlier), never more. */
     private static BrewingAdapter.BatchPolicy effectivePolicy(BrewingAdapter.BatchPolicy adapter, InfusionRecipe recipe) {
         int per = Math.min(adapter.servingsPerReagent(), recipe.servingsPerReagent());
         int max = Math.min(Math.min(adapter.maxServings(), recipe.maxServings()), ServerConfig.maxBatchServings());
         return new BrewingAdapter.BatchPolicy(per, Math.max(1, max), adapter.reagentsPerApplication(), adapter.sharedReaction());
     }
 
-    /** A step with no usable reagent: excluded when its ingredient matches only excluded items, else unsupported. */
-    private Entry noReagent(InfusionRecipe recipe, PlanStep step, String suffix) {
+    private Entry noReagent(ResourceLocation id, InfusionRecipe recipe, PlanStep step, String suffix) {
         boolean matchesSomething = false;
         for (ItemStack stack : step.reagent().getItems()) {
             if (!stack.isEmpty()) {
@@ -414,8 +398,8 @@ public final class PlanIndex {
             }
         }
         return matchesSomething
-                ? new Entry(recipe.getId(), Status.EXCLUDED, "plan.immersive_brewing.excluded.item", recipe.warnings())
-                : new Entry(recipe.getId(), Status.UNSUPPORTED, "plan.immersive_brewing.unsupported.no_reagent" + suffix, recipe.warnings());
+                ? new Entry(id, Status.EXCLUDED, "plan.immersive_brewing.excluded.item", recipe.warnings())
+                : new Entry(id, Status.UNSUPPORTED, "plan.immersive_brewing.unsupported.no_reagent" + suffix, recipe.warnings());
     }
 
     private List<Item> reagents(Ingredient ingredient) {
@@ -429,10 +413,8 @@ public final class PlanIndex {
     }
 
     private static String describe(ItemStack stack) {
-        return ForgeRegistries.ITEMS.getKey(stack.getItem()) + (stack.getTag() != null ? stack.getTag().toString() : "");
+        return PotionContentsService.describe(stack);
     }
-
-    // ---- coverage for replacement mode ----
 
     private CoverageIndex coverage() {
         Set<CoverageIndex.Pair> covered = new HashSet<>();
@@ -447,23 +429,6 @@ public final class PlanIndex {
         return new CoverageIndex(covered, modifiers);
     }
 
-    /** Fingerprint|reagent keys for every validated concrete step across vanilla and custom containers. */
-    Set<String> coveredStepKeys() {
-        Set<String> out = new LinkedHashSet<>();
-        for (Validated v : validated.values()) {
-            for (ValidStep s : v.steps) {
-                out.add(PotionContentsService.fingerprint(s.before()) + "|" + ForgeRegistries.ITEMS.getKey(s.reagent()));
-            }
-        }
-        return out;
-    }
-
-    // ---- plan search ----
-
-    /**
-     * Every catalog plan from this canonical input, shortest first, deduplicated by (result, reagents). Cached per
-     * input identity.
-     */
     public List<BrewPlan> plansFrom(ItemStack input) {
         ItemStack canonical = PotionContentsService.canonical(input).copyWithCount(1);
         if (defs.exclusions().excludesItem(canonical.getItem())) return List.of();
@@ -475,18 +440,11 @@ public final class PlanIndex {
         return plans;
     }
 
-    /**
-     * Every catalog plan from this input whose reagents are all among {@code reagents} (what a Kettle tray holds), shortest
-     * first. The catalog search stops at {@link #MAX_PLANS}, which a large modded registry reaches from a hub such as
-     * Water or Mundane (each potion made from Mundane multiplies by every Mundane reagent and container); this search
-     * follows only steps the tray can pay for (same bound), so a full catalog does not hide a brew whose reagents are
-     * loaded. Cached per input and reagent set.
-     */
     public List<BrewPlan> plansUsing(ItemStack input, Collection<Item> reagents) {
         ItemStack canonical = PotionContentsService.canonical(input).copyWithCount(1);
         if (reagents.isEmpty() || defs.exclusions().excludesItem(canonical.getItem())) return List.of();
         Set<String> ids = new TreeSet<>();
-        for (Item item : reagents) ids.add(String.valueOf(ForgeRegistries.ITEMS.getKey(item)));
+        for (Item item : reagents) ids.add(String.valueOf(BuiltInRegistries.ITEM.getKey(item)));
         String key = PotionContentsService.fingerprint(canonical) + "|" + String.join(",", ids);
         List<BrewPlan> cached = usingCache.get(key);
         if (cached != null) return cached;
@@ -499,7 +457,6 @@ public final class PlanIndex {
 
     private record Chained(PlanKey.Part part, List<BrewPlan.Step> steps) {}
 
-    /** Breadth-first plan search; with {@code only}, every step's reagent must be one of those items. */
     private List<BrewPlan> search(ItemStack input, @Nullable Set<Item> only) {
         int maxSteps = ServerConfig.get(ServerConfig.MAX_PLAN_STEPS);
         List<BrewPlan> out = new ArrayList<>();
@@ -536,12 +493,11 @@ public final class PlanIndex {
 
     private static String dedupeKey(BrewPlan plan) {
         List<String> reagents = new ArrayList<>();
-        for (BrewPlan.Step s : plan.steps()) reagents.add(String.valueOf(ForgeRegistries.ITEMS.getKey(s.reagent())));
+        for (BrewPlan.Step s : plan.steps()) reagents.add(String.valueOf(BuiltInRegistries.ITEM.getKey(s.reagent())));
         Collections.sort(reagents);
         return PotionContentsService.fingerprint(plan.output()) + "|" + String.join(",", reagents);
     }
 
-    /** Segments and generic conversions that can follow {@code state}, with {@code only} limiting their reagents. */
     private List<Chained> extensions(ItemStack state, @Nullable Set<Item> only) {
         List<Chained> out = new ArrayList<>();
         segments:
@@ -551,9 +507,9 @@ public final class PlanIndex {
             }
             out.add(chain(seg));
         }
-        for (InfusionRecipe recipe : generic) {
-            List<BrewPlan.Step> steps = applyGeneric(recipe, state, only);
-            if (steps != null) out.add(new Chained(authoredPart(recipe.getId(), 0, recipe.steps().size()), steps));
+        for (RecipeHolder<InfusionRecipe> holder : generic) {
+            List<BrewPlan.Step> steps = applyGeneric(holder.id(), holder.value(), state, only);
+            if (steps != null) out.add(new Chained(authoredPart(holder.id(), 0, holder.value().steps().size()), steps));
         }
         return out;
     }
@@ -561,7 +517,7 @@ public final class PlanIndex {
     private Chained chain(Segment segment) {
         List<BrewPlan.Step> steps = new ArrayList<>();
         for (int i = segment.from; i < segment.recipe.steps.size(); i++) steps.add(toPlanStep(segment.recipe, i));
-        ResourceLocation id = segment.recipe.recipe.getId();
+        ResourceLocation id = segment.recipe.id();
         return new Chained(authoredPart(id, segment.from, segment.recipe.steps.size()), steps);
     }
 
@@ -571,12 +527,11 @@ public final class PlanIndex {
 
     private BrewPlan.Step toPlanStep(Validated v, int i) {
         ValidStep s = v.steps.get(i);
-        return new BrewPlan.Step(v.recipe.getId(), s.spec(), s.reagent(), s.adapter().id(), s.adapter().version(), s.batch(), s.before(), s.after());
+        return new BrewPlan.Step(v.id(), s.spec(), s.reagent(), s.adapter().id(), s.adapter().version(), s.batch(), s.before(), s.after());
     }
 
-    /** Replays a generic (container) recipe from a concrete state, or null when it does not apply (or needs a reagent not in {@code only}). */
     @Nullable
-    private List<BrewPlan.Step> applyGeneric(InfusionRecipe recipe, ItemStack state, @Nullable Set<Item> only) {
+    private List<BrewPlan.Step> applyGeneric(ResourceLocation id, InfusionRecipe recipe, ItemStack state, @Nullable Set<Item> only) {
         if (!recipe.input().matches(state)) return null;
         BrewingAdapter adapter = AdapterRegistry.get(recipe.adapter(), defs);
         if (adapter == null) return null;
@@ -589,10 +544,10 @@ public final class PlanIndex {
             if (only != null && !only.contains(reagent)) return null;
             BrewingAdapter.Preview preview = adapter.preview(current, new ItemStack(reagent));
             if (!preview.supported()) return null;
-            ItemStack after=step.role()==KettleSetup.Role.CONTAINER
-                    ? QuickFinishing.preserve(current,new ItemStack(reagent),preview.output()) : preview.output();
+            ItemStack after = step.role() == KettleSetup.Role.CONTAINER
+                    ? QuickFinishing.preserve(current, new ItemStack(reagent), preview.output()) : preview.output();
             BrewingAdapter.BatchPolicy policy = effectivePolicy(adapter.batchPolicy(current, new ItemStack(reagent)), recipe);
-            steps.add(new BrewPlan.Step(recipe.getId(), step, reagent, adapter.id(), adapter.version(), policy, current.copy(), after.copy()));
+            steps.add(new BrewPlan.Step(id, step, reagent, adapter.id(), adapter.version(), policy, current.copy(), after.copy()));
             current = after;
         }
         if (!recipe.expectedOutput().accepts(current, state)) return null;
@@ -615,10 +570,6 @@ public final class PlanIndex {
         return new BrewPlan(new PlanKey(parts), input.copy(), steps, output.copy(), brewProfile(steps), maxServings, contextual);
     }
 
-    /**
-     * The reaction a plan presents: the explicit profile of the recipe owning the last effect-creating step, else that
-     * step's reagent profile's reaction, else the first recipe's explicit profile, else the generic profile.
-     */
     private ResourceLocation brewProfile(List<BrewPlan.Step> steps) {
         for (int i = steps.size() - 1; i >= 0; i--) {
             BrewPlan.Step s = steps.get(i);
@@ -643,6 +594,17 @@ public final class PlanIndex {
         return BrewingDefinitions.GENERIC_PROFILE;
     }
 
+    /** Fingerprint|reagent keys for every validated concrete step across vanilla and custom containers. */
+    Set<String> coveredStepKeys() {
+        Set<String> out = new LinkedHashSet<>();
+        for (Validated v : validated.values()) {
+            for (ValidStep s : v.steps) {
+                out.add(PotionContentsService.fingerprint(s.before()) + "|" + BuiltInRegistries.ITEM.getKey(s.reagent()));
+            }
+        }
+        return out;
+    }
+
     @Nullable
     private ResourceLocation explicitProfile(ResourceLocation recipeId) {
         Validated v = validated.get(recipeId);
@@ -651,10 +613,6 @@ public final class PlanIndex {
         return g == null ? null : g.brewProfile();
     }
 
-    /**
-     * Contextual (opaque) plans: single adapter queries with what is actually in the tray, for transformations no catalog
-     * plan offers from this input (spec 15.3). Bounded by the tray size.
-     */
     public List<BrewPlan> contextualPlans(ItemStack input, List<ItemStack> trayItems, List<BrewPlan> catalog) {
         ItemStack canonical = PotionContentsService.canonical(input).copyWithCount(1);
         if (defs.exclusions().excludesItem(canonical.getItem())) return List.of();
@@ -670,7 +628,6 @@ public final class PlanIndex {
         return out;
     }
 
-    /** One adapter query with a tray item; null when nothing applies or the item is excluded (listing and resolving alike). */
     @Nullable
     private BrewPlan contextual(ItemStack input, ItemStack reagentStack) {
         if (defs.exclusions().excludesItem(reagentStack)) return null;
@@ -685,7 +642,7 @@ public final class PlanIndex {
                     policy.reagentsPerApplication(), policy.sharedReaction());
             BrewPlan.Step step = new BrewPlan.Step(adapter.id(), spec, reagent.getItem(), adapter.id(), adapter.version(), policy, input.copy(),
                     preview.output().copy());
-            ResourceLocation itemId = ForgeRegistries.ITEMS.getKey(reagent.getItem());
+            ResourceLocation itemId = BuiltInRegistries.ITEM.getKey(reagent.getItem());
             PlanKey key = new PlanKey(List.of(new PlanKey.Part(adapter.id(), -1, -1, itemId)));
             ResourceLocation profile = BrewingDefinitions.GENERIC_PROFILE;
             ProfileSelector.Choice<ReagentProfile> choice = defs.reagentProfile(reagent.getItem(), null, null);
@@ -695,7 +652,6 @@ public final class PlanIndex {
         return null;
     }
 
-    /** Resolves exactly one authored key part without enumerating unrelated recipes. */
     @Nullable
     private Chained resolveAuthoredPart(PlanKey.Part part, ItemStack state) {
         if (!part.equals(authoredPart(part.source(), part.from(), part.to()))) return null;
@@ -707,20 +663,16 @@ public final class PlanIndex {
         }
         InfusionRecipe recipe = genericById.get(part.source());
         if (recipe == null || part.from() != 0 || part.to() != recipe.steps().size()) return null;
-        List<BrewPlan.Step> steps = applyGeneric(recipe, state, null);
+        List<BrewPlan.Step> steps = applyGeneric(part.source(), recipe, state, null);
         return steps == null ? null : new Chained(part, steps);
     }
 
-    /**
-     * Re-resolves a client's key against the actual input: the same plan if it is still valid, otherwise null. The tray
-     * decides contextual keys and the paths {@link #plansUsing} adds beyond the bounded catalog.
-     */
     @Nullable
     public BrewPlan resolve(PlanKey key, ItemStack input, List<ItemStack> trayItems) {
         ItemStack canonical = PotionContentsService.canonical(input).copyWithCount(1);
         if (key.parts().size() == 1 && key.parts().get(0).contextual()) {
             PlanKey.Part part = key.parts().get(0);
-            Item item = ForgeRegistries.ITEMS.getValue(part.item());
+            Item item = BuiltInRegistries.ITEM.getOptional(part.item()).orElse(null);
             if (item == null) return null;
             for (ItemStack tray : trayItems) {
                 if (tray.is(item)) {
@@ -730,7 +682,6 @@ public final class PlanIndex {
             }
             return null;
         }
-        // Replay the referenced segments directly. A page limit or unloaded tray is never recipe authority.
         if (defs.exclusions().excludesItem(canonical.getItem())) return null;
         List<Chained> chain = new ArrayList<>();
         ItemStack state = canonical;

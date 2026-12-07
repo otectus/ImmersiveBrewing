@@ -96,7 +96,7 @@ public final class ClientSession {
         this.resumed = resumed;
         this.display = display;
         stageColors = display.getIntArray("stageColors");
-        inputColor = net.minecraft.world.item.alchemy.PotionUtils.getColor(
+        inputColor = com.otectus.immersivebrewing.potion.PotionContentsService.colorRgb(
                 com.otectus.immersivebrewing.batch.LedgerCodec.loadStack(display.getCompound("input")));
         this.ackStep = sim.step();
         this.ackState = sim.saveState();

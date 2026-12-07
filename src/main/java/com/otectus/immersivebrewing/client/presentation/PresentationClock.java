@@ -34,7 +34,7 @@ public final class PresentationClock {
     }
 
     public static double now(@Nullable Level level) {
-        return now(level, Minecraft.getInstance().getFrameTime());
+        return now(level, Minecraft.getInstance().getTimer().getGameTimeDeltaPartialTick(true));
     }
 
     /** Whether {@code level} is a demonstration's own level (not the world being played). */

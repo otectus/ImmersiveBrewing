@@ -12,9 +12,9 @@ import com.otectus.immersivebrewing.session.SimHandles;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
+import com.otectus.immersivebrewing.potion.PotionContentsService;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.alchemy.PotionUtils;
 
 /**
  * "Catch the Heart" (spec 9.1): heat valve on the still, coolant valve on the coil, and the receiver switch. Early cloudy
@@ -162,7 +162,7 @@ public class DistillationScreen extends GameScreen {
         int flaskX = col(0) + 22;
         int fill = (int) Math.round((1 - s.fraction()) * (gh - 10));
         g.fill(flaskX, top + 2, flaskX + w - 30, top + 2 + gh, 0xFFB86B3A);
-        g.fill(flaskX + 2, top + 2 + gh - fill, flaskX + w - 32, top + gh, input.isEmpty() ? 0xFF6A8AD0 : 0xFF000000 | PotionUtils.getColor(input));
+        g.fill(flaskX + 2, top + 2 + gh - fill, flaskX + w - 32, top + gh, input.isEmpty() ? 0xFF6A8AD0 : 0xFF000000 | PotionContentsService.colorRgb(input));
         // Coil
         fitted(g, Component.translatable("screen.immersive_brewing.coil"), col(1), top - 10, w, p.text());
         Ui.vgauge(g, col(1), top + 2, 10, gh, s.coolant(), params.coolLow(), params.coolHigh(), 0xFF60C0FF);

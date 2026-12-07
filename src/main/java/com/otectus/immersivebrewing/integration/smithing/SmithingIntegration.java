@@ -2,7 +2,7 @@ package com.otectus.immersivebrewing.integration.smithing;
 
 import com.otectus.immersivebrewing.registry.ModItems;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.fml.InterModComms;
+import net.neoforged.fml.InterModComms;
 
 import java.util.function.Predicate;
 

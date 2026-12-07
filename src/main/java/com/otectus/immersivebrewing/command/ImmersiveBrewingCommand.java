@@ -14,6 +14,7 @@ import com.otectus.immersivebrewing.data.ReagentProfile;
 import com.otectus.immersivebrewing.network.ModNetwork;
 import com.otectus.immersivebrewing.network.packet.OpenPracticeS2C;
 import com.otectus.immersivebrewing.potion.BrewingMetadata;
+import com.otectus.immersivebrewing.potion.EffectPolicies;
 import com.otectus.immersivebrewing.potion.PotionContentsService;
 import com.otectus.immersivebrewing.recipe.BrewPlan;
 import com.otectus.immersivebrewing.recipe.CoverageReport;
@@ -29,6 +30,7 @@ import net.minecraft.commands.arguments.ResourceLocationArgument;
 import net.minecraft.commands.arguments.coordinates.BlockPosArgument;
 import net.minecraft.commands.arguments.item.ItemArgument;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -37,27 +39,25 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffectUtil;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.alchemy.PotionUtils;
+import net.minecraft.world.item.PotionItem;
+import net.minecraft.world.item.alchemy.Potion;
 import net.minecraft.world.level.storage.LevelResource;
-import net.minecraftforge.event.RegisterCommandsEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 /**
- * {@code /immersivebrewing} (spec 25.3). Public: {@code help}, {@code practice}. Operators (level 2): {@code report},
- * {@code recipe}, {@code profile}, {@code inspect}, {@code quality}, {@code session list|seal}, {@code recover}.
- * Diagnostics go only to the caller, never to public chat, and never print private labels or foreign NBT. There is no
- * command that completes work for a reward.
+ * {@code /immersivebrewing} (spec 25.3).
  */
-@Mod.EventBusSubscriber(modid = ImmersiveBrewing.MOD_ID)
+@EventBusSubscriber(modid = ImmersiveBrewing.MOD_ID, bus = EventBusSubscriber.Bus.GAME)
 public final class ImmersiveBrewingCommand {
 
     @SubscribeEvent
@@ -153,7 +153,7 @@ public final class ImmersiveBrewingCommand {
         for (int i = 0; i < Math.min(15, plans.size()); i++) {
             BrewPlan p = plans.get(i);
             StringBuilder costs = new StringBuilder();
-            for (BrewPlan.Cost c : p.costs(3)) costs.append(c.count()).append(' ').append(ForgeRegistries.ITEMS.getKey(c.item()).getPath()).append(", ");
+            for (BrewPlan.Cost c : p.costs(3)) costs.append(c.count()).append(' ').append(BuiltInRegistries.ITEM.getKey(c.item()).getPath()).append(", ");
             say(ctx, " - " + p.output().getHoverName().getString() + ": " + costs + p.fuelCharges(3) + " fuel" + (p.contextual() ? " [contextual]" : ""));
         }
         if (plans.size() > 15) say(ctx, " ... " + (plans.size() - 15) + " more (see /immersivebrewing report)");
@@ -165,7 +165,7 @@ public final class ImmersiveBrewingCommand {
         PlanIndex index = PlanIndex.get(ctx.getSource().getServer().getRecipeManager());
         for (PlanIndex.Entry e : index.report()) {
             if (!e.recipe().equals(id)) continue;
-            say(ctx, id + ": " + e.status().name().toLowerCase(java.util.Locale.ROOT) + " (" + e.reason().replace('|', ' ') + ")");
+            say(ctx, id + ": " + e.status().name().toLowerCase(Locale.ROOT) + " (" + e.reason().replace('|', ' ') + ")");
             e.warnings().forEach(w -> say(ctx, "  warning: " + w));
             return 1;
         }
@@ -177,19 +177,19 @@ public final class ImmersiveBrewingCommand {
         Item item = ItemArgument.getItem(ctx, "item").getItem();
         BrewingDefinitions defs = BrewingDefinitions.server();
         if (defs.exclusions().excludesItem(item)) {
-            say(ctx, ForgeRegistries.ITEMS.getKey(item) + " is excluded by the active exclusions.");
+            say(ctx, BuiltInRegistries.ITEM.getKey(item) + " is excluded by the active exclusions.");
             return 1;
         }
         ProfileSelector.Choice<ReagentProfile> choice = defs.reagentProfile(item, null, null);
         if (choice == null) {
-            say(ctx, ForgeRegistries.ITEMS.getKey(item) + ": no reagent profile (unprofiled: no preparation, raw extraction 50).");
+            say(ctx, BuiltInRegistries.ITEM.getKey(item) + ": no reagent profile (unprofiled: no preparation, raw extraction 50).");
             return 1;
         }
         ReagentProfile p = choice.value();
-        say(ctx, ForgeRegistries.ITEMS.getKey(item) + ": profile " + p.id()
+        say(ctx, BuiltInRegistries.ITEM.getKey(item) + ": profile " + p.id()
                 + (p.provenance().equals(p.id().toString()) ? "" : " (" + p.provenance() + ")")
                 + (p.operatorOverride() ? " [operator override]" : "")
-                + " via " + choice.layer().name().toLowerCase(java.util.Locale.ROOT)
+                + " via " + choice.layer().name().toLowerCase(Locale.ROOT)
                 + " selector, priority " + p.priority() + (choice.tiedWith() != null ? " (tied with " + choice.tiedWith() + "; lowest id wins)" : ""));
         say(ctx, "  preparation: " + (p.preparation() == null ? "none" : p.preparation().mode().serialized() + ", endpoint "
                 + p.preparation().endpointLow() + "-" + p.preparation().endpointHigh() + ", " + p.preparation().durationTicks() + " ticks"));
@@ -228,8 +228,8 @@ public final class ImmersiveBrewingCommand {
         }
         say(ctx, "  job " + l.jobId() + ": " + l.operation() + " " + l.state() + (l.recoveryReason() != null ? " (" + l.recoveryReason() + ")" : ""));
         say(ctx, "  holds " + l.inputs().size() + " batch stack(s), " + l.reserved().size() + " reserved reagent stack(s), " + l.fuelCharges() + " fuel charges");
-        for (ItemStack s : l.inputs()) say(ctx, "    " + s.getCount() + "x " + ForgeRegistries.ITEMS.getKey(s.getItem()) + potion(s));
-        for (SlotStack s : l.reserved()) say(ctx, "    slot " + s.slot() + ": " + s.stack().getCount() + "x " + ForgeRegistries.ITEMS.getKey(s.stack().getItem()));
+        for (ItemStack s : l.inputs()) say(ctx, "    " + s.getCount() + "x " + BuiltInRegistries.ITEM.getKey(s.getItem()) + potion(s));
+        for (SlotStack s : l.reserved()) say(ctx, "    slot " + s.slot() + ": " + s.stack().getCount() + "x " + BuiltInRegistries.ITEM.getKey(s.stack().getItem()));
         say(ctx, "  resumed " + l.resumes() + " time(s), data generation " + l.dataGeneration() + (l.unknownSchema() != null ? ", held raw" : ""));
         if (l.physical()) {
             say(ctx, "  hands-on process (schema " + com.otectus.immersivebrewing.batch.LedgerCodec.SCHEMA + "), profile "
@@ -246,8 +246,8 @@ public final class ImmersiveBrewingCommand {
     }
 
     private static String potion(ItemStack s) {
-        var key = ForgeRegistries.POTIONS.getKey(PotionUtils.getPotion(s));
-        return key == null || !(s.getItem() instanceof net.minecraft.world.item.PotionItem) ? "" : " [" + key + "]";
+        ResourceLocation key = PotionContentsService.potionKey(s);
+        return key == null || !(s.getItem() instanceof PotionItem) ? "" : " [" + key + "]";
     }
 
     private static int quality(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
@@ -259,16 +259,17 @@ public final class ImmersiveBrewingCommand {
                     : "No brewing data: an ordinary potion behaves as quality 50.");
         } else {
             BrewingMetadata m = meta.get();
-            say(ctx, "Q " + m.quality() + " (" + m.grade().name().toLowerCase(java.util.Locale.ROOT) + "), E " + m.extraction() + ", C " + m.control()
+            say(ctx, "Q " + m.quality() + " (" + m.grade().name().toLowerCase(Locale.ROOT) + "), E " + m.extraction() + ", C " + m.control()
                     + ", purified " + m.purifications() + "x, lineage " + Long.toHexString(m.lineage()) + (m.label() != null ? ", labelled" : ""));
         }
-        List<MobEffectInstance> canonical = PotionUtils.getMobEffects(held);
+        List<MobEffectInstance> canonical = PotionContentsService.allEffects(held);
         List<MobEffectInstance> effective = PotionContentsService.effectiveEffects(held);
         for (int i = 0; i < canonical.size(); i++) {
             MobEffectInstance c = canonical.get(i);
             MobEffectInstance e = i < effective.size() ? effective.get(i) : c;
-            say(ctx, "  " + ForgeRegistries.MOB_EFFECTS.getKey(c.getEffect()) + " amp " + c.getAmplifier() + ": canonical "
-                    + MobEffectUtil.formatDuration(c, 1F).getString() + ", effective " + MobEffectUtil.formatDuration(e, 1F).getString());
+            say(ctx, "  " + BuiltInRegistries.MOB_EFFECT.getKey(c.getEffect().value()) + " amp " + c.getAmplifier() + ": canonical "
+                    + MobEffectUtil.formatDuration(c, 1F, 20F).getString() + ", effective "
+                    + MobEffectUtil.formatDuration(e, 1F, 20F).getString());
         }
         if (!PotionContentsService.effectsSupported(held) && meta.isPresent()) say(ctx, "  this item's effects are its own (quality recorded only)");
         return 1;
@@ -278,15 +279,18 @@ public final class ImmersiveBrewingCommand {
         ItemStack held = ctx.getSource().getPlayerOrException().getMainHandItem();
         quality(ctx);
         boolean supported = PotionContentsService.effectsSupported(held);
-        boolean bundle = com.otectus.immersivebrewing.potion.EffectPolicies.isBundle(PotionUtils.getPotion(held));
-        for (MobEffectInstance effect : PotionUtils.getPotion(held).getEffects()) {
-            var treatment = com.otectus.immersivebrewing.potion.EffectPolicies.treatment(effect.getEffect(), BrewingDefinitions.server());
-            say(ctx, ForgeRegistries.MOB_EFFECTS.getKey(effect.getEffect()) + ": policy " + treatment.policy() + ", selector " + treatment.layer()
-                    + ", " + (!supported ? "item's own delivery / metadata only" : bundle ? "mixed bundle: unchanged"
-                    : effect.isInfiniteDuration() ? "infinite duration: unchanged" : treatment.scales()
-                    ? "duration curve 0.80 + 0.004Q, clamped to " + treatment.minimum() + ".." + treatment.maximum() : "unchanged duration and amplifier"));
+        Potion p = PotionContentsService.potion(held);
+        if (p != null) {
+            boolean bundle = EffectPolicies.isBundle(p);
+            for (MobEffectInstance effect : p.getEffects()) {
+                var treatment = EffectPolicies.treatment(effect.getEffect(), BrewingDefinitions.server());
+                say(ctx, BuiltInRegistries.MOB_EFFECT.getKey(effect.getEffect().value()) + ": policy " + treatment.policy() + ", selector " + treatment.layer()
+                        + ", " + (!supported ? "item's own delivery / metadata only" : bundle ? "mixed bundle: unchanged"
+                        : effect.isInfiniteDuration() ? "infinite duration: unchanged" : treatment.scales()
+                        ? "duration curve 0.80 + 0.004Q, clamped to " + treatment.minimum() + ".." + treatment.maximum() : "unchanged duration and amplifier"));
+            }
         }
-        if (!PotionUtils.getCustomEffects(held).isEmpty()) say(ctx, "Foreign custom effects are preserved exactly, without quality scaling.");
+        if (!PotionContentsService.customEffects(held).isEmpty()) say(ctx, "Foreign custom effects are preserved exactly, without quality scaling.");
         return 1;
     }
 
@@ -311,8 +315,8 @@ public final class ImmersiveBrewingCommand {
         for (var step : plan.steps()) {
             var adapter = com.otectus.immersivebrewing.recipe.adapter.AdapterRegistry.get(step.adapter(), BrewingDefinitions.server());
             say(ctx, step.source() + ": adapter " + step.adapter() + " v" + step.adapterVersion() + "; "
-                    + ForgeRegistries.ITEMS.getKey(step.before().getItem()) + potion(step.before()) + " + " + ForgeRegistries.ITEMS.getKey(step.reagent())
-                    + " -> " + ForgeRegistries.ITEMS.getKey(step.after().getItem()) + potion(step.after())
+                    + BuiltInRegistries.ITEM.getKey(step.before().getItem()) + potion(step.before()) + " + " + BuiltInRegistries.ITEM.getKey(step.reagent())
+                    + " -> " + BuiltInRegistries.ITEM.getKey(step.after().getItem()) + potion(step.after())
                     + "; quality " + (adapter == null ? "adapter unavailable" : adapter.contentsPolicy(step.after())));
         }
         say(ctx, "Quick finishing: " + com.otectus.immersivebrewing.recipe.QuickFinishing.eligible(plan)

@@ -1,0 +1,40 @@
+{
+  "display": {
+    "icon": {
+      "id": "immersive_brewing:recovery_batch"
+    },
+    "title": {
+      "translate": "advancements.immersive_brewing.resume.title"
+    },
+    "description": {
+      "translate": "advancements.immersive_brewing.resume.description",
+      "extra": [
+        {
+          "text": " — "
+        },
+        {
+          "translate": "item.immersive_brewing.brewers_notebook"
+        },
+        {
+          "text": ": "
+        },
+        {
+          "translate": "notebook.immersive_brewing.tab.recovery"
+        }
+      ]
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "parent": "immersive_brewing:first_brew",
+  "criteria": {
+    "resume": {
+      "trigger": "immersive_brewing:milestone",
+      "conditions": {
+        "milestone": "resume"
+      }
+    }
+  }
+}

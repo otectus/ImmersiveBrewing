@@ -107,9 +107,9 @@ public final class WorkshopRenderBits {
             for (int pass = 0; pass < 2; pass++) for (int n = 0; n < 4; n++) {
                 int i = pass == 0 ? n : 3 - n;
                 float[] c = quad[i];
-                vc.vertex(m, c[0], c[1], c[2]).color(r, g, b, a)
-                        .uv(sprite.getU(i < 2 ? 0 : 16), sprite.getV(i == 0 || i == 3 ? 0 : 16))
-                        .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(light).normal(pose.last().normal(), axis == 1 ? 1 : 0, 0, axis == 0 ? 1 : 0).endVertex();
+                vc.addVertex(m, c[0], c[1], c[2]).setColor(r, g, b, a)
+                        .setUv(sprite.getU(i < 2 ? 0F : 1F), sprite.getV(i == 0 || i == 3 ? 0F : 1F))
+                        .setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal(pose.last(), axis == 1 ? 1 : 0, 0, axis == 0 ? 1 : 0);
             }
         }
         int rippleColor = BrewingPalette.withAlpha(argb, Math.min(220, ((argb >>> 24) & 0xFF) * 3 / 4));

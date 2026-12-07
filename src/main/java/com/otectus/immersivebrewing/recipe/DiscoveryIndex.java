@@ -4,16 +4,17 @@ import com.otectus.immersivebrewing.config.ServerConfig;
 import com.otectus.immersivebrewing.data.BrewingDefinitions;
 import com.otectus.immersivebrewing.potion.PotionContentsService;
 import com.otectus.immersivebrewing.recipe.adapter.RegistryQuery;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.Potion;
-import net.minecraft.world.item.alchemy.PotionUtils;
+import net.minecraft.world.item.alchemy.PotionBrewing;
+import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.crafting.RecipeManager;
-import net.minecraftforge.common.brewing.BrewingRecipe;
-import net.minecraftforge.common.brewing.BrewingRecipeRegistry;
-import net.minecraftforge.common.brewing.IBrewingRecipe;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.neoforged.neoforge.common.brewing.BrewingRecipe;
+import net.neoforged.neoforge.common.brewing.IBrewingRecipe;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -22,17 +23,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Bounded discovery of what the brewing registry can actually do (spec 15.3), compared with the validated plans:
- * <ol>
- * <li>finite Forge {@link BrewingRecipe}s are enumerated from their public inputs and ingredients;</li>
- * <li>opaque recipes (vanilla mixing and arbitrary {@link IBrewingRecipe}s) are probed with every registered potion in
- * the three vanilla containers against every valid ingredient, up to {@code maxDiscoveryPairs} queries.</li>
- * </ol>
- * A transformation no validated plan step covers is reported as opaque/query-only: it stays usable through a contextual
- * Kettle query when its adapter supports it, but has no catalog entry. One whose input, ingredient or output a datapack
- * excludes is reported as excluded instead, and a loose match (a plain Forge recipe answering for a potion its declared
- * input does not name, {@link RegistryQuery}) as loose: both are deliberately not offered. Built on demand for the report
- * and the coverage GameTest, cached per recipe manager and data generation; never per tick or per tooltip.
+ * Bounded discovery of what the brewing registry can actually do (spec 15.3), compared with the validated plans.
  */
 public final class DiscoveryIndex {
     /** One observed transformation. */
@@ -66,10 +57,6 @@ public final class DiscoveryIndex {
         return index;
     }
 
-    /**
-     * A fresh, uncached discovery with its own query budget: a large modded registry needs far more than the default to
-     * be probed completely (the coverage GameTests use this; the server never does).
-     */
     public static DiscoveryIndex withBudget(RecipeManager recipes, int budget) {
         DiscoveryIndex index = new DiscoveryIndex(recipes, BrewingDefinitions.server().generation(), budget);
         index.build(PlanIndex.get(recipes));
@@ -88,7 +75,6 @@ public final class DiscoveryIndex {
         return truncated;
     }
 
-    /** Transformations neither covered by a plan, excluded by a datapack nor loose. */
     public long uncovered() {
         return found.stream().filter(f -> !f.covered() && !f.excluded() && !f.loose()).count();
     }
@@ -104,8 +90,9 @@ public final class DiscoveryIndex {
     private void build(PlanIndex plans) {
         Set<String> covered = coveredSteps(plans);
         Set<String> seen = new HashSet<>();
-        // 1. Finite Forge recipes: their inputs and ingredients are public.
-        for (IBrewingRecipe recipe : BrewingRecipeRegistry.getRecipes()) {
+        PotionBrewing brewing = RegistryQuery.activeBrewing();
+        // 1. Finite NeoForge BrewingRecipes: their inputs and ingredients are public.
+        for (IBrewingRecipe recipe : brewing.getRecipes()) {
             if (!(recipe instanceof BrewingRecipe finite)) continue;
             for (ItemStack input : finite.getInput().getItems()) {
                 for (ItemStack ingredient : finite.getIngredient().getItems()) {
@@ -113,48 +100,48 @@ public final class DiscoveryIndex {
                         truncated = true;
                         return;
                     }
-                    probe(input, ingredient.getItem(), covered, seen, true);
+                    probe(brewing, input, ingredient.getItem(), covered, seen, true);
                 }
             }
         }
         // 2. Opaque recipes: probe registered potions in the vanilla containers with every valid ingredient.
         List<Item> ingredients = new ArrayList<>();
-        for (Item item : ForgeRegistries.ITEMS) {
-            if (BrewingRecipeRegistry.isValidIngredient(new ItemStack(item))) ingredients.add(item);
+        for (Item item : BuiltInRegistries.ITEM) {
+            if (brewing.isIngredient(new ItemStack(item))) ingredients.add(item);
         }
         for (Item container : List.of(Items.POTION, Items.SPLASH_POTION, Items.LINGERING_POTION)) {
-            for (Potion potion : ForgeRegistries.POTIONS) {
-                ItemStack input = PotionUtils.setPotion(new ItemStack(container), potion);
+            for (Holder.Reference<Potion> potion : BuiltInRegistries.POTION.holders().toList()) {
+                ItemStack input = PotionContents.createItemStack(container, potion);
                 for (Item ingredient : ingredients) {
                     if (queries >= budget) {
                         truncated = true;
                         return;
                     }
-                    probe(input, ingredient, covered, seen, false);
+                    probe(brewing, input, ingredient, covered, seen, false);
                 }
             }
         }
-        // Custom non-PotionItem bottles that participate in opaque Forge IBrewingRecipes (excluding empty Glass Bottle).
-        for (Item item : ForgeRegistries.ITEMS) {
+        // Custom non-PotionItem bottles that participate in opaque NeoForge IBrewingRecipes (excluding empty Glass Bottle).
+        for (Item item : BuiltInRegistries.ITEM) {
             if (item == Items.POTION || item == Items.SPLASH_POTION || item == Items.LINGERING_POTION || item == Items.GLASS_BOTTLE) continue;
             ItemStack input = new ItemStack(item);
-            if (!BrewingRecipeRegistry.isValidInput(input)) continue;
+            if (!brewing.isInput(input)) continue;
             for (Item ingredient : ingredients) {
                 if (queries >= budget) {
                     truncated = true;
                     return;
                 }
-                probe(input, ingredient, covered, seen, false);
+                probe(brewing, input, ingredient, covered, seen, false);
             }
         }
     }
 
-    private void probe(ItemStack input, Item ingredient, Set<String> covered, Set<String> seen, boolean finite) {
+    private void probe(PotionBrewing brewing, ItemStack input, Item ingredient, Set<String> covered, Set<String> seen, boolean finite) {
         ItemStack one = input.copyWithCount(1);
-        String key = PotionContentsService.fingerprint(one) + "|" + ForgeRegistries.ITEMS.getKey(ingredient);
+        String key = PotionContentsService.fingerprint(one) + "|" + BuiltInRegistries.ITEM.getKey(ingredient);
         if (!seen.add(key)) return;
         queries++;
-        RegistryQuery.Result result = RegistryQuery.query(one, new ItemStack(ingredient));
+        RegistryQuery.Result result = RegistryQuery.query(brewing, one, new ItemStack(ingredient));
         ItemStack output = result.output();
         if (output.isEmpty() || PotionContentsService.sameCanonical(output, one)) return;
         var exclusions = BrewingDefinitions.server().exclusions();
@@ -162,25 +149,25 @@ public final class DiscoveryIndex {
         found.add(new Found(one, ingredient, output.copyWithCount(1), covered.contains(key), excluded, finite, result.loose()));
     }
 
-    /** (input fingerprint, ingredient) of every validated plan step, including container conversions. */
     private static Set<String> coveredSteps(PlanIndex plans) {
         Set<String> out = new LinkedHashSet<>(plans.coveredStepKeys());
+        PotionBrewing brewing = RegistryQuery.activeBrewing();
         for (Item container : List.of(Items.POTION, Items.SPLASH_POTION, Items.LINGERING_POTION)) {
-            for (Potion potion : ForgeRegistries.POTIONS) {
-                ItemStack input = PotionUtils.setPotion(new ItemStack(container), potion);
+            for (Holder.Reference<Potion> potion : BuiltInRegistries.POTION.holders().toList()) {
+                ItemStack input = PotionContents.createItemStack(container, potion);
                 for (BrewPlan plan : plans.plansFrom(input)) {
                     BrewPlan.Step first = plan.steps().get(0);
-                    out.add(PotionContentsService.fingerprint(first.before()) + "|" + ForgeRegistries.ITEMS.getKey(first.reagent()));
+                    out.add(PotionContentsService.fingerprint(first.before()) + "|" + BuiltInRegistries.ITEM.getKey(first.reagent()));
                 }
             }
         }
-        for (Item item : ForgeRegistries.ITEMS) {
+        for (Item item : BuiltInRegistries.ITEM) {
             if (item == Items.POTION || item == Items.SPLASH_POTION || item == Items.LINGERING_POTION || item == Items.GLASS_BOTTLE) continue;
             ItemStack input = new ItemStack(item);
-            if (!BrewingRecipeRegistry.isValidInput(input)) continue;
+            if (!brewing.isInput(input)) continue;
             for (BrewPlan plan : plans.plansFrom(input)) {
                 BrewPlan.Step first = plan.steps().get(0);
-                out.add(PotionContentsService.fingerprint(first.before()) + "|" + ForgeRegistries.ITEMS.getKey(first.reagent()));
+                out.add(PotionContentsService.fingerprint(first.before()) + "|" + BuiltInRegistries.ITEM.getKey(first.reagent()));
             }
         }
         return out;

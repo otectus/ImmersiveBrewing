@@ -1,21 +1,24 @@
 package com.otectus.immersivebrewing.advancement;
 
-import net.minecraft.advancements.CriteriaTriggers;
+import com.otectus.immersivebrewing.ImmersiveBrewing;
+import net.minecraft.advancements.CriterionTrigger;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.common.util.FakePlayer;
+import net.neoforged.neoforge.common.util.FakePlayer;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredRegister;
 
 /** Registers the milestone trigger and awards milestones from committed outcomes. */
 public final class ModAdvancements {
-    public static final MilestoneTrigger MILESTONE = new MilestoneTrigger();
+    public static final DeferredRegister<CriterionTrigger<?>> TRIGGERS =
+            DeferredRegister.create(Registries.TRIGGER_TYPE, ImmersiveBrewing.MOD_ID);
 
-    /** Called during common setup (the trigger registry is not thread-safe). */
-    public static void register() {
-        CriteriaTriggers.register(MILESTONE);
-    }
+    public static final DeferredHolder<CriterionTrigger<?>, MilestoneTrigger> MILESTONE =
+            TRIGGERS.register("milestone", MilestoneTrigger::new);
 
     public static void milestone(ServerPlayer player, Milestone milestone) {
         if (player instanceof FakePlayer) return;
-        MILESTONE.trigger(player, milestone);
+        MILESTONE.get().trigger(player, milestone);
     }
 
     private ModAdvancements() {}

@@ -5,8 +5,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
-import net.minecraft.world.level.Level;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
@@ -24,7 +22,7 @@ public class PreparedReagentKitItem extends Item {
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
+    public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
         KitData.read(stack).ifPresentOrElse(kit -> {
             tooltip.add(Component.translatable("tooltip.immersive_brewing.kit.extraction", kit.extraction()).withStyle(ChatFormatting.GRAY));
             tooltip.add(Component.translatable("tooltip.immersive_brewing.kit.covers", kit.groups() * 3).withStyle(ChatFormatting.GRAY));

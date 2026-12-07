@@ -28,11 +28,15 @@
     "minecraft:unluck",
     "minecraft:glowing",
     "minecraft:conduit_power",
-    "minecraft:dolphins_grace"
+    "minecraft:dolphins_grace",
+    "minecraft:wind_charged",
+    "minecraft:oozing",
+    "minecraft:weaving",
+    "minecraft:infested"
   ],
   "quality_mode": "duration",
-  "minimum_multiplier": 0.80,
-  "maximum_multiplier": 1.20,
+  "minimum_multiplier": 0.8,
+  "maximum_multiplier": 1.2,
   "allow_amplifier_change": false,
   "allow_infinite_duration_change": false
 }

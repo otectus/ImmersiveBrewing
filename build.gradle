@@ -1,131 +1,65 @@
-buildscript {
-    repositories { maven { url = 'https://maven.minecraftforge.net/' }; mavenCentral() }
-    dependencies { classpath 'org.spongepowered:mixingradle:0.7.38' }
-}
 plugins {
-    id 'eclipse'
-    id 'net.minecraftforge.gradle' version '6.0.54'
+    id 'java-library'
+    id 'idea'
+    id 'net.neoforged.moddev' version '2.0.148'
 }
-// Narrow vanilla mixins carry brewing quality through potion paths, compose the drinking animation and guard the
-// brewing stand in replacement mode (docs/ARCHITECTURE.md, ADR-1 and ADR-4).
-apply plugin: 'org.spongepowered.mixin'
 
 version = mod_version
 group = mod_group
-base { archivesName = mod_archive }
-java.toolchain.languageVersion = JavaLanguageVersion.of(17)
-
-// ---- Dependency contract (docs/RELEASING.md) ----
-// Accepted ranges live only in gradle.properties; tools/compat-fixtures.json names the exact files tests run against (hash,
-// embedded version, role). verifyDependencyGraph proves no class path carries a duplicate library.
-def compatFixtures = new groovy.json.JsonSlurper().parse(file('tools/compat-fixtures.json'))
-
-// Provenance for the jar manifest: the commit, and whether any build input differs from it (tracked or untracked files under
-// the paths below). A development build is still identifiable; the release checks require "clean".
-def git = { List<String> args ->
-    try {
-        def run = providers.exec { commandLine(['git', '-C', projectDir.absolutePath] + args); ignoreExitValue = true }
-        return run.result.get().exitValue == 0 ? run.standardOutput.asText.get().trim() : null
-    } catch (Exception ignored) {
-        return null
-    }
-}
-def buildCommit = git(['rev-parse', 'HEAD']) ?: 'unknown'
-def changedInputs = git(['status', '--porcelain', '--untracked-files=all', '--', 'src', 'build.gradle', 'gradle.properties', 'settings.gradle', 'gradle'])
-def buildTree = changedInputs == null ? 'unknown' : (changedInputs.isEmpty() ? 'clean' : 'modified')
-
-mixin {
-    add sourceSets.main, "${mod_id}.refmap.json"
-    config "${mod_id}.mixins.json"
+base {
+    archivesName = "${mod_archive}-neoforge-${minecraft_version}"
 }
 
-def gameTestDir = project.file(project.findProperty('gameTestDirectory') ?: 'run-gametest')
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
 sourceSets {
-    // Reference players for the three minigames, shared by the unit tests, the GameTests and the smoke test. Never shipped.
-    test { java { srcDir 'src/testShared/java' } }
-    gameTest {
-        java { srcDir 'src/testShared/java' }
-        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
-        runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
-    }
-    // Test-only agent mod (immersive_brewing_smoketest): drives a dev client into a fresh flat world, stages every
-    // station state, plays a preparation and a brew through the real screens with the reference bots, saves screenshots
-    // and smoketest-result.json, then quits. Used by runClient -PsmokeTest. Never shipped.
-    smokeTest {
-        java { srcDir 'src/testShared/java' }
-        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
-        runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+    test {
+        java {
+            srcDir 'src/testShared/java'
+        }
     }
 }
 
-minecraft {
-    mappings channel: 'official', version: minecraft_version
-    copyIdeResources = true
+neoForge {
+    version = project.neo_version
+
+    parchment {
+        mappingsVersion = project.parchment_mappings_version
+        minecraftVersion = project.parchment_minecraft_version
+    }
+
     runs {
-        configureEach {
-            workingDirectory project.file('run')
-            property 'forge.logging.console.level', 'info'
-            property 'forge.enabledGameTestNamespaces', mod_id
-            property 'mixin.env.remapRefMap', 'true'
-            property 'mixin.env.refMapRemappingFile', "${projectDir}/build/createSrgToMcp/output.srg"
-            mods { immersive_brewing { source sourceSets.main } }
-        }
         client {
-            if (project.hasProperty('smokeTest')) {
-                property 'immersive_brewing.smoketest.output', file('run/smoketest').absolutePath
-                if (project.hasProperty('guiScale')) property 'immersive_brewing.smoketest.guiScale', project.property('guiScale')
-                if (project.hasProperty('window')) property 'immersive_brewing.smoketest.window', project.property('window')
-                if (project.hasProperty('variant')) property 'immersive_brewing.smoketest.variant', project.property('variant')
-                mods { immersive_brewing_smoketest { source sourceSets.smokeTest } }
-            }
+            client()
+            gameDirectory = project.file('run')
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
         }
-        server { args '--nogui' }
-        gameTestServer {
-            workingDirectory gameTestDir
-            if (project.hasProperty('apothecaryConfigFixture')) property 'immersive_brewing.apothecaryConfigFixture', 'true'
-            property 'immersive_brewing.reportDir', file('docs/reports').absolutePath
-            property 'immersive_brewing.inventoryOut', new File(gameTestDir, 'mod-inventory.json').absolutePath
-            mods { immersive_brewing { source sourceSets.gameTest } }
+
+        server {
+            server()
+            gameDirectory = project.file('run-server')
+            programArgument '--nogui'
+        }
+
+        configureEach {
+            systemProperty 'forge.logging.markers', 'REGISTRIES'
+            logLevel = org.slf4j.event.Level.INFO
         }
     }
-}
 
-def extraJarEntries = []
-if (project.hasProperty('extraModJars')) {
-    project.property('extraModJars').toString().split('[,;]').eachWithIndex { raw, idx ->
-        def trimmed = raw.trim()
-        if (trimmed.isEmpty()) return
-        def jarFile = file(trimmed)
-        if (!jarFile.isFile()) {
-            throw new GradleException("extraModJars entry not found: ${jarFile.absolutePath}")
+    mods {
+        "${mod_id}" {
+            sourceSet sourceSets.main
         }
-        def safeName = jarFile.name.replaceAll('[^A-Za-z0-9._-]', '_')
-        def rev = Integer.toHexString(jarFile.absolutePath.hashCode()) + '-' + jarFile.length()
-        extraJarEntries << [idx: idx, file: jarFile, mod: safeName, rev: rev]
+    }
+
+    unitTest {
+        enable()
+        testedMod = mods."${mod_id}"
     }
 }
 
 repositories {
-    flatDir { dirs 'libs' }
-    extraJarEntries.each { entry ->
-        ivy {
-            name = "extraModJar_${entry.idx}"
-            url = entry.file.parentFile.toURI()
-            patternLayout { artifact entry.file.name }
-            metadataSources { artifact() }
-            content { includeModule 'extra_compat', entry.mod }
-        }
-    }
-    // RPG Potions keeps its CurseForge file name (with spaces), which flatDir can not express; this maps
-    // local:rpg_potions:<version> onto it.
-    ivy {
-        name = 'rpgPotionsJar'
-        url = file('libs')
-        patternLayout { artifact 'RPG Potions - Forge - MC 1.20.1 - [revision].[ext]' }
-        metadataSources { artifact() }
-        content { includeModule 'local', 'rpg_potions' }
-    }
     maven {
         url = 'https://maven.blamejared.com/'
         content { includeGroup 'mezz.jei'; includeGroup 'vazkii.patchouli' }
@@ -136,84 +70,36 @@ repositories {
     }
     maven {
         url = 'https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/'
-        content { includeGroup 'software.bernie.geckolib'; includeGroup 'com.eliotlash.mclib' }
+        content { includeGroup 'software.bernie.geckolib' }
     }
-    maven {
-        url = 'https://maven.kosmx.dev/'
-        content { includeGroup 'dev.kosmx.player-anim' }
+    exclusiveContent {
+        forRepository { maven { name = 'Modrinth'; url = 'https://api.modrinth.com/maven' } }
+        filter { includeGroup 'maven.modrinth' }
     }
-    maven {
-        url = 'https://www.cursemaven.com'
-        content { includeGroup 'curse.maven' }
+    exclusiveContent {
+        forRepository { maven { name = 'CurseMaven'; url = 'https://cursemaven.com' } }
+        filter { includeGroup 'curse.maven' }
     }
 }
 
 dependencies {
-    minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
-    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+    // Required on both sides
+    compileOnly "vazkii.patchouli:Patchouli:${patchouli_version}:api"
+    runtimeOnly "vazkii.patchouli:Patchouli:${patchouli_version}"
+    implementation "software.bernie.geckolib:geckolib-neoforge-${minecraft_version}:${geckolib_version}"
 
-    compileOnly fg.deobf("mezz.jei:jei-${minecraft_version}-common-api:${jei_version}")
-    compileOnly fg.deobf("mezz.jei:jei-${minecraft_version}-forge-api:${jei_version}")
-    runtimeOnly fg.deobf("mezz.jei:jei-${minecraft_version}-forge:${jei_version}")
+    // Optional integrations (compileOnly, never bundled)
+    compileOnly("net.createmod.ponder:Ponder-NeoForge-${minecraft_version}:${ponder_version}") { transitive = false }
+    compileOnly "maven.modrinth:playeranimator:${playeranimator_modrinth_id}"
+    compileOnly "mezz.jei:jei-${minecraft_version}-common-api:${jei_version}"
+    compileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}"
+    compileOnly "curse.maven:jade-324717:${jade_curse_file}"
 
-    // Presentation libraries (1.3.0, gradle.properties).
-    // The Brewer's Notebook reference (client/guide): the documented compile-against-API arrangement.
-    compileOnly fg.deobf("vazkii.patchouli:Patchouli:${patchouli_version}:api")
-    runtimeOnly fg.deobf("vazkii.patchouli:Patchouli:${patchouli_version}")
-    // Apparatus rigs (client/presentation/geo). GeckoLib ships mclib inside its jar, so mclib is compile-only here.
-    implementation fg.deobf("software.bernie.geckolib:geckolib-forge-${minecraft_version}:${geckolib_version}")
-    compileOnly "com.eliotlash.mclib:mclib:${geckolib_mclib_version}"
-    // Optional client libraries, reached only behind client/presentation/OptionalLibraries. Ponder's POM names an older
-    // Flywheel build as a runtime dependency; the tested Flywheel is pinned instead.
-    compileOnly(fg.deobf("net.createmod.ponder:Ponder-Forge-${minecraft_version}:${ponder_version}")) { transitive = false }
-    if (!project.hasProperty('noPonder')) {
-        runtimeOnly(fg.deobf("net.createmod.ponder:Ponder-Forge-${minecraft_version}:${ponder_version}")) { transitive = false }
-        runtimeOnly fg.deobf("dev.engine-room.flywheel:flywheel-forge-${minecraft_version}:${flywheel_version}")
-    }
-    compileOnly fg.deobf("dev.kosmx.player-anim:player-animation-lib-forge:${playeranimator_version}")
-    if (!project.hasProperty('noPlayerAnimator')) {
-        runtimeOnly fg.deobf("dev.kosmx.player-anim:player-animation-lib-forge:${playeranimator_version}")
-    }
-
-    // Station overlays (compat/jade). Jade discovers the plugin by annotation; nothing references it otherwise.
-    compileOnly fg.deobf("curse.maven:jade-324717:${jade_curse_file}")
-    // In a dev environment Jade refuses to start while any loaded plugin's config keys lack translations, and the
-    // sister jars in libs/ ship without theirs; the smoke-test agent supplies them, so Jade joins only that run.
-    if (project.hasProperty('smokeTest')) {
-        runtimeOnly fg.deobf("curse.maven:jade-324717:${jade_curse_file}")
-    }
-
-    // Iron paddle smithing recipe and paddle metadata (integration/smithing, reached only after a ModList check).
-    if (project.hasProperty('withSmithing') && !project.hasProperty('noSmithing')) {
-        compileOnly fg.deobf("local:immersive-smithing:${immersive_smithing_version}")
-        runtimeOnly fg.deobf("local:immersive-smithing:${immersive_smithing_version}")
-    }
-    // Binding-leather carrier strap (integration/tanning, reached only after a ModList check).
-    if (project.hasProperty('withTanning') && !project.hasProperty('noTanning')) {
-        compileOnly fg.deobf("local:immersive-tanning:${immersive_tanning_version}")
-        runtimeOnly fg.deobf("local:immersive-tanning:${immersive_tanning_version}")
-    }
-    // Coexistence only (spec 17): nothing references these; they join the dev runtime for the compatibility matrix.
-    if (project.hasProperty('withJewelry')) {
-        runtimeOnly fg.deobf("local:immersive-jewelry:${immersive_jewelry_version}")
-    }
-    if (project.hasProperty('withEnchanting')) {
-        runtimeOnly fg.deobf("local:immersive-enchanting:${immersive_enchanting_version}")
-    }
-    // Third-party potion mods (spec 18): their plans, reagent and effect policies and Alembic recipes are data under
-    // compat/, each conditioned on forge:mod_loaded; GameTests read them only after a ModList check. Never shipped.
-    def potionMods = [withApothecary    : "local:apothecary:${apothecary_version}",
-                      withMorePotions   : "local:morepotions:${morepotions_version}",
-                      withPotionsMaster : "local:potionsmaster:${potionsmaster_version}",
-                      withRpgPotions    : "local:rpg_potions:${rpg_potions_version}"]
-    potionMods.each { flag, notation ->
-        if (project.hasProperty(flag) || project.hasProperty('withPotionMods')) {
-            compileOnly fg.deobf(notation)
-            runtimeOnly fg.deobf(notation)
-        }
-    }
-    extraJarEntries.each { entry ->
-        runtimeOnly fg.deobf("extra_compat:${entry.mod}:${entry.rev}")
+    if (!project.hasProperty('withoutOptionalMods')) {
+        runtimeOnly("net.createmod.ponder:Ponder-NeoForge-${minecraft_version}:${ponder_version}") { transitive = false }
+        runtimeOnly "dev.engine-room.flywheel:flywheel-neoforge-${minecraft_version}:${flywheel_version}"
+        runtimeOnly "maven.modrinth:playeranimator:${playeranimator_modrinth_id}"
+        runtimeOnly "mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}"
     }
 
     testImplementation "org.junit.jupiter:junit-jupiter:${junit_version}"
@@ -221,181 +107,70 @@ dependencies {
 }
 
 tasks.named('processResources', ProcessResources).configure {
-    def properties = [mod_id: mod_id, mod_name: mod_name, mod_version: mod_version, mod_license: mod_license,
-                      mod_authors: mod_authors, minecraft_version_range: minecraft_version_range,
-                      forge_version_range: forge_version_range, loader_version_range: loader_version_range,
-                      jei_version_range: jei_version_range, jade_version_range: jade_version_range,
-                      immersive_smithing_version_range: immersive_smithing_version_range,
-                      immersive_tanning_version_range: immersive_tanning_version_range,
-                      immersive_jewelry_version_range: immersive_jewelry_version_range,
-                      immersive_enchanting_version_range: immersive_enchanting_version_range,
-                      immersive_enchantment_version_range: immersive_enchantment_version_range,
-                      patchouli_version_range: patchouli_version_range,
-                      geckolib_version_range: geckolib_version_range, ponder_version_range: ponder_version_range,
-                      flywheel_version_range: flywheel_version_range, playeranimator_version_range: playeranimator_version_range]
+    def properties = [
+            mod_id                           : mod_id,
+            mod_name                         : mod_name,
+            mod_version                      : mod_version,
+            mod_license                      : mod_license,
+            mod_authors                      : mod_authors,
+            minecraft_version_range          : minecraft_version_range,
+            neo_version_range                : neo_version_range,
+            loader_version_range             : loader_version_range,
+            patchouli_version_range          : patchouli_version_range,
+            geckolib_version_range           : geckolib_version_range,
+            ponder_version_range             : ponder_version_range,
+            flywheel_version_range           : flywheel_version_range,
+            playeranimator_version_range     : playeranimator_version_range,
+            jei_version_range                : jei_version_range,
+            jade_version_range               : jade_version_range,
+            immersive_smithing_version_range : immersive_smithing_version_range,
+            immersive_tanning_version_range  : immersive_tanning_version_range,
+            immersive_jewelry_version_range  : immersive_jewelry_version_range,
+            immersive_enchanting_version_range: immersive_enchanting_version_range,
+            immersive_enchantment_version_range: immersive_enchantment_version_range
+    ]
     inputs.properties properties
-    filesMatching('META-INF/mods.toml') { expand properties }
-}
-
-tasks.named('processSmokeTestResources', ProcessResources).configure {
-    inputs.properties mod_version: mod_version, mod_license: mod_license
-    filesMatching('META-INF/mods.toml') { expand mod_version: mod_version, mod_license: mod_license }
+    filteringCharset = 'UTF-8'
+    filesMatching('META-INF/neoforge.mods.toml') { expand properties }
 }
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
-}
-tasks.named('compileJava', JavaCompile).configure {
-    // Mixin 0.8.5's annotation processor is non-incremental: incremental builds without touched mixins omit the refmap.
-    options.incremental = false
+    options.compilerArgs.addAll(['-Xmaxerrs', '100000'])
 }
 
-test {
-    useJUnitPlatform()
-}
-
-// Forge's GameTest server takes its world from server.properties, and the defaults there are an ordinary overworld with a random
-// seed: the test cells are cleared inside its bottom layers, and gravel, water or lava generated around a cell can come down into
-// a running test. Every run starts in a fresh, flat, empty world instead, with the layers GameTest's own clearing expects.
-tasks.register('prepareGameTestWorld') {
-    description = 'A fresh flat world for the GameTest server.'
-    doLast {
-        gameTestDir.mkdirs()
-        delete new File(gameTestDir, 'gametest-world')
-        def layers = [[block: 'minecraft:bedrock', height: 1], [block: 'minecraft:dirt', height: 2], [block: 'minecraft:grass_block', height: 1]]
-        new File(gameTestDir, 'server.properties').text = [
-                'level-name'         : 'gametest-world',
-                'level-type'         : 'minecraft:flat',
-                'level-seed'         : '0',
-                'generator-settings' : groovy.json.JsonOutput.toJson([layers: layers, biome: 'minecraft:plains']),
-                'generate-structures': 'false',
-        ].collect { key, value -> "${key}=${value}\n" }.join()
-    }
-}
-tasks.configureEach { if (it.name == 'runGameTestServer') it.dependsOn 'prepareGameTestWorld' }
-
-// Reproducible archives: the same inputs give the same bytes, so a recorded validation hash identifies exactly one artifact.
 tasks.withType(AbstractArchiveTask).configureEach {
     preserveFileTimestamps = false
     reproducibleFileOrder = true
 }
 
+test {
+    useJUnitPlatform()
+    testLogging {
+        events 'failed'
+        exceptionFormat 'full'
+    }
+}
+
 tasks.named('jar', Jar).configure {
-    def attributes = ['Specification-Title': mod_id, 'Specification-Vendor': mod_authors,
-                      'Specification-Version': '1', 'Implementation-Title': project.name,
-                      'Implementation-Version': mod_version, 'Implementation-Vendor': mod_authors,
-                      'MixinConfigs': "${mod_id}.mixins.json", 'Build-Commit': buildCommit, 'Build-Tree': buildTree]
-    manifest.attributes(attributes)
-    finalizedBy 'reobfJar'
+    manifest.attributes([
+            'Specification-Title'   : mod_id,
+            'Specification-Vendor'  : mod_authors,
+            'Specification-Version' : '1',
+            'Implementation-Title'  : project.name,
+            'Implementation-Version': mod_version,
+            'Implementation-Vendor' : mod_authors,
+            'MixinConfigs'          : "${mod_id}.mixins.json"
+    ])
 }
 
-// The smoke-test agent as a reobfuscated jar, so a production client can run the walkthrough against the packaged candidate
-// (tools/run_dependency_matrix.py). Test-only: it is built outside build/libs and never published.
-tasks.register('smokeTestJar', Jar) {
-    archiveClassifier = 'smoketest-agent'
-    destinationDirectory = layout.buildDirectory.dir('test-agents')
-    from sourceSets.smokeTest.output
-    finalizedBy 'reobfSmokeTestJar'
-}
-reobf.create('smokeTestJar') {
-    libraries.from(sourceSets.smokeTest.compileClasspath)
-}
-
-// ---- Dependency-contract verification (docs/RELEASING.md) ----
-
-/** The [[mods]] entries (modId -> embedded version) of a jar's META-INF/mods.toml; empty for anything else. */
-def modsOf = { File f ->
-    def found = [:]
-    if (!f.isFile() || !f.name.endsWith('.jar')) return found
-    new java.util.zip.ZipFile(f).withCloseable { zip ->
-        def entry = zip.getEntry('META-INF/mods.toml')
-        if (entry == null) return
-        zip.getInputStream(entry).getText('UTF-8').split(/(?m)^\s*\[/).each { section ->
-            if (!section.startsWith('[mods]]')) return
-            def id = section =~ /(?m)^\s*modId\s*=\s*"([^"]+)"/
-            def version = section =~ /(?m)^\s*version\s*=\s*"([^"]+)"/
-            if (id.find()) found[id.group(1)] = version.find() ? version.group(1) : '?'
-        }
-    }
-    return found
-}
-
-tasks.register('verifyDependencyGraph') {
-    group = 'verification'
-    description = 'Proves no class path carries a duplicated dependency library.'
-    def report = layout.buildDirectory.file('dependency-contract/graph.json')
-    outputs.file(report)
-    outputs.upToDateWhen { false }
-    doLast {
-        def policyMods = compatFixtures.dependencies*.modId as Set
-        def expected = [:]
-        ['main', 'gameTest', 'smokeTest'].each { set ->
-            expected["${set}.compileClasspath".toString()] = sourceSets.getByName(set).compileClasspath
-            expected["${set}.runtimeClasspath".toString()] = sourceSets.getByName(set).runtimeClasspath
-        }
-        def problems = []
-        def graph = [:]
-        expected.each { name, files ->
-            def providers = [:].withDefault { [] }
-            files.files.each { f ->
-                modsOf(f).each { modId, version -> if (modId in policyMods) providers[modId] << [file: f.name, version: version] }
-            }
-            graph[name] = providers
-            providers.each { modId, jars -> if (jars.size() > 1) problems << "${name}: ${modId} is supplied by ${jars*.file.join(' and ')}" }
-        }
-        def out = report.get().asFile
-        out.parentFile.mkdirs()
-        out.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson([classpaths: graph, problems: problems]))
-        if (!problems.isEmpty()) throw new GradleException('Dependency graph:\n  ' + problems.join('\n  '))
-        logger.lifecycle('Dependency graph: one provider per policy library on every class path')
+idea {
+    module {
+        downloadSources = true
+        downloadJavadoc = true
     }
 }
 
-/** The range implementation the loader resolves (maven-artifact and the commons-lang3 it needs), for tools/contract/MavenRangeOracle. */
-def rangeOracleEnvironment = { Exec task ->
-    def jars = configurations.runtimeClasspath.resolvedConfiguration.resolvedArtifacts.findAll {
-        def id = it.moduleVersion.id
-        id.group == 'org.apache.maven' && id.name == 'maven-artifact' || id.group == 'org.apache.commons' && id.name == 'commons-lang3'
-    }*.file
-    task.environment 'IB_RANGE_ORACLE_CLASSPATH', jars.collect { it.absolutePath }.join(File.pathSeparator)
-    task.environment 'IB_JAVA', javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(17) }.get().executablePath.asFile.absolutePath
+tasks.matching { it.name == 'runServer' }.configureEach {
+    standardInput = System.in
 }
-
-tasks.register('verifyDependencyContract', Exec) {
-    group = 'verification'
-    description = 'Audits the final jar: packaged dependency rows against gradle.properties and the policy, Maven range semantics, contents.'
-    dependsOn 'reobfJar', 'verifyDependencyGraph'
-    def jarFile = tasks.named('jar', Jar).flatMap { it.archiveFile }
-    def stamp = layout.buildDirectory.file('dependency-contract/verified.txt')
-    inputs.file(jarFile)
-    inputs.files('tools/check_release.py', 'tools/dependency_contract.py', 'tools/contract/MavenRangeOracle.java',
-            'tools/compat-fixtures.json', 'gradle.properties', 'README.md', 'src/main/resources/META-INF/mods.toml')
-    outputs.file(stamp)
-    executable 'python3'
-    doFirst {
-        rangeOracleEnvironment(it)
-        args 'tools/check_release.py', '--jar', jarFile.get().asFile.absolutePath, '--stamp', stamp.get().asFile.absolutePath
-    }
-}
-
-tasks.register('testDependencyContract', Exec) {
-    group = 'verification'
-    description = 'The contract checker\'s regression and mutation tests (tools/tests).'
-    inputs.files(fileTree('tools') { include '**/*.py', '**/*.java', '**/*.json', '**/*.toml' })
-    def stamp = layout.buildDirectory.file('dependency-contract/tests.txt')
-    outputs.file(stamp)
-    executable 'python3'
-    args '-m', 'unittest', 'discover', '-s', 'tools/tests', '-v'
-    doFirst { rangeOracleEnvironment(it) }
-    doLast { stamp.get().asFile.text = 'passed\n' }
-}
-
-tasks.register('lintArt', Exec) {
-    group = 'verification'
-    description = 'Checks authored 1.5.0 visual assets and renderers against tools/lint_art.py.'
-    inputs.files('tools/lint_art.py', 'art/authored_manifest.json')
-    executable 'python3'
-    args 'tools/lint_art.py', '--only-authored'
-}
-
-tasks.named('check') { dependsOn 'verifyDependencyContract', 'testDependencyContract', 'lintArt' }

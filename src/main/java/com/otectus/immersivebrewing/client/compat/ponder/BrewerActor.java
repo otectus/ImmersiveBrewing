@@ -32,8 +32,8 @@ import org.jetbrains.annotations.Nullable;
  * {@link #reset} restores the opening state before Ponder replays the scene.
  */
 final class BrewerActor extends AnimatedSceneElementBase {
-    private static final ResourceLocation STEVE = DefaultPlayerSkin.getDefaultSkin();
-    private static final ResourceLocation ALEX = new ResourceLocation("textures/entity/player/slim/alex.png");
+    private static final ResourceLocation STEVE = DefaultPlayerSkin.getDefaultTexture();
+    private static final ResourceLocation ALEX = ResourceLocation.parse("textures/entity/player/slim/alex.png");
     @Nullable
     private static PlayerModel<AbstractClientPlayer> wide;
     @Nullable
@@ -106,7 +106,7 @@ final class BrewerActor extends AnimatedSceneElementBase {
         pose.translate(0F, -1.501F, 0F);
         posture(m, now);
         int light = lightCoordsFromFade(fade);
-        m.renderToBuffer(pose, buffer.getBuffer(RenderType.entityCutoutNoCull(alex ? ALEX : STEVE)), light, OverlayTexture.NO_OVERLAY, 1F, 1F, 1F, 1F);
+        m.renderToBuffer(pose, buffer.getBuffer(RenderType.entityCutoutNoCull(alex ? ALEX : STEVE)), light, OverlayTexture.NO_OVERLAY);
         if (!main.isEmpty()) {
             pose.pushPose();
             m.translateToHand(HumanoidArm.RIGHT, pose);

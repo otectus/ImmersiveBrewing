@@ -78,17 +78,14 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.PotionItem;
-import net.minecraft.world.item.alchemy.PotionUtils;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.common.brewing.BrewingRecipeRegistry;
-import net.minecraftforge.common.capabilities.Capability;
-import net.minecraftforge.common.capabilities.ForgeCapabilities;
-import net.minecraftforge.common.util.LazyOptional;
-import net.minecraftforge.fluids.FluidStack;
-import net.minecraftforge.fluids.capability.IFluidHandler;
-import net.minecraftforge.registries.ForgeRegistries;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -127,7 +124,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
     /** Water for one bottle (spec 5.1): one 1000 mB bucket fills four. */
     public static final int MB_PER_BOTTLE = 250;
 
-    private LazyOptional<IFluidHandler> fluid = LazyOptional.of(WaterHandler::new);
+    private final IFluidHandler waterHandler = new WaterHandler();
     private long lastLineage;
 
     // ---- hands-on workshop (server transient; the ledger's process payload is authoritative when saved) ----
@@ -187,7 +184,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
     public static boolean isBottle(ItemStack stack) {
         if (stack.is(Items.GLASS_BOTTLE)) return true;
         if (stack.is(ModTags.CARRIER_EXCLUDED)) return false;
-        return stack.getItem() instanceof PotionItem || BrewingRecipeRegistry.isValidInput(stack.copyWithCount(1));
+        return stack.getItem() instanceof PotionItem || com.otectus.immersivebrewing.recipe.adapter.RegistryQuery.activeBrewing().isInput(stack.copyWithCount(1));
     }
 
     @Override
@@ -348,14 +345,14 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
     /** An empty station can browse and prepare a Water batch without first loading its ingredients. */
     public Rack queryRack(int preferredServings) {
         Rack actual=rack(true);
-        if (!loaded() && ledger==null) return new Rack(PotionUtils.setPotion(new ItemStack(Items.POTION),Potions.WATER),
+        if (!loaded() && ledger==null) return new Rack(PotionContents.createItemStack(Items.POTION,Potions.WATER),
                 Math.max(1,Math.min(ServerConfig.maxBatchServings(),preferredServings)),null);
         return new Rack(actual.input(),Math.max(1,Math.min(ServerConfig.maxBatchServings(),preferredServings)),actual.problem());
     }
 
     @Nullable
     public PlanListS2C.Entry describePlan(ServerPlayer player,BrewPlan plan,int servings) {
-        if(MinecraftForge.EVENT_BUS.post(new BrewPlanEvent(player,worldPosition,plan.key().serialize(),plan.input(),plan.output(),servings,true))) return null;
+        if(NeoForge.EVENT_BUS.post(new BrewPlanEvent(player,worldPosition,plan.key().serialize(),plan.input(),plan.output(),servings,true)).isCanceled()) return null;
         boolean finishing = ServerConfig.get(ServerConfig.QUICK_FINISHING) && com.otectus.immersivebrewing.recipe.QuickFinishing.eligible(plan);
         Check check=check(plan,servings,new TrayStock(),!finishing);
         List<PlanListS2C.Step> steps=new ArrayList<>();
@@ -453,7 +450,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
                 if (s.isEmpty()) {
                     shelf.set(i, left.copy());
                     left = ItemStack.EMPTY;
-                } else if (ItemStack.isSameItemSameTags(s, left) && s.getCount() < s.getMaxStackSize()) {
+                } else if (ItemStack.isSameItemSameComponents(s, left) && s.getCount() < s.getMaxStackSize()) {
                     int move = Math.min(left.getCount(), s.getMaxStackSize() - s.getCount());
                     s.grow(move);
                     left.shrink(move);
@@ -479,7 +476,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
             for (Candidate candidate : candidates) {
                 if (entries.size() >= PlanListS2C.MAX_ENTRIES) break;
                 BrewPlan plan = candidate.plan();
-                if (MinecraftForge.EVENT_BUS.post(new BrewPlanEvent(player, worldPosition, plan.key().serialize(), rack.input(), plan.output(), rack.servings(), true))) {
+                if (NeoForge.EVENT_BUS.post(new BrewPlanEvent(player, worldPosition, plan.key().serialize(), rack.input(), plan.output(), rack.servings(), true)).isCanceled()) {
                     continue;
                 }
                 Check check = candidate.check();
@@ -526,7 +523,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
             int owed = sourceUnits * unit.getCount();
             for (ItemStack existing : returns) {
                 if (owed <= 0) break;
-                if (!ItemStack.isSameItemSameTags(existing, unit)) continue;
+                if (!ItemStack.isSameItemSameComponents(existing, unit)) continue;
                 int move = Math.min(owed, existing.getMaxStackSize() - existing.getCount());
                 existing.grow(move);
                 owed -= move;
@@ -596,7 +593,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
                     : phase == KettlePhase.INFUSE ? profile.infuse().signature() : profile.settleOrDefault().signature();
             double kick = Math.min(1.0, signature.kick * reaction.sensitivity());
             boolean lingering = s.spec().role() == KettleSetup.Role.CONTAINER && s.after().is(Items.LINGERING_POTION);
-            steps.add(new KettleSetup.Step(phase, s.spec().role(), String.valueOf(ForgeRegistries.ITEMS.getKey(s.reagent())),
+            steps.add(new KettleSetup.Step(phase, s.spec().role(), String.valueOf(BuiltInRegistries.ITEM.getKey(s.reagent())),
                     reaction.additionCooling(), kick, lingering));
         }
         return new KettleSetup.Plan(steps, profile.bloomOrDefault(), profile.infuse(), profile.settleOrDefault(), profile.disturbances(),
@@ -643,7 +640,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
         }
         Check check = check(plan, rack.servings(),new TrayStock(),!finishing);
         if (check.missing() != null) return WorkshopResult.refuse(check.missing());
-        if (MinecraftForge.EVENT_BUS.post(new BrewPlanEvent(player, worldPosition, key.serialize(), rack.input(), plan.output(), rack.servings(), false))) {
+        if (NeoForge.EVENT_BUS.post(new BrewPlanEvent(player, worldPosition, key.serialize(), rack.input(), plan.output(), rack.servings(), false)).isCanceled()) {
             return WorkshopResult.refuse("notice.immersive_brewing.plan_refused");
         }
         Selection selection = select(plan, rack.servings(), false);
@@ -678,7 +675,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
             }
             CompoundTag st = new CompoundTag();
             st.putString("source", step.source().toString());
-            st.putString("reagent", String.valueOf(ForgeRegistries.ITEMS.getKey(step.reagent())));
+            st.putString("reagent", String.valueOf(BuiltInRegistries.ITEM.getKey(step.reagent())));
             st.putString("adapter", step.adapter().toString());
             st.putInt("adapterVersion", step.adapterVersion());
             st.put("before", LedgerCodec.saveStack(step.before()));
@@ -970,14 +967,14 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
                 ItemStack state = finishing ? bottle.copyWithCount(1) : PotionContentsService.canonical(bottle).copyWithCount(1);
                 for (int i = 0; i < steps.size(); i++) {
                     CompoundTag st = steps.getCompound(i);
-                    BrewingAdapter adapter = AdapterRegistry.get(new ResourceLocation(st.getString("adapter")), BrewingDefinitions.server());
+                    BrewingAdapter adapter = AdapterRegistry.get(ResourceLocation.parse(st.getString("adapter")), BrewingDefinitions.server());
                     if (adapter == null) return false;
                     BrewingAdapter.Preview preview = adapter.preview(PotionContentsService.canonical(state).copyWithCount(1), ingredients.get(i));
                     if (preview == null || !preview.supported() || preview.output().isEmpty()) return false;
                     ItemStack result = preview.output().copy();
                     if (finishing) {
                         result = com.otectus.immersivebrewing.recipe.QuickFinishing.preserve(state, ingredients.get(i), result);
-                        if (!java.util.Objects.equals(PotionContentsService.canonicalTag(state), PotionContentsService.canonicalTag(result))) {
+                        if (!PotionContentsService.sameCanonicalComponents(state, result)) {
                             return false;
                         }
                     } else {
@@ -1012,7 +1009,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
         for (SlotStack r : l.reserved()) {
             ItemStack live = inventory.getStackInSlot(r.slot());
             if (live.isEmpty()) putDirect(r.slot(), r.stack().copy());
-            else if (ItemStack.isSameItemSameTags(live, r.stack()) && live.getCount() + r.stack().getCount() <= live.getMaxStackSize()) {
+            else if (ItemStack.isSameItemSameComponents(live, r.stack()) && live.getCount() + r.stack().getCount() <= live.getMaxStackSize()) {
                 putDirect(r.slot(), live.copyWithCount(live.getCount() + r.stack().getCount()));
             } else {
                 dropSafely(r.stack());
@@ -1046,7 +1043,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
                     && com.otectus.immersivebrewing.recipe.QuickFinishing.containers(savedBefore, savedAfter)
                     && PotionContentsService.sameCanonical(savedBefore, before)
                     && savedAfter.getItem() == result.getItem()
-                    && PotionUtils.getPotion(savedAfter) == PotionUtils.getPotion(result);
+                    && java.util.Objects.equals(PotionContentsService.potionKey(savedAfter), PotionContentsService.potionKey(result));
         }
         return container ? com.otectus.immersivebrewing.recipe.QuickFinishing.preserve(before, ingredient, result) : result;
     }
@@ -1084,7 +1081,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
                 ItemStack state = PotionContentsService.canonical(bottle).copyWithCount(1);
                 for (int i = 0; i < steps.size(); i++) {
                     CompoundTag st = steps.getCompound(i);
-                    BrewingAdapter adapter = AdapterRegistry.get(new ResourceLocation(st.getString("adapter")), BrewingDefinitions.server());
+                    BrewingAdapter adapter = AdapterRegistry.get(ResourceLocation.parse(st.getString("adapter")), BrewingDefinitions.server());
                     ItemStack expected = LedgerCodec.loadStack(st.getCompound("after"));
                     ItemStack result = adapter == null ? ItemStack.EMPTY : adapter.commit(state, ingredients.get(i));
                     if(!result.isEmpty()) result=preserveContainerStep(st,state,ingredients.get(i),result);
@@ -1108,7 +1105,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
 
         BrewResultEvent.Pre pre = new BrewResultEvent.Pre(player, worldPosition, outputs.get(0), servings, outcome.metadata().extraction(),
                 score.control(), outcome.metadata().quality());
-        if (MinecraftForge.EVENT_BUS.post(pre)) return holdWith(sim, "recovery.immersive_brewing.vetoed");
+        if (NeoForge.EVENT_BUS.post(pre).isCanceled()) return holdWith(sim, "recovery.immersive_brewing.vetoed");
         BrewingMetadata meta = outcome.metadata();
         if (pre.quality() < meta.quality()) meta = meta.withScores(meta.extraction(), meta.control(), pre.quality());
 
@@ -1131,7 +1128,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
         changed();
         effect(com.otectus.immersivebrewing.network.packet.StationEffectEvent.Kind.COMPLETE, l.jobId(), sim.step(), 0, 0);
 
-        MinecraftForge.EVENT_BUS.post(new BrewResultEvent.Post(player, worldPosition, shown, servings, meta.extraction(), score.control(), meta.quality()));
+        NeoForge.EVENT_BUS.post(new BrewResultEvent.Post(player, worldPosition, shown, servings, meta.extraction(), score.control(), meta.quality()));
         CompoundTag result = resultTag(score, meta, outcome, shown, servings, l);
         if (player != null) {
             ModAdvancements.milestone(player, Milestone.FIRST_BREW);
@@ -1208,7 +1205,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
             if (s.isEmpty()) {
                 putDirect(BYPRODUCT + i, left);
                 left = ItemStack.EMPTY;
-            } else if (ItemStack.isSameItemSameTags(s, left) && s.getCount() < s.getMaxStackSize()) {
+            } else if (ItemStack.isSameItemSameComponents(s, left) && s.getCount() < s.getMaxStackSize()) {
                 int move = Math.min(left.getCount(), s.getMaxStackSize() - s.getCount());
                 putDirect(BYPRODUCT + i, s.copyWithCount(s.getCount() + move));
                 left = left.copyWithCount(left.getCount() - move);
@@ -1220,12 +1217,16 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
     private void wearPaddle() {
         ItemStack paddle = inventory.getStackInSlot(PADDLE);
         if (paddle.isEmpty() || !paddle.isDamageableItem() || level == null) return;
-        ItemStack worn = paddle.copy();
-        if (worn.hurt(1, level.getRandom(), null)) {
-            putDirect(PADDLE, ItemStack.EMPTY);
-            level.playSound(null, worldPosition, SoundEvents.ITEM_BREAK, SoundSource.BLOCKS, 0.8F, 1.0F);
-        } else {
-            putDirect(PADDLE, worn);
+        if (level instanceof ServerLevel sl) {
+            ItemStack worn = paddle.copy();
+            final boolean[] broke = {false};
+            worn.hurtAndBreak(1, sl, null, item -> broke[0] = true);
+            if (broke[0] || worn.isEmpty()) {
+                putDirect(PADDLE, ItemStack.EMPTY);
+                level.playSound(null, worldPosition, SoundEvents.ITEM_BREAK, SoundSource.BLOCKS, 0.8F, 1.0F);
+            } else {
+                putDirect(PADDLE, worn);
+            }
         }
     }
 
@@ -1256,12 +1257,12 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
                 if(cursor>=l.reserved().size()) { l.hold("recovery.immersive_brewing.reagents_missing"); changed(); return; }
                 ItemStack held=l.reserved().get(cursor).stack(); cursor+=step.getInt("units");
                 ItemStack reagent=KitData.read(held).map(KitData::source).orElse(held).copyWithCount(1);
-                BrewingAdapter adapter=AdapterRegistry.get(new ResourceLocation(step.getString("adapter")),BrewingDefinitions.server());
+                BrewingAdapter adapter=AdapterRegistry.get(ResourceLocation.parse(step.getString("adapter")),BrewingDefinitions.server());
                 ItemStack actual=adapter==null?ItemStack.EMPTY:adapter.commit(PotionContentsService.canonical(state),reagent);
                 if(actual.isEmpty()) { l.hold("recovery.immersive_brewing.source_changed"); changed(); return; }
                 actual=com.otectus.immersivebrewing.recipe.QuickFinishing.preserve(state,reagent,actual);
                 if(!PotionContentsService.sameCanonical(actual,LedgerCodec.loadStack(step.getCompound("after")))
-                        || !java.util.Objects.equals(PotionContentsService.canonicalTag(state),PotionContentsService.canonicalTag(actual))) {
+                        || !PotionContentsService.sameCanonicalComponents(state, actual)) {
                     l.hold("recovery.immersive_brewing.source_changed"); changed(); return;
                 }
                 state=actual;
@@ -1332,7 +1333,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
         for (int i = 0; i < RACK_SIZE && filled < bottles; i++) {
             ItemStack s = inventory.getStackInSlot(RACK + i);
             if (!s.is(Items.GLASS_BOTTLE)) continue;
-            if (!simulate) putDirect(RACK + i, PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.WATER));
+            if (!simulate) putDirect(RACK + i, PotionContents.createItemStack(Items.POTION, Potions.WATER));
             filled++;
         }
         return filled;
@@ -1637,7 +1638,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
             ItemStack state = PotionContentsService.canonical(bottle).copyWithCount(1);
             for (int i = 0; i < steps.size(); i++) {
                 CompoundTag st = steps.getCompound(i);
-                BrewingAdapter adapter = AdapterRegistry.get(new ResourceLocation(st.getString("adapter")), BrewingDefinitions.server());
+                BrewingAdapter adapter = AdapterRegistry.get(ResourceLocation.parse(st.getString("adapter")), BrewingDefinitions.server());
                 ItemStack expected = LedgerCodec.loadStack(st.getCompound("after"));
                 ItemStack result = adapter == null ? ItemStack.EMPTY : adapter.commit(state, ingredients.get(i));
                 if (!result.isEmpty()) result = preserveContainerStep(st, state, ingredients.get(i), result);
@@ -1665,7 +1666,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
         ServerPlayer actor = actingPlayer(l);
         BrewResultEvent.Pre pre = new BrewResultEvent.Pre(actor, worldPosition, outputs.get(0), servings, outcome.metadata().extraction(),
                 control, outcome.metadata().quality());
-        if (MinecraftForge.EVENT_BUS.post(pre)) {
+        if (NeoForge.EVENT_BUS.post(pre).isCanceled()) {
             holdPhysical("recovery.immersive_brewing.vetoed");
             return;
         }
@@ -1693,7 +1694,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
         effect(com.otectus.immersivebrewing.network.packet.StationEffectEvent.Kind.COMPLETE, l.jobId(), (int) p.ticks(), 0, 0);
         markWorkshopDirty(true);
 
-        MinecraftForge.EVENT_BUS.post(new BrewResultEvent.Post(actor, worldPosition, shown, servings, meta.extraction(), control, meta.quality()));
+        NeoForge.EVENT_BUS.post(new BrewResultEvent.Post(actor, worldPosition, shown, servings, meta.extraction(), control, meta.quality()));
         CompoundTag result = physicalResultTag(p, meta, outcome, shown, servings, l, control, tip, tipArgs);
         if (actor != null) {
             ModAdvancements.milestone(actor, Milestone.FIRST_BREW);
@@ -1823,7 +1824,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
                 ItemStack held = l.reserved().get(cursor).stack();
                 cursor += step.getInt("units");
                 ItemStack reagent = KitData.read(held).map(KitData::source).orElse(held).copyWithCount(1);
-                BrewingAdapter adapter = AdapterRegistry.get(new ResourceLocation(step.getString("adapter")), BrewingDefinitions.server());
+                BrewingAdapter adapter = AdapterRegistry.get(ResourceLocation.parse(step.getString("adapter")), BrewingDefinitions.server());
                 ItemStack actual = adapter == null ? ItemStack.EMPTY : adapter.commit(PotionContentsService.canonical(state), reagent);
                 if (actual.isEmpty()) {
                     holdPhysical("recovery.immersive_brewing.source_changed");
@@ -1831,7 +1832,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
                 }
                 actual = com.otectus.immersivebrewing.recipe.QuickFinishing.preserve(state, reagent, actual);
                 if (!PotionContentsService.sameCanonical(actual, LedgerCodec.loadStack(step.getCompound("after")))
-                        || !java.util.Objects.equals(PotionContentsService.canonicalTag(state), PotionContentsService.canonicalTag(actual))) {
+                        || !PotionContentsService.sameCanonicalComponents(state, actual)) {
                     holdPhysical("recovery.immersive_brewing.source_changed");
                     return;
                 }
@@ -1921,7 +1922,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
         if (held.is(ModTags.BURNER_FUEL)) {
             if (client) return InteractionResult.SUCCESS;
             ItemStack fuel = inventory.getStackInSlot(FUEL);
-            if (!fuel.isEmpty() && !ItemStack.isSameItemSameTags(fuel, held) || fuel.getCount() >= fuel.getMaxStackSize()) {
+            if (!fuel.isEmpty() && !ItemStack.isSameItemSameComponents(fuel, held) || fuel.getCount() >= fuel.getMaxStackSize()) {
                 notice(player, Component.translatable("workshop.immersive_brewing.kettle.burner_full"), true);
                 return InteractionResult.CONSUME;
             }
@@ -1984,7 +1985,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
     public static boolean isIngredient(ItemStack stack) {
         if (stack.isEmpty() || stack.getItem() instanceof PotionItem || stack.is(ModTags.BREWING_PADDLES) || stack.is(ModTags.CARRIER_EXCLUDED)) return false;
         if (KitData.read(stack).isPresent()) return true;
-        if (BrewingRecipeRegistry.isValidIngredient(stack.copyWithCount(1))) return true;
+        if (com.otectus.immersivebrewing.recipe.adapter.RegistryQuery.activeBrewing().isIngredient(stack.copyWithCount(1))) return true;
         return BrewingDefinitions.server().reagentProfile(stack.getItem(), null, null) != null;
     }
 
@@ -2331,7 +2332,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
                 ItemStack template = inventory.getStackInSlot(slot);
                 for (int i = 0; i < RACK_SIZE; i++) {
                     ItemStack s = inventory.getStackInSlot(RACK + i);
-                    if (!s.isEmpty() && finished[RACK + i] == finished[slot] && ItemStack.isSameItemSameTags(s, template)) slots.add(RACK + i);
+                    if (!s.isEmpty() && finished[RACK + i] == finished[slot] && ItemStack.isSameItemSameComponents(s, template)) slots.add(RACK + i);
                 }
             } else slots.add(slot);
         } else if (part >= WorkshopParts.K_TRAY && part < WorkshopParts.K_TRAY + TRAY_SIZE) {
@@ -2435,22 +2436,9 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
 
     // ---- fluid capability ----
 
-    @Override
-    public <T> @NotNull LazyOptional<T> getCapability(@NotNull Capability<T> cap, @Nullable Direction side) {
-        if (cap == ForgeCapabilities.FLUID_HANDLER && !remove && side != Direction.DOWN) return fluid.cast();
-        return super.getCapability(cap, side);
-    }
-
-    @Override
-    public void invalidateCaps() {
-        super.invalidateCaps();
-        fluid.invalidate();
-    }
-
-    @Override
-    public void reviveCaps() {
-        super.reviveCaps();
-        fluid = LazyOptional.of(WaterHandler::new);
+    @Nullable
+    public IFluidHandler fluidHandler(@Nullable Direction side) {
+        return side == Direction.DOWN ? null : waterHandler;
     }
 
     /**
@@ -2480,7 +2468,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
         }
 
         private static boolean isWater(FluidStack stack) {
-            return stack.getFluid().isSame(net.minecraft.world.level.material.Fluids.WATER) && !stack.hasTag();
+            return stack.getFluid().isSame(net.minecraft.world.level.material.Fluids.WATER) && stack.isComponentsPatchEmpty();
         }
 
         @Override
@@ -2504,16 +2492,9 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
     }
 
     @Override
-    protected void saveAdditional(CompoundTag tag) {
-        super.saveAdditional(tag);
+    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.saveAdditional(tag, registries);
         tag.putLong("LastLineage", lastLineage);
-    }
-
-    /** The apparatus's real extent for culling: the bottle rail reaches toward the player, the paddle rises above. */
-    @Override
-    public net.minecraft.world.phys.AABB getRenderBoundingBox() {
-        return new net.minecraft.world.phys.AABB(worldPosition.getX() - 0.25, worldPosition.getY(), worldPosition.getZ() - 0.25,
-                worldPosition.getX() + 1.25, worldPosition.getY() + 1.25, worldPosition.getZ() + 1.25);
     }
 
     /** Every staged change (rail, tray, fuel, paddle, by-products) may change the recipe page. */
@@ -2524,8 +2505,8 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
     }
 
     @Override
-    public void load(CompoundTag tag) {
-        super.load(tag);
+    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        super.loadAdditional(tag, registries);
         if (tag.contains("LastLineage", Tag.TAG_LONG)) lastLineage = tag.getLong("LastLineage");
         if (tag.contains("Ledger", Tag.TAG_COMPOUND) || tag.contains("Inventory", Tag.TAG_COMPOUND) && level != null && !level.isClientSide) {
             process = null;

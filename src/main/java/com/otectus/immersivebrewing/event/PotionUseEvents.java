@@ -2,18 +2,15 @@ package com.otectus.immersivebrewing.event;
 
 import com.otectus.immersivebrewing.ImmersiveBrewing;
 import com.otectus.immersivebrewing.potion.PotionContentsService;
-import net.minecraftforge.event.entity.living.LivingEntityUseItemEvent;
-import net.minecraftforge.eventbus.api.EventPriority;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.living.LivingEntityUseItemEvent;
 
 /**
- * Drinking time (spec 11.2). {@code LivingEntity.startUsingItem} asks Forge for the duration on both sides, so a
- * graded potion's use time is set here without a mixin. The baseline is whatever the event carries (32 ticks for
- * vanilla potions, or another mod's adjustment), shifted by {@code round(4 - 0.08Q)}. The first-person drinking
- * animation uses the same composed duration captured by ClientDrinkTiming.
+ * Drinking time (spec 11.2).
  */
-@Mod.EventBusSubscriber(modid = ImmersiveBrewing.MOD_ID)
+@EventBusSubscriber(modid = ImmersiveBrewing.MOD_ID, bus = EventBusSubscriber.Bus.GAME)
 public final class PotionUseEvents {
 
     @SubscribeEvent(priority = EventPriority.LOW)

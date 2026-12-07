@@ -1,19 +1,26 @@
 package com.otectus.immersivebrewing.recipe;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
+import com.mojang.serialization.Dynamic;
+import com.mojang.serialization.JsonOps;
+import com.mojang.serialization.MapCodec;
 import com.otectus.immersivebrewing.ImmersiveBrewing;
 import com.otectus.immersivebrewing.data.Json;
 import com.otectus.immersivebrewing.recipe.adapter.ForgeRegistryAdapter;
 import com.otectus.immersivebrewing.registry.ModRecipeSerializers;
 import com.otectus.immersivebrewing.registry.ModRecipeTypes;
-import net.minecraft.core.RegistryAccess;
-import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.Container;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Recipe;
+import net.minecraft.world.item.crafting.RecipeInput;
 import net.minecraft.world.item.crafting.RecipeSerializer;
 import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.Level;
@@ -24,19 +31,14 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * {@code type: immersive_brewing:infusion} (spec 16.2): a declared sequence of authoritative transformations. The
- * expected output validates the delegated result; it never manufactures it. Steps are checked against the adapter when
- * the plan index is built, and the actual output stack is always the adapter's.
- *
- * <p>Not a crafting recipe: {@link #matches} is always false and the recipe book never shows it.
+ * {@code type: immersive_brewing:infusion} (spec 16.2): a declared sequence of authoritative transformations.
  */
-public final class InfusionRecipe implements Recipe<Container> {
+public final class InfusionRecipe implements Recipe<RecipeInput> {
     public static final int SCHEMA = 1;
     public static final int MAX_STEPS = 8;
     private static final Set<String> KNOWN = Set.of("type", "schema_version", "adapter", "input", "steps", "expected_output", "batch",
-            "brew_profile", "conditions", "forge:conditions", "group");
+            "brew_profile", "conditions", "neoforge:conditions", "group");
 
-    private final ResourceLocation id;
     private final ResourceLocation adapter;
     private final PotionSpec input;
     private final List<PlanStep> steps;
@@ -47,9 +49,8 @@ public final class InfusionRecipe implements Recipe<Container> {
     private final ResourceLocation brewProfile;
     private final List<String> warnings;
 
-    public InfusionRecipe(ResourceLocation id, ResourceLocation adapter, PotionSpec input, List<PlanStep> steps, PotionSpec expectedOutput,
+    public InfusionRecipe(ResourceLocation adapter, PotionSpec input, List<PlanStep> steps, PotionSpec expectedOutput,
                           int maxServings, int servingsPerReagent, @Nullable ResourceLocation brewProfile, List<String> warnings) {
-        this.id = id;
         this.adapter = adapter;
         this.input = input;
         this.steps = List.copyOf(steps);
@@ -100,12 +101,12 @@ public final class InfusionRecipe implements Recipe<Container> {
     }
 
     @Override
-    public boolean matches(Container container, Level level) {
+    public boolean matches(RecipeInput container, Level level) {
         return false;
     }
 
     @Override
-    public ItemStack assemble(Container container, RegistryAccess access) {
+    public ItemStack assemble(RecipeInput container, HolderLookup.Provider registries) {
         return ItemStack.EMPTY;
     }
 
@@ -115,18 +116,13 @@ public final class InfusionRecipe implements Recipe<Container> {
     }
 
     @Override
-    public ItemStack getResultItem(RegistryAccess access) {
+    public ItemStack getResultItem(HolderLookup.Provider registries) {
         return expectedOutput.stack(input.potion());
     }
 
     @Override
     public boolean isSpecial() {
         return true;
-    }
-
-    @Override
-    public ResourceLocation getId() {
-        return id;
     }
 
     @Override
@@ -140,8 +136,32 @@ public final class InfusionRecipe implements Recipe<Container> {
     }
 
     public static final class Serializer implements RecipeSerializer<InfusionRecipe> {
+        private static final MapCodec<InfusionRecipe> CODEC = MapCodec.assumeMapUnsafe(Codec.PASSTHROUGH.flatXmap(
+                dyn -> {
+                    try {
+                        JsonElement el = dyn.convert(JsonOps.INSTANCE).getValue();
+                        return DataResult.success(fromJson(Json.object(el, "root")));
+                    } catch (RuntimeException e) {
+                        return DataResult.error(e::getMessage);
+                    }
+                },
+                recipe -> DataResult.error(() -> "InfusionRecipe encoding is not supported")
+        ));
+
+        private static final StreamCodec<RegistryFriendlyByteBuf, InfusionRecipe> STREAM_CODEC = StreamCodec.of(
+                Serializer::toNetwork, Serializer::fromNetwork);
+
         @Override
-        public InfusionRecipe fromJson(ResourceLocation id, JsonObject json) {
+        public MapCodec<InfusionRecipe> codec() {
+            return CODEC;
+        }
+
+        @Override
+        public StreamCodec<RegistryFriendlyByteBuf, InfusionRecipe> streamCodec() {
+            return STREAM_CODEC;
+        }
+
+        public static InfusionRecipe fromJson(JsonObject json) {
             List<String> warnings = new ArrayList<>();
             int schema = Json.integer(json, "schema_version", SCHEMA, 1, 1000);
             if (schema > SCHEMA) throw new JsonParseException("schema_version: " + schema + " is newer than this version understands (" + SCHEMA + ")");
@@ -161,11 +181,10 @@ public final class InfusionRecipe implements Recipe<Container> {
             int perReagent = Json.integer(batch, "servings_per_reagent", 3, 1, 6);
             ResourceLocation profile = json.has("brew_profile") ? Json.id(json, "brew_profile") : null;
             for (String f : Json.unknown(json, KNOWN)) warnings.add(f + ": unknown field ignored");
-            return new InfusionRecipe(id, adapter, input, steps, output, maxServings, perReagent, profile, warnings);
+            return new InfusionRecipe(adapter, input, steps, output, maxServings, perReagent, profile, warnings);
         }
 
-        @Override
-        public InfusionRecipe fromNetwork(ResourceLocation id, FriendlyByteBuf buf) {
+        public static InfusionRecipe fromNetwork(RegistryFriendlyByteBuf buf) {
             ResourceLocation adapter = buf.readResourceLocation();
             PotionSpec input = PotionSpec.read(buf);
             int n = Math.min(buf.readVarInt(), MAX_STEPS);
@@ -175,11 +194,10 @@ public final class InfusionRecipe implements Recipe<Container> {
             int maxServings = buf.readVarInt();
             int perReagent = buf.readVarInt();
             ResourceLocation profile = buf.readBoolean() ? buf.readResourceLocation() : null;
-            return new InfusionRecipe(id, adapter, input, steps, output, maxServings, perReagent, profile, List.of());
+            return new InfusionRecipe(adapter, input, steps, output, maxServings, perReagent, profile, List.of());
         }
 
-        @Override
-        public void toNetwork(FriendlyByteBuf buf, InfusionRecipe recipe) {
+        public static void toNetwork(RegistryFriendlyByteBuf buf, InfusionRecipe recipe) {
             buf.writeResourceLocation(recipe.adapter);
             recipe.input.write(buf);
             buf.writeVarInt(recipe.steps.size());
@@ -194,7 +212,7 @@ public final class InfusionRecipe implements Recipe<Container> {
 
     @Override
     public String toString() {
-        return "InfusionRecipe[" + id + "]";
+        return "InfusionRecipe[" + adapter + " -> " + expectedOutput + "]";
     }
 
     static ResourceLocation defaultProfile() {
