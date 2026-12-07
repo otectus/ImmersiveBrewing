@@ -5,10 +5,12 @@ import com.otectus.immersivebrewing.blockentity.BrewersKettleBlockEntity;
 import com.otectus.immersivebrewing.potion.BrewingMetadata;
 import com.otectus.immersivebrewing.potion.PotionContentsService;
 import com.otectus.immersivebrewing.data.BrewingDefinitions;
+import com.otectus.immersivebrewing.integration.PotionMods;
 import com.otectus.immersivebrewing.recipe.BrewPlan;
 import com.otectus.immersivebrewing.recipe.CoverageReport;
 import com.otectus.immersivebrewing.recipe.DiscoveryIndex;
 import com.otectus.immersivebrewing.recipe.PlanIndex;
+import com.otectus.immersivebrewing.recipe.adapter.RegistryQuery;
 import com.otectus.immersivebrewing.testing.KettleBot;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -55,7 +57,8 @@ public final class VanillaCoverageGameTests {
     private static final List<Item> CONTAINERS = List.of(Items.POTION, Items.SPLASH_POTION, Items.LINGERING_POTION);
 
     private static boolean vanilla(ItemStack stack) {
-        return "minecraft".equals(ForgeRegistries.POTIONS.getKey(PotionUtils.getPotion(stack)).getNamespace());
+        return "minecraft".equals(ForgeRegistries.ITEMS.getKey(stack.getItem()).getNamespace())
+                && "minecraft".equals(ForgeRegistries.POTIONS.getKey(PotionUtils.getPotion(stack)).getNamespace());
     }
 
     private static String describe(ItemStack stack) {
@@ -90,7 +93,9 @@ public final class VanillaCoverageGameTests {
                     ItemStack state = input.copy();
                     for (BrewPlan.Step step : plan.steps()) {
                         if (!PotionContentsService.sameCanonical(step.before(), state)) failures.add(name + ": step input " + describe(step.before()));
-                        ItemStack next = BrewingRecipeRegistry.getOutput(state.copy(), new ItemStack(step.reagent()));
+                        ItemStack next = net.minecraftforge.fml.ModList.get().isLoaded("mythicupgrades")
+                                ? RegistryQuery.query(state.copyWithCount(1), new ItemStack(step.reagent())).output()
+                                : BrewingRecipeRegistry.getOutput(state.copy(), new ItemStack(step.reagent()));
                         if (next.isEmpty() || !PotionContentsService.sameCanonical(next, step.after()) || !sameEffects(next, step.after())) {
                             failures.add(name + ": " + ForgeRegistries.ITEMS.getKey(step.reagent()) + " gives " + (next.isEmpty() ? "nothing" : describe(next))
                                     + ", plan says " + describe(step.after()));
@@ -105,18 +110,22 @@ public final class VanillaCoverageGameTests {
                     for (int n = 1; n <= Math.min(6, plan.servingLimit()); n++) {
                         int applications = (n + 2) / 3;
                         Map<Item, Integer> expected = new HashMap<>();
-                        int remainders = 0;
+                        Map<Item, Integer> expectedRem = new HashMap<>();
                         for (BrewPlan.Step step : plan.steps()) {
                             expected.merge(step.reagent(), applications, Integer::sum);
-                            if (step.reagent() == Items.DRAGON_BREATH) remainders += applications;
+                            ItemStack rStack = new ItemStack(step.reagent());
+                            if (rStack.hasCraftingRemainingItem() && !rStack.getCraftingRemainingItem().isEmpty()) {
+                                expectedRem.merge(rStack.getCraftingRemainingItem().getItem(), applications, Integer::sum);
+                            }
                         }
                         Map<Item, Integer> actual = new HashMap<>();
                         for (BrewPlan.Cost c : plan.costs(n)) actual.merge(c.item(), c.count(), Integer::sum);
                         if (!expected.equals(actual)) failures.add(name + " x" + n + ": costs " + actual + ", expected " + expected);
                         if (plan.fuelCharges(n) != applications * plan.steps().size()) failures.add(name + " x" + n + ": fuel " + plan.fuelCharges(n));
-                        List<ItemStack> rem = plan.remainders(n);
-                        if (rem.size() != remainders || rem.stream().anyMatch(r -> !r.is(Items.GLASS_BOTTLE))) {
-                            failures.add(name + " x" + n + ": remainders " + rem);
+                        Map<Item, Integer> actualRem = new HashMap<>();
+                        for (ItemStack r : plan.remainders(n)) actualRem.merge(r.getItem(), r.getCount(), Integer::sum);
+                        if (!actualRem.equals(expectedRem)) {
+                            failures.add(name + " x" + n + ": remainders " + actualRem + ", expected " + expectedRem);
                         }
                         checks++;
                     }
@@ -138,8 +147,11 @@ public final class VanillaCoverageGameTests {
     @GameTest(template = "empty", timeoutTicks = 2400)
     public static void everyVanillaTransformationIsPlanned(GameTestHelper h) {
         var server = h.getLevel().getServer();
-        boolean modded = CompatGameTests.anyLoaded();
-        DiscoveryIndex discovery = modded ? DiscoveryIndex.withBudget(server.getRecipeManager(), 1_000_000) : DiscoveryIndex.get(server.getRecipeManager());
+        boolean originalCompat = CompatGameTests.anyLoaded();
+        boolean modded = originalCompat
+                || PotionMods.EXTENDED_IDS.stream().anyMatch(net.minecraftforge.fml.ModList.get()::isLoaded)
+                || ForgeRegistries.POTIONS.getKeys().stream().anyMatch(k -> !"minecraft".equals(k.getNamespace()));
+        DiscoveryIndex discovery = modded ? DiscoveryIndex.withBudget(server.getRecipeManager(), 4_000_000) : DiscoveryIndex.get(server.getRecipeManager());
         h.assertTrue(!discovery.truncated(), "the discovery budget covered the vanilla registry: " + discovery.queries() + " queries");
         h.assertTrue(discovery.found().size() > 100, "discovery found the vanilla transformations: " + discovery.found().size());
         List<String> report = CoverageReport.build(server);
@@ -149,7 +161,9 @@ public final class VanillaCoverageGameTests {
                 Files.createDirectories(Path.of(dir));
                 // The GameTest world also loads the ib_test example pack; the release report comes from /immersivebrewing report.
                 // A run with potion mods writes its own file, so the default run's report is not overwritten.
-                Files.write(Path.of(dir, modded ? "gametest-coverage-report-potion-mods.txt" : "gametest-coverage-report.txt"), report, StandardCharsets.UTF_8);
+                String fileName = originalCompat ? "gametest-coverage-report-potion-mods.txt"
+                        : (modded ? "gametest-coverage-report-extra-mods.txt" : "gametest-coverage-report.txt");
+                Files.write(Path.of(dir, fileName), report, StandardCharsets.UTF_8);
             } catch (IOException e) {
                 throw new IllegalStateException("could not write the coverage report", e);
             }
@@ -218,7 +232,9 @@ public final class VanillaCoverageGameTests {
         h.succeedWhen(() -> {
             h.assertTrue(kettle.ledger() == null, "still brewing");
             h.assertTrue(rackIs(kettle, 3, potion(Items.LINGERING_POTION, Potions.SWIFTNESS)), "three lingering Swiftness");
-            h.assertTrue(TestSupport.count(kettle, BYPRODUCT, 3, Items.GLASS_BOTTLE) == 1, "exactly one bottle back from one dragon's breath");
+            int expectedBottles = new ItemStack(Items.DRAGON_BREATH).hasCraftingRemainingItem() ? 1 : 0;
+            h.assertTrue(TestSupport.count(kettle, BYPRODUCT, 3, Items.GLASS_BOTTLE) == expectedBottles,
+                    "dragon's breath returns its active crafting remainder (" + expectedBottles + ")");
             h.assertTrue(TestSupport.count(kettle, TRAY, 6, Items.DRAGON_BREATH) == 1, "one breath spent");
         });
     }

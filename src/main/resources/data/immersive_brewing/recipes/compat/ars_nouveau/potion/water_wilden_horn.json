@@ -1,0 +1,35 @@
+{
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "ars_nouveau"
+    }
+  ],
+  "type": "immersive_brewing:infusion",
+  "schema_version": 1,
+  "adapter": "immersive_brewing:forge_registry",
+  "input": {
+    "item": "minecraft:potion",
+    "potion": "minecraft:water",
+    "match": "canonical"
+  },
+  "steps": [
+    {
+      "reagent": {
+        "item": "ars_nouveau:wilden_horn"
+      },
+      "phase": "infuse",
+      "role": "effect",
+      "preparation_profile": "immersive_brewing:compat/ars_nouveau/wilden_horn"
+    }
+  ],
+  "expected_output": {
+    "item": "minecraft:potion",
+    "potion": "minecraft:strength"
+  },
+  "batch": {
+    "max_servings": 6,
+    "servings_per_reagent": 3
+  },
+  "brew_profile": "immersive_brewing:dense_sediment"
+}

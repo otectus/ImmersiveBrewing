@@ -230,9 +230,10 @@ PAGES = {
         "Trabalho na superfície e no fundo, o esforço e o equivalente no teclado.",
     ],
     'brewing/reactions': [
-        "Toda rota pertence a uma de nove famílias de reação. A família decide quais erros perturbam o lote e o que a "
-        "superfície mostra, então o líquido diz do que precisa. Os cartões abaixo descrevem cada uma, com o sinal a observar e "
-        "o tratamento que ajuda.$(br2)São leituras do processo real: a família nunca acrescenta uma segunda pontuação.",
+        "Toda rota pertence a uma família de reação (baseada em nove padrões centrais ou definida pelo servidor em "
+        "datapacks). A família decide quais erros perturbam o lote e o que a superfície mostra, então o líquido diz do que "
+        "precisa. Os cartões abaixo descrevem as nove principais, com o sinal a observar e o tratamento que ajuda.$(br2)"
+        "São leituras do processo real: a família nunca acrescenta uma segunda pontuação.",
         "Um exemplo de cada família, seu sinal e seu tratamento.",
     ],
     'brewing/transfers': [
@@ -409,8 +410,9 @@ PAGES = {
     ],
     'world/mods': [
         "Poções de outros mods são preparadas no caldeirão quando suas receitas estão registradas no registro de preparo; "
-        "cada rota é reproduzida por ele antes de ser oferecida. O suporte opcional a Apothecary, Potions Potions And More "
-        "Potions, PotionsMaster e RPG Potions só carrega com eles.$(br2)Os mods irmãos acrescentam coisas pequenas: Immersive "
+        "cada rota é reproduzida por ele antes de ser oferecida. O suporte opcional integrado carrega com os mods de poções "
+        "Forge instalados, e servidores podem mapear reagentes extras na configuração sem arquivos no cliente.$(br2)Os "
+        "mods irmãos acrescentam coisas pequenas: Immersive "
         "Smithing forja a pá de ferro, Immersive Tanning põe alças no porta-lotes, Immersive Enchanting encanta as pás.",
         "Conteúdo de mods opcionais, mostrado só quando instalado.",
     ],

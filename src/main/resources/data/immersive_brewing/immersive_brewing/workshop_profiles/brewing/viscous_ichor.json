@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "kind": "brewing",
+  "target": "immersive_brewing:viscous_ichor",
+  "reaction": "immersive_brewing:viscous_ichor",
+  "temperature": {
+    "inertia": 1.0
+  },
+  "treatment": {
+    "step_seconds": 10.0
+  },
+  "presentation": "immersive_brewing:brewing/viscous_ichor"
+}

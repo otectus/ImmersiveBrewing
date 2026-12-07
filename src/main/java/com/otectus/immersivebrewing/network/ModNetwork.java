@@ -48,10 +48,10 @@ import java.util.function.BiConsumer;
  */
 public final class ModNetwork {
     /**
-     * Protocol 8 (1.4.0): removes {@code WorkshopHostC2S}; {@link WorkshopCamera} is the sole presentation host.
-     * Protocol 7 and older are refused at login.
+     * Protocol 9 (1.4.1): adds server-data custom reaction families and server-configured reagent mappings to definition
+     * sync and workshop snapshots. Protocol 8 and older are refused at login.
      */
-    public static final String VERSION = "8";
+    public static final String VERSION = "9";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(ImmersiveBrewing.id("main"), () -> VERSION,
             VERSION::equals, VERSION::equals);
 

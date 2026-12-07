@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "floral_tonics_and_tinctures"
+    }
+  ],
+  "priority": 0,
+  "effects": [
+    "floral_tonics_and_tinctures:fiery",
+    "floral_tonics_and_tinctures:floral_scent",
+    "floral_tonics_and_tinctures:frosty",
+    "floral_tonics_and_tinctures:gold_rush",
+    "floral_tonics_and_tinctures:magic_resistance",
+    "floral_tonics_and_tinctures:prickly",
+    "floral_tonics_and_tinctures:purifying",
+    "floral_tonics_and_tinctures:volatility",
+    "floral_tonics_and_tinctures:wayfaring"
+  ],
+  "quality_mode": "duration",
+  "minimum_multiplier": 0.8,
+  "maximum_multiplier": 1.2,
+  "allow_amplifier_change": false,
+  "allow_infinite_duration_change": false
+}

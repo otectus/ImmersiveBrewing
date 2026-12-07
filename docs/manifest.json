@@ -1,0 +1,100 @@
+{
+  "project_slug": "immersive-brewing",
+  "project_title": "Immersive Brewing",
+  "mod_id": "immersive_brewing",
+  "publish_to_site": true,
+  "versions": ["1.20.1"],
+  "loaders": ["Forge"],
+  "guides": [
+    {
+      "file": "GETTING_STARTED.md",
+      "slug": "immersive-brewing-getting-started",
+      "title": "Immersive Brewing: Getting Started",
+      "nav_title": "Getting Started",
+      "section": "players",
+      "order": 1,
+      "summary": "Install Immersive Brewing and required libraries, craft stations and tools, learn controls, and brew your first Swiftness batch."
+    },
+    {
+      "file": "STATIONS_AND_BREWING.md",
+      "slug": "immersive-brewing-stations-and-brewing",
+      "title": "Immersive Brewing: Stations and Hands-On Brewing",
+      "nav_title": "Stations & Brewing",
+      "section": "players",
+      "order": 2,
+      "summary": "Master the Apothecary's Mortar, Brewer's Kettle reaction families and paddle posture, Container Finishing, and Alembic purification."
+    },
+    {
+      "file": "QUALITY_AND_STORAGE.md",
+      "slug": "immersive-brewing-quality-and-storage",
+      "title": "Immersive Brewing: Quality, Potency, and Storage",
+      "nav_title": "Quality & Storage",
+      "section": "players",
+      "order": 3,
+      "summary": "Quality formulas, duration and drink-speed scaling, lineages, potion labeling, Apothecary Rack shelves, and Batch Carrier loadouts."
+    },
+    {
+      "file": "NOTEBOOK_AND_HELPERS.md",
+      "slug": "immersive-brewing-notebook-and-helpers",
+      "title": "Immersive Brewing: Notebook, Ponder, JEI, and Automation",
+      "nav_title": "Notebook, Ponder & JEI",
+      "section": "players",
+      "order": 4,
+      "summary": "Use the Brewer's Notebook book and workspace, free Practice mode, Ponder scenes, JEI and Jade overlays, hoppers, and comparators."
+    },
+    {
+      "file": "COMMANDS.md",
+      "slug": "immersive-brewing-commands",
+      "title": "Immersive Brewing: Commands",
+      "nav_title": "Commands",
+      "section": "pack-makers",
+      "order": 5,
+      "summary": "Complete reference for /immersivebrewing practice commands and operator diagnostics for coverage reports, recipes, profiles, and recovery."
+    },
+    {
+      "file": "CONFIGURATION.md",
+      "slug": "immersive-brewing-configuration",
+      "title": "Immersive Brewing: Configuration",
+      "nav_title": "Configuration",
+      "section": "pack-makers",
+      "order": 6,
+      "summary": "File locations, snapshot and reload behavior, and every option in immersive_brewing server, client, and common TOML configs."
+    },
+    {
+      "file": "COMPATIBILITY.md",
+      "slug": "immersive-brewing-compatibility",
+      "title": "Immersive Brewing: Compatibility",
+      "nav_title": "Compatibility",
+      "section": "pack-makers",
+      "order": 7,
+      "summary": "Library parity, Immersive sister mods including Enchantment and Smithing, built-in potion-mod integrations, stand modes, and mixins."
+    },
+    {
+      "file": "PACK_AUTHORS.md",
+      "slug": "immersive-brewing-pack-authors",
+      "title": "Immersive Brewing: Pack Author Guide",
+      "nav_title": "Pack Authors",
+      "section": "pack-makers",
+      "order": 8,
+      "summary": "Datapack and resource-pack schemas with inline JSON examples for recipes, profiles, policies, exclusions, rigs, and world upgrades."
+    },
+    {
+      "file": "API.md",
+      "slug": "immersive-brewing-api",
+      "title": "Immersive Brewing: Java & Modder API",
+      "nav_title": "Java & Modder API",
+      "section": "reference",
+      "order": 9,
+      "summary": "Public API v1 specification for BrewingAdapter, IEffectQualityHandler, incremental catalog queries, Forge events, and NBT metadata."
+    },
+    {
+      "file": "FAQ.md",
+      "slug": "immersive-brewing-faq",
+      "title": "Immersive Brewing: FAQ and Troubleshooting",
+      "nav_title": "FAQ & Troubleshooting",
+      "section": "players",
+      "order": 10,
+      "summary": "Answers for sealed and recovery batches, Masterwork extraction limits, Ponder multiplayer parity, camera fallback, and bug reporting."
+    }
+  ]
+}

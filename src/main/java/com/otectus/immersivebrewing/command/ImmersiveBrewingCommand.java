@@ -186,12 +186,20 @@ public final class ImmersiveBrewingCommand {
             return 1;
         }
         ReagentProfile p = choice.value();
-        say(ctx, ForgeRegistries.ITEMS.getKey(item) + ": profile " + p.id() + " via " + choice.layer().name().toLowerCase(java.util.Locale.ROOT)
+        say(ctx, ForgeRegistries.ITEMS.getKey(item) + ": profile " + p.id()
+                + (p.provenance().equals(p.id().toString()) ? "" : " (" + p.provenance() + ")")
+                + (p.operatorOverride() ? " [operator override]" : "")
+                + " via " + choice.layer().name().toLowerCase(java.util.Locale.ROOT)
                 + " selector, priority " + p.priority() + (choice.tiedWith() != null ? " (tied with " + choice.tiedWith() + "; lowest id wins)" : ""));
         say(ctx, "  preparation: " + (p.preparation() == null ? "none" : p.preparation().mode().serialized() + ", endpoint "
                 + p.preparation().endpointLow() + "-" + p.preparation().endpointHigh() + ", " + p.preparation().durationTicks() + " ticks"));
-        say(ctx, "  reaction: " + (p.reaction().profile() == null ? "plan's profile" : p.reaction().profile()) + ", cooling "
-                + p.reaction().additionCooling() + ", sensitivity " + p.reaction().sensitivity());
+        String reactionLine = "  reaction: " + (p.reaction().profile() == null ? "plan's profile" : p.reaction().profile());
+        if (p.reaction().profile() != null) {
+            var brew = com.otectus.immersivebrewing.workshop.WorkshopProfiles.brewing(p.reaction().profile(), defs).value();
+            reactionLine += " -> family " + brew.familyId()
+                    + (brew.familyDef().isUnmodifiedBuiltIn() ? "" : " (\"" + brew.familyDef().titleFallback() + "\")");
+        }
+        say(ctx, reactionLine + ", cooling " + p.reaction().additionCooling() + ", sensitivity " + p.reaction().sensitivity());
         var hands = com.otectus.immersivebrewing.workshop.WorkshopProfiles.preparation(item, p);
         if (hands == null) {
             say(ctx, "  workshop: not prepared by hand (brews at raw extraction 50)");
@@ -311,7 +319,9 @@ public final class ImmersiveBrewingCommand {
                 + "; contextual: " + plan.contextual() + "; generation: " + index.generation());
         var physical = com.otectus.immersivebrewing.workshop.WorkshopProfiles.brewing(plan.brewProfile(), BrewingDefinitions.server());
         var b = physical.value();
-        say(ctx, "Hands-on process: " + b.family().serialized() + " via " + physical.source() + (physical.fallback() ? " (fallback)" : "")
+        say(ctx, "Hands-on process: " + b.familyId()
+                + (b.familyDef().isUnmodifiedBuiltIn() ? "" : " (\"" + b.familyDef().titleFallback() + "\")")
+                + " via " + physical.source() + (physical.fallback() ? " (fallback)" : "")
                 + "; ideal " + b.idealLow() + "-" + b.idealHigh() + ", workable " + b.workLow() + "-" + b.workHigh()
                 + ", " + b.stepSeconds() + " s per reaction, " + b.restSeconds() + " s rest; about "
                 + com.otectus.immersivebrewing.blockentity.BrewersKettleBlockEntity.estimateSeconds(plan, BrewingDefinitions.server()) + " s of work");

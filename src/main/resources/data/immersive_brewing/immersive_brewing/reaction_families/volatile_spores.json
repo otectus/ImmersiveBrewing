@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "preset": "floating_motes",
+  "visual_preset": "floating_motes",
+  "accent": "#6FE89A",
+  "display_name": "Volatile Spores",
+  "cue": "Spores skate on top; fold gently at the surface and guard heat.",
+  "temperature": {
+    "ideal": [
+      0.36,
+      0.5
+    ]
+  },
+  "dose_kick": 0.38,
+  "agitation": {
+    "calm_ceiling": 0.44,
+    "overstir_gain": 1.15,
+    "minimum_circulation": 0.1,
+    "still_gain": 0.08,
+    "incorporation_rate": 0.68,
+    "posture": "surface",
+    "posture_weight": 0.65
+  },
+  "heat_response": {
+    "onset": 0.62,
+    "growth": 1.05,
+    "decay": 0.4
+  },
+  "settling": {
+    "rest_decay": 0.4,
+    "rest_seconds": 3.0
+  }
+}

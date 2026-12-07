@@ -1,0 +1,33 @@
+{
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "forbidden_arcanus"
+    }
+  ],
+  "type": "immersive_brewing:infusion",
+  "schema_version": 1,
+  "adapter": "immersive_brewing:forge_registry",
+  "input": {
+    "item": "forbidden_arcanus:aureal_bottle",
+    "match": "canonical"
+  },
+  "steps": [
+    {
+      "reagent": {
+        "tag": "forge:gunpowder"
+      },
+      "phase": "settle",
+      "role": "container"
+    }
+  ],
+  "expected_output": {
+    "item": "forbidden_arcanus:splash_aureal_bottle",
+    "match": "canonical"
+  },
+  "batch": {
+    "max_servings": 6,
+    "servings_per_reagent": 3
+  },
+  "brew_profile": "immersive_brewing:arcane_resonance"
+}

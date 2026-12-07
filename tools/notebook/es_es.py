@@ -268,10 +268,10 @@ PAGES = {
         "Trabajo en superficie y en el fondo, el esfuerzo y su equivalente con teclado.",
     ],
     'brewing/reactions': [
-        "Cada ruta pertenece a una de nueve familias de reacción. La familia decide qué errores alteran el lote y qué muestra "
-        "la superficie, así que el líquido te dice lo que necesita. Las tarjetas de abajo describen cada una, con la señal a "
-        "vigilar y el tratamiento que ayuda.$(br2)Son lecturas del proceso real: la familia nunca añade una segunda "
-        "puntuación.",
+        "Cada ruta pertenece a una familia de reacción (basada en nueve patrones básicos o definida por el servidor en "
+        "paquetes de datos). La familia decide qué errores alteran el lote y qué muestra la superficie, así que el líquido "
+        "te dice lo que necesita. Las tarjetas de abajo describen las nueve principales, con la señal a vigilar y el "
+        "tratamiento que ayuda.$(br2)Son lecturas del proceso real: la familia nunca añade una segunda puntuación.",
         "Un ejemplo de cada familia, su señal y su tratamiento.",
     ],
     'brewing/transfers': [
@@ -451,8 +451,9 @@ PAGES = {
     ],
     'world/mods': [
         "Las pociones de otros mods se elaboran en el caldero cuando sus recetas están registradas en el registro de "
-        "elaboración; cada ruta se reproduce a través de él antes de ofrecerse. El soporte opcional para Apothecary, Potions "
-        "Potions And More Potions, PotionsMaster y RPG Potions solo se carga con ellos.$(br2)Los mods hermanos añaden cosas "
+        "elaboración; cada ruta se reproduce a través de él antes de ofrecerse. El soporte opcional integrado se carga "
+        "para los mods de pociones de Forge instalados, y los servidores pueden asignar reactivos adicionales en su "
+        "configuración sin archivos extra en el cliente.$(br2)Los mods hermanos añaden cosas "
         "pequeñas: Immersive Smithing forja la pala de hierro, Immersive Tanning pone correas al portalotes, Immersive "
         "Enchanting encanta las palas.",
         "Contenido de mods opcionales, mostrado solo si está instalado.",

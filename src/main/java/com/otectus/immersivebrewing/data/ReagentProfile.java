@@ -16,7 +16,15 @@ import java.util.Set;
  * {@code preparation}, is unprofiled: it skips preparation and brews at the raw extraction of 50. Chemistry is never
  * inferred from an item's name.
  */
-public record ReagentProfile(ResourceLocation id, int priority, Selector selector, @Nullable Preparation preparation, Reaction reaction) {
+public record ReagentProfile(ResourceLocation id, int priority, Selector selector, @Nullable Preparation preparation,
+                             Reaction reaction, boolean operatorOverride, @Nullable String source) {
+    public ReagentProfile(ResourceLocation id, int priority, Selector selector, @Nullable Preparation preparation, Reaction reaction) {
+        this(id, priority, selector, preparation, reaction, false, null);
+    }
+
+    public String provenance() {
+        return source != null && !source.isEmpty() ? source : id.toString();
+    }
     public static final int SCHEMA = 1;
     private static final Set<String> KNOWN = Set.of("schema_version", "priority", "selector", "preparation", "reaction");
     private static final Set<String> KNOWN_PREPARATION = Set.of("mode", "duration_ticks", "endpoint", "pressure_limit", "overwork_threshold");
@@ -86,6 +94,9 @@ public record ReagentProfile(ResourceLocation id, int priority, Selector selecto
         if (reaction.profile() != null) buf.writeResourceLocation(reaction.profile());
         buf.writeDouble(reaction.additionCooling());
         buf.writeDouble(reaction.sensitivity());
+        buf.writeBoolean(operatorOverride);
+        buf.writeBoolean(source != null);
+        if (source != null) buf.writeUtf(source, 160);
     }
 
     public static ReagentProfile read(FriendlyByteBuf buf) {
@@ -105,6 +116,8 @@ public record ReagentProfile(ResourceLocation id, int priority, Selector selecto
         ResourceLocation profile = buf.readBoolean() ? buf.readResourceLocation() : null;
         Reaction reaction = new Reaction(profile, Json.check(buf.readDouble(), "addition_cooling", 0, 0.3),
                 Json.check(buf.readDouble(), "sensitivity", 0, 2));
-        return new ReagentProfile(id, priority, selector, preparation, reaction);
+        boolean operatorOverride = buf.readBoolean();
+        String source = buf.readBoolean() ? buf.readUtf(160) : null;
+        return new ReagentProfile(id, priority, selector, preparation, reaction, operatorOverride, source);
     }
 }

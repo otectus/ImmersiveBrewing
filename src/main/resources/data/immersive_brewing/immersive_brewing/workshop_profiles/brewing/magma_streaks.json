@@ -4,6 +4,7 @@
   "target": "immersive_brewing:magma_streaks",
   "reaction": "magma_streaks",
   "temperature": {
+    "inertia": 1.0,
     "ideal": [
       0.5,
       0.66
@@ -11,8 +12,7 @@
     "workable": [
       0.38,
       0.8
-    ],
-    "inertia": 1.0
+    ]
   },
   "treatment": {
     "step_seconds": 10.0,

@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.4.1
+
+- **Server-Configurable Reagents (`[reagents]` in `immersive_brewing-server.toml`):** Added authoritative, client-synced `reagents.mappings` supporting exact item IDs and `#tags`, built-in or custom reaction family assignment, preparation presets (`crystalline`, `fibrous`, `soft`, `brittle`, `liquid`, `none`) or existing reagent profile reuse, `cooling=`, `sensitivity=`, `priority=`, and `override=true`. Added `reagents.enableBuiltInCompat` and `reagents.disabledCompatMods` to toggle built-in `compat/<modid>/` integrations cleanly without disturbing user-authored datapacks. `/immersivebrewing profile <item>` and `/immersivebrewing report` report config provenance, `[operator override]`, custom family titles, and exact entry index diagnostics.
+- **First-Class Custom Reaction Families (`reaction_families/*.json`):** Added datapack `data/<ns>/immersive_brewing/reaction_families/<name>.json` with bounded controls over `preset`, `visual_preset`, `#RRGGBB` `accent`, `display_name`, `cue`, `temperature.ideal`, `dose_kick`, `agitation` (`calm_ceiling`, `overstir_gain`, `minimum_circulation`, `still_gain`, `incorporation_rate`, `posture`, `posture_weight`), `heat_response`, and `settling` (`rest_decay`, `rest_seconds`). Works out of the box on unmodified clients via built-in visual, reduced-motion/particle, and written-cue fallbacks, and snapshots effective family tuning (`familySpec`) into running/sealed/recovery batches while migrating pre-1.4.1 saves untouched.
+- **Expanded Forge Brewing & Alchemy Integrations (`compat/`):**
+  - Added conditional **Apothecary + Iron's Spellbooks** mana regeneration / mana exhaustion routes alongside regression coverage for all 4 original integrations (`Apothecary`, `More Potions`, `PotionsMaster`, `RPG Potions`).
+  - Added mod-conditioned datapack integrations (infusion plans, reagent profiles, effect policies, Alembic purification/reclamation) and optional single-stack `immersive_brewing:carrier_storable` support across verified 1.20.1 Forge potion & magic mods (`Apotheosis`, `Alex's Mobs`, `Alex's Caves`, `Iron's Spells 'n Spellbooks`, `Brewing Refined`, `Floral Tonics & Tinctures`, `Ars Nouveau`, `Botania` flask/incense carrier tagging + station boundary, `Eidolon: Repraised`, `The Undergarden`, `Cyclic`, `The Bumblezone`, Abnormals mods, `Nether Depths Upgrade`, `L2 Complements`, `Mythic Upgrades`, `Size Shifting Potions`, `Dave's Potioneering`, `Enigmatic Legacy`, `Forbidden & Arcanus`, `Malum`, `Miner's Delight`, `Deeper and Darker`, `Illager Invasion`, `Rotten Creatures`, `Mowzie's Mobs`, `ParCool`, `Ice and Fire`, and more; see `docs/COMPATIBILITY.md`).
+- **Optional Third-Party Compatibility & Correctness Fixes:**
+  - Added `AreaEffectCloud3DMixin` (`IMixinConfigPlugin`-guarded) to preserve lingering potion duration scaling when AreaEffectCloud3D replaces vanilla clouds.
+  - Added zero-dependency Curios `belt` slot support for `Batch Carrier` (`#curios:belt` + `EquipCarrierSelectedC2S` fallback).
+  - Hardened `RegistryQuery.loose()` against untyped `Items.POTION` wildcards overwriting active potions, updated `DiscoveryIndex` cache invalidation when `maxDiscoveryPairs` changes, and respected `allowAutomationInputs`/`allowAutomationOutputs` in `ApothecaryRackBlockEntity`.
+- **Network Protocol & Sync:** Bumped `ModNetwork.VERSION` to **`9`** to carry synced `ReactionFamilyDefinition` entries and server-config reagent provenance atomically on login, live config edit, and `/reload` (resetting cleanly on disconnect). Existing 1.2–1.4.0 world saves and job ledgers load cleanly without data loss.
+
 ## 1.4.0
 
 - **Overhauled Models, Textures & Visuals.**

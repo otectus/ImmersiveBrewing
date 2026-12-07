@@ -129,11 +129,11 @@ final class ObserverBrewer {
                 holding = hand.act(WorkshopParts.K_PADDLE, WorkshopAction.GRAB, 0).accepted();
                 return;
             }
-            double speed = KettleTender.comfortable(p.setup().family());
+            double speed = p.setup().familyDef().comfortableSpeed();
             double radius = 0.55, radiusPx = radius * (WorkshopParts.KETTLE_HX + WorkshopParts.KETTLE_HZ) / 2;
             angle += speed / radiusPx / 20.0;
             WorkshopResult r = hand.sample(WorkshopParts.K_PADDLE, Math.cos(angle) * radius, Math.sin(angle) * radius, true, Effort.NORMAL,
-                    p.setup().family().posture() > 0);
+                    p.setup().familyDef().posture() > 0);
             if (r.kind() == WorkshopResult.Kind.IGNORED) holding = false;
         } else if (holding && stage == KettleProcess.Stage.RESTING) {
             release();

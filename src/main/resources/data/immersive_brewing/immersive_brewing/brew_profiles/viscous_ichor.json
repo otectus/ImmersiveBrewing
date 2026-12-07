@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "infuse": {
+    "signature": "magma_streaks",
+    "heat_band": [
+      0.52,
+      0.68
+    ],
+    "circulation_band": [
+      0.36,
+      0.64
+    ]
+  },
+  "settle": {
+    "signature": "settle_clear",
+    "heat_band": [
+      0.32,
+      0.44
+    ],
+    "circulation_band": [
+      0.0,
+      0.22
+    ],
+    "initial_trouble": 0.3
+  },
+  "disturbances": [
+    "cold_draft",
+    "burner_flare",
+    "surge"
+  ],
+  "inertia": 1.0,
+  "presentation": {
+    "accent": "#9E3452",
+    "particle": "steam"
+  }
+}

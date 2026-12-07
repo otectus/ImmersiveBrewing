@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "irons_spellbooks"
+    }
+  ],
+  "priority": 0,
+  "effects": [
+    "irons_spellbooks:instant_mana"
+  ],
+  "quality_mode": "metadata_only",
+  "minimum_multiplier": 0.8,
+  "maximum_multiplier": 1.2,
+  "allow_amplifier_change": false,
+  "allow_infinite_duration_change": false
+}

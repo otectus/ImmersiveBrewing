@@ -9,6 +9,7 @@ import com.otectus.immersivebrewing.network.ModNetwork;
 import com.otectus.immersivebrewing.network.packet.SetLabelC2S;
 import com.otectus.immersivebrewing.potion.BrewingMetadata;
 import com.otectus.immersivebrewing.potion.Grade;
+import com.otectus.immersivebrewing.workshop.WorkshopText;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -286,7 +287,10 @@ public class ResultScreen extends Screen {
         Object[] values = new Object[args.size()];
         for (int i = 0; i < args.size(); i++) {
             String a = args.getString(i);
-            values[i] = a.startsWith("phase.") ? Component.translatable(a) : item(a).isEmpty() ? Component.literal(a) : item(a).getHoverName();
+            Component decoded = WorkshopText.decodeArg(a);
+            values[i] = decoded != null ? decoded
+                    : a.startsWith("phase.") ? Component.translatable(a)
+                    : item(a).isEmpty() ? Component.literal(a) : item(a).getHoverName();
         }
         return Component.translatable(result.getString("tip"), values);
     }

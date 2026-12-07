@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "preset": "magma_streaks",
+  "visual_preset": "magma_streaks",
+  "accent": "#9E3452",
+  "display_name": "Viscous Ichor",
+  "cue": "Thick ichor pools below; sweep slowly across the base when warm.",
+  "temperature": {
+    "ideal": [
+      0.52,
+      0.68
+    ]
+  },
+  "dose_kick": 0.42,
+  "agitation": {
+    "calm_ceiling": 0.62,
+    "overstir_gain": 0.65,
+    "minimum_circulation": 0.18,
+    "still_gain": 0.15,
+    "incorporation_rate": 0.6,
+    "posture": "bottom",
+    "posture_weight": 0.75
+  },
+  "heat_response": {
+    "onset": 0.84,
+    "growth": 0.55,
+    "decay": 0.32
+  },
+  "settling": {
+    "rest_decay": 0.3,
+    "rest_seconds": 4.0
+  }
+}

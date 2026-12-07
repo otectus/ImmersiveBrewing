@@ -2,12 +2,14 @@
   "required": true,
   "minVersion": "0.8",
   "package": "com.otectus.immersivebrewing.mixin",
+  "plugin": "com.otectus.immersivebrewing.mixin.ImmersiveBrewingMixinPlugin",
   "compatibilityLevel": "JAVA_17",
   "refmap": "immersive_brewing.refmap.json",
   "mixins": [
     "PotionItemMixin",
     "ThrownPotionMixin",
     "AreaEffectCloudMixin",
+    "compat.AreaEffectCloud3DMixin",
     "ArrowMixin",
     "BrewingStandBlockEntityMixin"
   ],

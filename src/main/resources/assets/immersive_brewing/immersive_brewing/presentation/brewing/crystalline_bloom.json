@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "station": "kettle",
+  "material": "crystal",
+  "liquid": {
+    "clarity": 0.78,
+    "foam": "#D6FAFA",
+    "tint": "#46CED8"
+  },
+  "effects": {
+    "glints": 0.85,
+    "bubbles": 0.35
+  },
+  "fragments": {
+    "count": 4,
+    "scale": 1.1
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "apotheosis"
+    },
+    {
+      "type": "forge:item_exists",
+      "item": "apotheosis:skull_fragment"
+    }
+  ],
+  "priority": 100,
+  "selector": {
+    "items": [
+      "apotheosis:skull_fragment"
+    ]
+  },
+  "preparation": {
+    "mode": "brittle",
+    "duration_ticks": 220,
+    "endpoint": [
+      0.58,
+      0.76
+    ],
+    "pressure_limit": 0.65,
+    "overwork_threshold": 0.86
+  },
+  "reaction": {
+    "profile": "immersive_brewing:viscous_ichor",
+    "addition_cooling": 0.06,
+    "foam_sensitivity": 0.8
+  }
+}

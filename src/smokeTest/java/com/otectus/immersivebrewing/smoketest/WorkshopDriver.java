@@ -167,7 +167,8 @@ final class WorkshopDriver {
             return;
         }
         int family = k.getByte("family");
-        double speed = family == 1 || family == 3 || family == 5 || family == 8 ? 10 : family == 4 ? 14 : 16;
+        double speed = k.contains("comfort") ? k.getByte("comfort")
+                : (family == 1 || family == 3 || family == 5 || family == 8 ? 10 : family == 4 ? 14 : 16);
         double radius = 0.55, radiusPx = radius * (WorkshopParts.KETTLE_HX + WorkshopParts.KETTLE_HZ) / 2;
         angle += speed / radiusPx / 20.0;
         ClientWorkshop.moveTool(Math.cos(angle) * radius, Math.sin(angle) * radius, true);

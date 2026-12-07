@@ -1,0 +1,39 @@
+{
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "apothecary"
+    },
+    {
+      "type": "forge:mod_loaded",
+      "modid": "irons_spellbooks"
+    }
+  ],
+  "type": "immersive_brewing:infusion",
+  "schema_version": 1,
+  "adapter": "immersive_brewing:forge_registry",
+  "input": {
+    "item": "minecraft:potion",
+    "potion": "irons_spellbooks:instant_mana_two",
+    "match": "canonical"
+  },
+  "steps": [
+    {
+      "reagent": {
+        "item": "irons_spellbooks:arcane_essence"
+      },
+      "phase": "infuse",
+      "role": "effect",
+      "preparation_profile": "immersive_brewing:compat/irons_spellbooks/arcane_essence"
+    }
+  ],
+  "expected_output": {
+    "item": "minecraft:potion",
+    "potion": "apothecary:mana_regeneration"
+  },
+  "batch": {
+    "max_servings": 6,
+    "servings_per_reagent": 3
+  },
+  "brew_profile": "immersive_brewing:arcane_resonance"
+}

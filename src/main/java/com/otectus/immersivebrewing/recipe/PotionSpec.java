@@ -13,6 +13,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.Potion;
 import net.minecraft.world.item.alchemy.PotionUtils;
+import net.minecraft.world.item.alchemy.Potions;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.jetbrains.annotations.Nullable;
 
@@ -57,7 +58,7 @@ public record PotionSpec(Item item, @Nullable Potion potion, Match match, boolea
             }
         }
         Match match = Match.parse(Json.optString(json, "match", potion != null ? "canonical" : "item"));
-        if (match != Match.ITEM && potion == null && !same) throw new JsonParseException(field + ": match '" + match.name().toLowerCase(Locale.ROOT) + "' needs a potion");
+        if (match == Match.POTION && potion == null && !same) throw new JsonParseException(field + ": match 'potion' needs a potion");
         return new PotionSpec(item, potion, match, same);
     }
 
@@ -72,7 +73,7 @@ public record PotionSpec(Item item, @Nullable Potion potion, Match match, boolea
     public boolean matches(ItemStack stack) {
         if (stack.isEmpty() || stack.getItem() != item) return false;
         if (match == Match.ITEM) return true;
-        if (PotionUtils.getPotion(stack) != potion) return false;
+        if (PotionUtils.getPotion(stack) != (potion != null ? potion : Potions.EMPTY)) return false;
         if (match == Match.POTION) return true;
         CompoundTag tag = PotionContentsService.canonicalTag(stack);
         if (tag != null && tag.contains("display")) {
@@ -86,8 +87,9 @@ public record PotionSpec(Item item, @Nullable Potion potion, Match match, boolea
     /** Whether an actual output satisfies this expected-output spec, given the step's input. */
     public boolean accepts(ItemStack output, ItemStack input) {
         if (output.isEmpty() || output.getItem() != item) return false;
-        Potion expected = samePotion ? PotionUtils.getPotion(input) : potion;
-        return expected == null || PotionUtils.getPotion(output) == expected;
+        if (match == Match.ITEM) return true;
+        Potion expected = samePotion ? PotionUtils.getPotion(input) : (potion != null ? potion : Potions.EMPTY);
+        return PotionUtils.getPotion(output) == expected;
     }
 
     public void write(FriendlyByteBuf buf) {

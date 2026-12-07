@@ -305,10 +305,12 @@ final class RealJourney {
                             return true;
                         }
                         ReactionFamily family = ReactionFamily.values()[Math.max(0, Math.min(ReactionFamily.values().length - 1, k.getByte("family")))];
-                        stir(mc, family);
+                        double speed = k.contains("comfort") ? k.getByte("comfort") : KettleTender.comfortable(family);
+                        boolean deep = k.contains("posture") ? k.getByte("posture") > 0 : family.posture() > 0;
+                        stir(mc, speed);
                         if (++stirTicks == 40) shooter.accept("journey_" + segment + "_stirring");
                         // Working the paddle along the bottom is a held button (where the material asks for it).
-                        if (family.posture() > 0 && !deepHeld) {
+                        if (deep && !deepHeld) {
                             RealInput.button(GLFW.GLFW_MOUSE_BUTTON_LEFT, true);
                             deepHeld = true;
                             count("press_paddle_deep");
@@ -321,10 +323,9 @@ final class RealJourney {
     }
 
     /** One tick of stirring: the cursor follows a circle on the liquid's surface at the material's comfortable pace. */
-    private void stir(Minecraft mc, ReactionFamily family) {
+    private void stir(Minecraft mc, double speed) {
         BlockEntity be = mc.level.getBlockEntity(pos);
         if (be == null) return;
-        double speed = KettleTender.comfortable(family);
         double radius = 0.55, radiusPx = radius * (WorkshopParts.KETTLE_HX + WorkshopParts.KETTLE_HZ) / 2;
         angle += speed / radiusPx / 20.0;
         double level = WorkshopTransfers.liquidHeight(be);

@@ -547,8 +547,8 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
         }
         // The batch's presentation accents (bounded): glints riding the flow and motes on the surface.
         int glints = (int) Math.round(profile.glints() * 6), motes = (int) Math.round(profile.motes() * 8);
-        int accentGlint = BrewingPalette.withAlpha(BrewingPalette.CERAMIC_4, 176);
-        int accentMote = BrewingPalette.withAlpha(signature.healthyColor(), 192);
+        int accentGlint = BrewingPalette.withAlpha(k.contains("accent") ? k.getInt("accent") : BrewingPalette.CERAMIC_4, 176);
+        int accentMote = BrewingPalette.withAlpha(k.contains("accent") ? k.getInt("accent") : signature.healthyColor(), 192);
         for (int i = 0; i < glints; i++) {
             double a = i * 1.047 + swirl * 0.45;
             double r = 1.2 + (i % 3) * 0.9;

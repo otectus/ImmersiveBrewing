@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "cyclic"
+    }
+  ],
+  "priority": 0,
+  "effects": [
+    "cyclic:stun",
+    "cyclic:swimspeed",
+    "cyclic:waterwalk",
+    "cyclic:snowwalk",
+    "cyclic:butter",
+    "cyclic:frost_walker",
+    "cyclic:magnetic",
+    "cyclic:gravity",
+    "cyclic:reach_distance",
+    "cyclic:attack_range",
+    "cyclic:antigravity",
+    "cyclic:flight"
+  ],
+  "quality_mode": "duration",
+  "minimum_multiplier": 0.8,
+  "maximum_multiplier": 1.2,
+  "allow_amplifier_change": false,
+  "allow_infinite_duration_change": false
+}

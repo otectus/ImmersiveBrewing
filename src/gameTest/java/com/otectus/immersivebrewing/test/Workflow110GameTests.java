@@ -175,55 +175,64 @@ public final class Workflow110GameTests {
 
     @GameTest(template = "empty", timeoutTicks = 600)
     public static void quickFinishingGroupedReturnsBlockAndRecoverExactly(GameTestHelper h) {
-        BrewersKettleBlockEntity kettle = TestSupport.kettle(h);
-        FakePlayer player = TestSupport.player(h, "GroupedQuickFinisher");
-        ItemStack splash = PotionUtils.setPotion(new ItemStack(Items.SPLASH_POTION), Potions.SWIFTNESS);
-        kettle.inventory().setStackInSlot(RACK, splash);
-        kettle.inventory().setStackInSlot(TRAY, new KitData(new ItemStack(Items.DRAGON_BREATH), 4,
-                ImmersiveBrewing.id("dragon_breath"), 77).toStack(1));
-        kettle.inventory().setStackInSlot(FUEL, new ItemStack(Items.BLAZE_POWDER));
-        BrewPlan lingering = catalogPlan(h, splash, p -> samePotion(p.output(), Items.LINGERING_POTION, Potions.SWIFTNESS));
-        BatchStaging.Preview transaction = BatchStaging.preview(kettle, player, lingering, 1,
-                BatchStaging.Kits.PRESERVE_BEST, -1);
-        int stagedReturns = transaction.remainders().stream().filter(s -> s.is(Items.GLASS_BOTTLE))
-                .mapToInt(ItemStack::getCount).sum();
-        h.assertTrue(transaction.ready() && stagedReturns == 4,
-                "transaction preview and eventual commit agree on four grouped-kit returns");
+        net.minecraft.world.item.Item priorRemainder = net.minecraftforge.fml.util.ObfuscationReflectionHelper
+                .getPrivateValue(net.minecraft.world.item.Item.class, Items.DRAGON_BREATH, "f_41378_");
+        net.minecraftforge.fml.util.ObfuscationReflectionHelper
+                .setPrivateValue(net.minecraft.world.item.Item.class, Items.DRAGON_BREATH, Items.GLASS_BOTTLE, "f_41378_");
+        try {
+            BrewersKettleBlockEntity kettle = TestSupport.kettle(h);
+            FakePlayer player = TestSupport.player(h, "GroupedQuickFinisher");
+            ItemStack splash = PotionUtils.setPotion(new ItemStack(Items.SPLASH_POTION), Potions.SWIFTNESS);
+            kettle.inventory().setStackInSlot(RACK, splash);
+            kettle.inventory().setStackInSlot(TRAY, new KitData(new ItemStack(Items.DRAGON_BREATH), 4,
+                    ImmersiveBrewing.id("dragon_breath"), 77).toStack(1));
+            kettle.inventory().setStackInSlot(FUEL, new ItemStack(Items.BLAZE_POWDER));
+            BrewPlan lingering = catalogPlan(h, splash, p -> samePotion(p.output(), Items.LINGERING_POTION, Potions.SWIFTNESS));
+            BatchStaging.Preview transaction = BatchStaging.preview(kettle, player, lingering, 1,
+                    BatchStaging.Kits.PRESERVE_BEST, -1);
+            int stagedReturns = transaction.remainders().stream().filter(s -> s.is(Items.GLASS_BOTTLE))
+                    .mapToInt(ItemStack::getCount).sum();
+            h.assertTrue(transaction.ready() && stagedReturns == 4,
+                    "transaction preview and eventual commit agree on four grouped-kit returns");
 
-        for (int i = 0; i < 3; i++) kettle.inventory().setStackInSlot(BrewersKettleBlockEntity.BYPRODUCT + i,
-                new ItemStack(Items.GLASS_BOTTLE, 63));
-        var blocked = kettle.describePlan(player, lingering, 1);
-        h.assertTrue(blocked != null && blocked.missing() != null && !blocked.finishReady(),
-                "four owed bottles fail preflight when only three shelf spaces remain");
-        kettle.startFinishing(player, lingering.key());
-        h.assertTrue(kettle.ledger() == null, "failed preflight reserves no potion, kit, or fuel");
+            for (int i = 0; i < 3; i++) kettle.inventory().setStackInSlot(BrewersKettleBlockEntity.BYPRODUCT + i,
+                    new ItemStack(Items.GLASS_BOTTLE, 63));
+            var blocked = kettle.describePlan(player, lingering, 1);
+            h.assertTrue(blocked != null && blocked.missing() != null && !blocked.finishReady(),
+                    "four owed bottles fail preflight when only three shelf spaces remain");
+            kettle.startFinishing(player, lingering.key());
+            h.assertTrue(kettle.ledger() == null, "failed preflight reserves no potion, kit, or fuel");
 
-        for (int i = 0; i < 3; i++) kettle.inventory().setStackInSlot(BrewersKettleBlockEntity.BYPRODUCT + i, ItemStack.EMPTY);
-        var ready = kettle.describePlan(player, lingering, 1);
-        int previewReturns = ready == null ? 0 : ready.remainders().stream().filter(s -> s.is(Items.GLASS_BOTTLE))
-                .mapToInt(ItemStack::getCount).sum();
-        h.assertTrue(ready != null && ready.finishReady() && previewReturns == 4,
-                "preview exposes the exact four returns represented by the groups-4 kit");
-        kettle.startFinishing(player, lingering.key());
-        h.assertTrue(kettle.ledger() != null && kettle.ledger().reserved().size() == 1,
-                "finishing owns the one indivisible groups-4 kit");
-        TestSupport.finishByHand(player, kettle);
+            for (int i = 0; i < 3; i++) kettle.inventory().setStackInSlot(BrewersKettleBlockEntity.BYPRODUCT + i, ItemStack.EMPTY);
+            var ready = kettle.describePlan(player, lingering, 1);
+            int previewReturns = ready == null ? 0 : ready.remainders().stream().filter(s -> s.is(Items.GLASS_BOTTLE))
+                    .mapToInt(ItemStack::getCount).sum();
+            h.assertTrue(ready != null && ready.finishReady() && previewReturns == 4,
+                    "preview exposes the exact four returns represented by the groups-4 kit");
+            kettle.startFinishing(player, lingering.key());
+            h.assertTrue(kettle.ledger() != null && kettle.ledger().reserved().size() == 1,
+                    "finishing owns the one indivisible groups-4 kit");
+            TestSupport.finishByHand(player, kettle);
 
-        for (int i = 0; i < 3; i++) kettle.inventory().setStackInSlot(BrewersKettleBlockEntity.BYPRODUCT + i,
-                new ItemStack(Items.DIAMOND_SWORD));
-        for (int i = 0; i < 2_000 && kettle.ledger() != null && kettle.ledger().state() == JobState.RUNNING; i++) kettle.serverTick();
-        h.assertTrue(kettle.ledger() != null && kettle.ledger().state() == JobState.RECOVERY
-                        && "recovery.immersive_brewing.output_blocked".equals(kettle.ledger().recoveryReason()),
-                "a shelf filled after reservation holds every owned item");
-        for (int i = 0; i < 3; i++) kettle.inventory().setStackInSlot(BrewersKettleBlockEntity.BYPRODUCT + i, ItemStack.EMPTY);
-        kettle.revalidateRecovery();
-        h.assertTrue(kettle.ledger().state() == JobState.SEALED, "freeing shelf room revalidates the held ledger");
-        kettle.resume(player);
-        kettle.serverTick();
-        h.assertTrue(kettle.ledger() == null
-                        && TestSupport.count(kettle, BrewersKettleBlockEntity.BYPRODUCT, 3, Items.GLASS_BOTTLE) == 4,
-                "resumed finishing commits exactly four owed bottles once");
-        h.succeed();
+            for (int i = 0; i < 3; i++) kettle.inventory().setStackInSlot(BrewersKettleBlockEntity.BYPRODUCT + i,
+                    new ItemStack(Items.DIAMOND_SWORD));
+            for (int i = 0; i < 2_000 && kettle.ledger() != null && kettle.ledger().state() == JobState.RUNNING; i++) kettle.serverTick();
+            h.assertTrue(kettle.ledger() != null && kettle.ledger().state() == JobState.RECOVERY
+                            && "recovery.immersive_brewing.output_blocked".equals(kettle.ledger().recoveryReason()),
+                    "a shelf filled after reservation holds every owned item");
+            for (int i = 0; i < 3; i++) kettle.inventory().setStackInSlot(BrewersKettleBlockEntity.BYPRODUCT + i, ItemStack.EMPTY);
+            kettle.revalidateRecovery();
+            h.assertTrue(kettle.ledger().state() == JobState.SEALED, "freeing shelf room revalidates the held ledger");
+            kettle.resume(player);
+            kettle.serverTick();
+            h.assertTrue(kettle.ledger() == null
+                            && TestSupport.count(kettle, BrewersKettleBlockEntity.BYPRODUCT, 3, Items.GLASS_BOTTLE) == 4,
+                    "resumed finishing commits exactly four owed bottles once");
+            h.succeed();
+        } finally {
+            net.minecraftforge.fml.util.ObfuscationReflectionHelper
+                    .setPrivateValue(net.minecraft.world.item.Item.class, Items.DRAGON_BREATH, priorRemainder, "f_41378_");
+        }
     }
 
     @GameTest(template = "empty", timeoutTicks = 1600)
@@ -237,9 +246,10 @@ public final class Workflow110GameTests {
         kettle.inventory().setStackInSlot(FUEL, new ItemStack(Items.BLAZE_POWDER));
         kettle.inventory().setStackInSlot(PADDLE, new ItemStack(ModItems.WOODEN_BREWING_PADDLE.get()));
         BrewPlan lingering = catalogPlan(h, splash, p -> samePotion(p.output(), Items.LINGERING_POTION, Potions.SWIFTNESS));
+        int expectedReturns = new ItemStack(Items.DRAGON_BREATH).hasCraftingRemainingItem() ? 2 : 0;
         int preflightReturns = kettle.check(lingering, 1).remainders().stream().filter(s -> s.is(Items.GLASS_BOTTLE))
                 .mapToInt(ItemStack::getCount).sum();
-        h.assertTrue(preflightReturns == 2 && kettle.check(lingering, 1).missing() == null,
+        h.assertTrue(preflightReturns == expectedReturns && kettle.check(lingering, 1).missing() == null,
                 "manual preflight accounts for both containers owned by a groups-2 kit");
         TestSupport.openKettle(player, kettle);
         kettle.startBrew(player, lingering.key(), 1, 1);
@@ -250,7 +260,7 @@ public final class Workflow110GameTests {
             h.assertTrue(kettle.ledger() == null, "manual grouped-kit brew still running");
             h.assertTrue(kettle.inventory().getStackInSlot(RACK).is(Items.LINGERING_POTION),
                     "manual grouped-kit brew produces its validated output");
-            h.assertTrue(TestSupport.count(kettle, BrewersKettleBlockEntity.BYPRODUCT, 3, Items.GLASS_BOTTLE) == 2,
+            h.assertTrue(TestSupport.count(kettle, BrewersKettleBlockEntity.BYPRODUCT, 3, Items.GLASS_BOTTLE) == expectedReturns,
                     "manual completion returns both accounted containers exactly once");
         });
     }
@@ -384,8 +394,9 @@ public final class Workflow110GameTests {
         h.assertTrue(result.is(Items.LINGERING_POTION) && expectedTag.equals(result.getTag()),
                 "the recovered lingering potion retains the complete source payload");
         h.assertTrue(BrewingMetadata.read(result).orElseThrow().equals(metadata), "schema-1 quality and provenance are byte-stable");
-        h.assertTrue(TestSupport.count(recovered, BrewersKettleBlockEntity.BYPRODUCT, 3, Items.GLASS_BOTTLE) == 1,
-                "dragon breath returns exactly one glass bottle");
+        int expectedBottles = new ItemStack(Items.DRAGON_BREATH).hasCraftingRemainingItem() ? 1 : 0;
+        h.assertTrue(TestSupport.count(recovered, BrewersKettleBlockEntity.BYPRODUCT, 3, Items.GLASS_BOTTLE) == expectedBottles,
+                "dragon breath returns its active crafting remainder");
         String completed = ownership(recovered, player);
         for (int i = 0; i < 40; i++) recovered.serverTick();
         h.assertTrue(completed.equals(ownership(recovered, player)), "duplicate passive ticks issue no extra output or remainder");

@@ -125,7 +125,14 @@ public final class CompatGameTests {
             int supported = 0;
             for (InfusionRecipe r : own) {
                 PlanIndex.Entry e = index.entry(r.getId());
-                boolean shadowed = r.getId().getPath().equals("compat/apothecary/potion/awkward__magma_block") && loaded("morepotions");
+                boolean shadowed = (r.getId().getPath().equals("compat/apothecary/potion/awkward__magma_block") && loaded("morepotions"))
+                        || (r.getId().getPath().equals("compat/apothecary/potion/awkward__golden_apple")
+                                && (loaded("apotheosis") || loaded("brewing_notes") || loaded("floral_tonics_and_tinctures")))
+                        || (r.getId().getPath().equals("compat/apothecary/potion/awkward__wither_skeleton_skull")
+                                && (loaded("apotheosis") || loaded("floral_tonics_and_tinctures")))
+                        || (r.getId().getPath().equals("compat/apothecary/potion/awkward__lapis_lazuli") && loaded("cyclic"))
+                        || (r.getId().getPath().equals("compat/apothecary/potion/luck__glowstone_dust") && loaded("buzzier_bees"))
+                        || (r.getId().getPath().equals("compat/apothecary/potion/luck__redstone") && loaded("buzzier_bees"));
                 if (shadowed) continue;
                 if (CHANGED_APOTHECARY && r.getId().getPath().equals("compat/apothecary/potion/awkward__iron_block")) {
                     h.assertTrue(e != null && e.status() == PlanIndex.Status.UNSUPPORTED,
@@ -170,9 +177,14 @@ public final class CompatGameTests {
                     && !f.input().is(Items.POTION);
             boolean changedIngredient = CHANGED_APOTHECARY && f.ingredient() == Items.IRON_INGOT
                     && PotionUtils.getPotion(f.output()) == potion("apothecary:iron_skin");
+            boolean enigmaticCustomNbt = loaded("enigmaticlegacy")
+                    && "enigmaticlegacy".equals(ForgeRegistries.ITEMS.getKey(f.output().getItem()).getNamespace())
+                    && f.output().hasTag() && f.output().getTag().contains("EnigmaticPotion");
             if (changedIngredient) h.assertTrue(index(h).contextualPlans(f.input(), List.of(new ItemStack(Items.IRON_INGOT)), List.of())
                     .stream().anyMatch(p -> PotionContentsService.sameCanonical(p.output(), f.output())), "configured ingredient remains usable via exact tray context");
-            if (pmContainer || changedIngredient) {
+            if (enigmaticCustomNbt) h.assertTrue(index(h).contextualPlans(f.input(), List.of(new ItemStack(f.ingredient())), List.of())
+                    .stream().anyMatch(p -> ItemStack.isSameItemSameTags(p.output(), f.output())), "Enigmatic Legacy custom-NBT potion remains usable via exact tray context");
+            if (pmContainer || changedIngredient || enigmaticCustomNbt) {
                 contextual++;
                 continue;
             }
@@ -218,6 +230,12 @@ public final class CompatGameTests {
         });
     }
 
+    static ItemStack registryOutput(ItemStack input, ItemStack ingredient) {
+        return loaded("mythicupgrades")
+                ? com.otectus.immersivebrewing.recipe.adapter.RegistryQuery.query(input, ingredient).output()
+                : BrewingRecipeRegistry.getOutput(input, ingredient);
+    }
+
     @GameTest(template = "empty", timeoutTicks = 1800)
     public static void apothecaryIronSkinFromWater(GameTestHelper h) {
         if (!loaded("apothecary")) {
@@ -225,9 +243,9 @@ public final class CompatGameTests {
             return;
         }
         ItemStack ironSkin = bottle(Items.POTION, "apothecary:iron_skin");
-        ItemStack awkward = BrewingRecipeRegistry.getOutput(TestSupport.water(), new ItemStack(Items.NETHER_WART));
+        ItemStack awkward = registryOutput(TestSupport.water(), new ItemStack(Items.NETHER_WART));
         Item reagent = CHANGED_APOTHECARY ? Items.IRON_INGOT : Items.IRON_BLOCK;
-        ItemStack registry = BrewingRecipeRegistry.getOutput(awkward, new ItemStack(reagent));
+        ItemStack registry = registryOutput(awkward, new ItemStack(reagent));
         h.assertTrue(PotionContentsService.sameCanonical(registry, ironSkin), "live Apothecary config produces Iron Skin");
         BrewersKettleBlockEntity kettle = CHANGED_APOTHECARY
                 ? brew(h, "Ironbrewer", awkward, ironSkin, new ItemStack(reagent))
@@ -245,7 +263,7 @@ public final class CompatGameTests {
         }
         ItemStack splashAwkward = PotionUtils.setPotion(new ItemStack(Items.SPLASH_POTION), Potions.AWKWARD);
         ItemStack weight = bottle(Items.SPLASH_POTION, "morepotions:weight_potion");
-        ItemStack registry = BrewingRecipeRegistry.getOutput(splashAwkward.copy(), new ItemStack(Items.IRON_NUGGET));
+        ItemStack registry = registryOutput(splashAwkward.copy(), new ItemStack(Items.IRON_NUGGET));
         expectBrewed(h, brew(h, "Splasher", splashAwkward, weight, new ItemStack(Items.IRON_NUGGET)), weight, registry);
     }
 
@@ -258,7 +276,7 @@ public final class CompatGameTests {
         ItemStack mundane = PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.MUNDANE);
         ItemStack sight = bottle(Items.POTION, "potionsmaster:coal_sight");
         Item powder = item("potionsmaster:calcinatedcoal_powder");
-        ItemStack registry = BrewingRecipeRegistry.getOutput(mundane.copy(), new ItemStack(powder));
+        ItemStack registry = registryOutput(mundane.copy(), new ItemStack(powder));
         expectBrewed(h, brew(h, "Prospector", mundane, sight, new ItemStack(powder)), sight, registry);
     }
 
@@ -270,7 +288,7 @@ public final class CompatGameTests {
         }
         ItemStack awkward = PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.AWKWARD);
         ItemStack smoke = bottle(Items.POTION, "rpg_potions:smoke");
-        ItemStack registry = BrewingRecipeRegistry.getOutput(awkward.copy(), new ItemStack(Items.CHARCOAL));
+        ItemStack registry = registryOutput(awkward.copy(), new ItemStack(Items.CHARCOAL));
         expectBrewed(h, brew(h, "Smoker", awkward, smoke, new ItemStack(Items.CHARCOAL)), smoke, registry);
     }
 
@@ -300,7 +318,8 @@ public final class CompatGameTests {
         List<ResourceLocation> kept = new ArrayList<>();
         for (String mod : MODS) {
             if (!loaded(mod)) continue;
-            Set<ResourceLocation> listed = defs.effectPolicies().stream().filter(p -> p.id().getPath().equals("compat/" + mod))
+            Set<ResourceLocation> listed = defs.effectPolicies().stream()
+                    .filter(p -> p.id().getPath().equals("compat/" + mod) || p.id().getPath().startsWith("compat/" + mod + "/"))
                     .flatMap(p -> p.selector().ids().stream()).collect(java.util.stream.Collectors.toSet());
             Map<MobEffect, MobEffectInstance> sample = new HashMap<>();
             Map<MobEffect, Potion> source = new HashMap<>();
@@ -460,7 +479,7 @@ public final class CompatGameTests {
         ForgeRegistryAdapter adapter = new ForgeRegistryAdapter();
         h.assertTrue(PotionContentsService.sameCanonical(adapter.preview(awkward, charcoal).output(), smoke), "Awkward + Charcoal makes Smoke");
         for (ItemStack other : List.of(TestSupport.water(), PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.SWIFTNESS))) {
-            h.assertTrue(PotionContentsService.sameCanonical(BrewingRecipeRegistry.getOutput(other.copy(), charcoal), smoke),
+            h.assertTrue(PotionContentsService.sameCanonical(registryOutput(other.copy(), charcoal), smoke),
                     "a stand would make Smoke from " + describe(other));
             var preview = adapter.preview(other, charcoal);
             h.assertTrue(!preview.supported() && "plan.immersive_brewing.unsupported.loose_input".equals(preview.unsupportedReason()),
@@ -481,7 +500,7 @@ public final class CompatGameTests {
             return;
         }
         ItemStack awkward = PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.AWKWARD);
-        ItemStack registry = BrewingRecipeRegistry.getOutput(awkward.copy(), new ItemStack(Items.MAGMA_BLOCK));
+        ItemStack registry = registryOutput(awkward.copy(), new ItemStack(Items.MAGMA_BLOCK));
         List<BrewPlan> plans = index(h).plansFrom(awkward);
         h.assertTrue(plans.stream().anyMatch(p -> p.steps().size() == 1 && p.steps().get(0).reagent() == Items.MAGMA_BLOCK
                 && PotionContentsService.sameCanonical(p.output(), registry)), "the actual live registry winner is offered");

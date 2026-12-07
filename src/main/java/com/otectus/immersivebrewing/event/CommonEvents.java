@@ -58,7 +58,13 @@ public final class CommonEvents {
     }
 
     @SubscribeEvent
+    public static void onServerStarting(net.minecraftforge.event.server.ServerStartingEvent event) {
+        BrewingDataLoader.applyServerConfig();
+    }
+
+    @SubscribeEvent
     public static void onServerStarted(ServerStartedEvent event) {
+        BrewingDataLoader.applyServerConfig();
         checkTippedArrowOverride(event.getServer());
         if (BrewingStandBlockEntity.FUEL_USES != ServerConfig.fuelChargesPerBlazePowder()) {
             ImmersiveBrewing.LOGGER.info("Immersive Brewing: the brewing stand gives {} brews per blaze powder; the burner is configured for {} charges",

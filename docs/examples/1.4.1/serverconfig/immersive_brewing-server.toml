@@ -1,0 +1,14 @@
+# Ready-to-copy 1.4.1 example server configuration for a world that also enables
+# docs/examples/1.4.1/custom_family_pack/ in <world>/datapacks/.
+#
+# Copy to: <world>/serverconfig/immersive_brewing-server.toml
+# (or defaultconfigs/immersive_brewing-server.toml to seed newly created worlds).
+#
+# Maps minecraft:sugar -> example_alchemy:gentle_eddies while reusing Immersive Brewing's
+# built-in sugar preparation profile, using override=true so it intentionally wins over the
+# built-in default assignment. No mods required; clients join with an unmodified client.
+
+[reagents]
+	mappings = ["minecraft:sugar = example_alchemy:gentle_eddies, immersive_brewing:sugar, override=true"]
+	enableBuiltInCompat = true
+	disabledCompatMods = []

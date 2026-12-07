@@ -4,6 +4,7 @@
   "target": "immersive_brewing:light_foam",
   "reaction": "light_foam",
   "temperature": {
+    "inertia": 1.0,
     "ideal": [
       0.46,
       0.6
@@ -11,8 +12,7 @@
     "workable": [
       0.34,
       0.74
-    ],
-    "inertia": 1.0
+    ]
   },
   "treatment": {
     "step_seconds": 9.0,

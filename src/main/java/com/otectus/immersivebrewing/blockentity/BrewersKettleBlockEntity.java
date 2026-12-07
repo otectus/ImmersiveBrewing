@@ -784,7 +784,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
      * assistance request only widens the temperature tolerances around the same centre; the attainable score is the
      * same with or without it.
      */
-    public static KettleProcess.Setup kettleSetup(BrewPlan plan, WorkshopProfile.Brewing brewing, BrewingDefinitions defs, double assistBand) {
+    public static KettleProcess.Setup kettleSetup(BrewPlan plan, WorkshopProfiles.BrewingSpec brewing, BrewingDefinitions defs, double assistBand) {
         int n = Math.min(KettleProcess.MAX_STEPS, plan.steps().size());
         double[] cooling = new double[n];
         double[] kick = new double[n];
@@ -793,13 +793,13 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
             ProfileSelector.Choice<ReagentProfile> choice = defs.reagentProfile(s.reagent(), s.source(), s.spec().preparationProfile());
             ReagentProfile.Reaction reaction = choice != null ? choice.value().reaction() : ReagentProfile.Reaction.DEFAULT;
             cooling[i] = reaction.additionCooling();
-            kick[i] = Math.min(1, brewing.family().kick * reaction.sensitivity());
+            kick[i] = Math.min(1, brewing.familyDef().doseKick() * reaction.sensitivity());
         }
         double widen = Math.max(1.0, Math.min(1.25, assistBand));
         double centre = (brewing.idealLow() + brewing.idealHigh()) / 2;
         double half = (brewing.idealHigh() - brewing.idealLow()) / 2 * widen;
         double workHalfLow = (centre - brewing.workLow()) * widen, workHalfHigh = (brewing.workHigh() - centre) * widen;
-        return new KettleProcess.Setup(brewing.family(), centre - half, centre + half, centre - workHalfLow, centre + workHalfHigh,
+        return new KettleProcess.Setup(brewing.familyDef(), centre - half, centre + half, centre - workHalfLow, centre + workHalfHigh,
                 brewing.inertia(), brewing.stepSeconds(), brewing.restSeconds(), cooling, kick, plan.brewProfile().toString(), defs.generation());
     }
 
@@ -940,12 +940,56 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
         if (problem != null && ledger.state() != JobState.RECOVERY) {
             ledger.hold(problem);
             changed();
-        } else if (problem == null && ledger.state() == JobState.RECOVERY && ledger.recoveryReason() != null
-                && ledger.recoveryReason().startsWith("recovery.immersive_brewing.adapter")) {
-            ledger.clearRecovery();
-            ledger.setState(JobState.SEALED);
-            changed();
+        } else if (problem == null && ledger.state() == JobState.RECOVERY && ledger.recoveryReason() != null) {
+            String reason = ledger.recoveryReason();
+            if (reason.startsWith("recovery.immersive_brewing.adapter")
+                    || ("recovery.immersive_brewing.source_changed".equals(reason) && sourceStepsValid(ledger))) {
+                ledger.clearRecovery();
+                ledger.setState(JobState.SEALED);
+                changed();
+            }
         }
+    }
+
+    /** Side-effect-free check used when revalidating {@code source_changed} recovery batches once a recipe/mod returns. */
+    private boolean sourceStepsValid(JobLedger l) {
+        ListTag steps = l.snapshot().getList("steps", Tag.TAG_COMPOUND);
+        if (steps.isEmpty()) return false;
+        List<ItemStack> ingredients = new ArrayList<>(steps.size());
+        int cursor = 0;
+        for (int i = 0; i < steps.size(); i++) {
+            int units = steps.getCompound(i).getInt("units");
+            if (units <= 0 || cursor >= l.reserved().size()) return false;
+            ItemStack held = l.reserved().get(cursor).stack();
+            ingredients.add(KitData.read(held).map(KitData::source).orElse(held).copyWithCount(1));
+            cursor += units;
+        }
+        boolean finishing = l.operation() == Operation.FINISH;
+        for (ItemStack bottle : l.inputs()) {
+            for (int n = 0; n < bottle.getCount(); n++) {
+                ItemStack state = finishing ? bottle.copyWithCount(1) : PotionContentsService.canonical(bottle).copyWithCount(1);
+                for (int i = 0; i < steps.size(); i++) {
+                    CompoundTag st = steps.getCompound(i);
+                    BrewingAdapter adapter = AdapterRegistry.get(new ResourceLocation(st.getString("adapter")), BrewingDefinitions.server());
+                    if (adapter == null) return false;
+                    BrewingAdapter.Preview preview = adapter.preview(PotionContentsService.canonical(state).copyWithCount(1), ingredients.get(i));
+                    if (preview == null || !preview.supported() || preview.output().isEmpty()) return false;
+                    ItemStack result = preview.output().copy();
+                    if (finishing) {
+                        result = com.otectus.immersivebrewing.recipe.QuickFinishing.preserve(state, ingredients.get(i), result);
+                        if (!java.util.Objects.equals(PotionContentsService.canonicalTag(state), PotionContentsService.canonicalTag(result))) {
+                            return false;
+                        }
+                    } else {
+                        result = preserveContainerStep(st, state, ingredients.get(i), result);
+                    }
+                    ItemStack expected = LedgerCodec.loadStack(st.getCompound("after"));
+                    if (result.isEmpty() || !PotionContentsService.sameCanonical(result, expected)) return false;
+                    state = result;
+                }
+            }
+        }
+        return true;
     }
 
     @Override
@@ -1642,14 +1686,15 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
         lastLineage = meta.lineage();
         ItemStack shown = outputs.get(0).copyWithCount(1);
         String tip = p.tipKey();
-        lastResult = new StationResult(Operation.BREW, shown, servings, meta.quality(), meta.extraction(), control, tip, List.of(), l.brewerName());
+        List<String> tipArgs = p.tipArgs();
+        lastResult = new StationResult(Operation.BREW, shown, servings, meta.quality(), meta.extraction(), control, tip, tipArgs, l.brewerName());
         flushProcess();
         changed();
         effect(com.otectus.immersivebrewing.network.packet.StationEffectEvent.Kind.COMPLETE, l.jobId(), (int) p.ticks(), 0, 0);
         markWorkshopDirty(true);
 
         MinecraftForge.EVENT_BUS.post(new BrewResultEvent.Post(actor, worldPosition, shown, servings, meta.extraction(), control, meta.quality()));
-        CompoundTag result = physicalResultTag(p, meta, outcome, shown, servings, l, control, tip);
+        CompoundTag result = physicalResultTag(p, meta, outcome, shown, servings, l, control, tip, tipArgs);
         if (actor != null) {
             ModAdvancements.milestone(actor, Milestone.FIRST_BREW);
             if (meta.grade().ordinal() >= Grade.FINE.ordinal()) ModAdvancements.milestone(actor, Milestone.FINE_BATCH);
@@ -1659,7 +1704,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
             int xp = ServerConfig.get(ServerConfig.COMPLETION_EXPERIENCE);
             if (xp > 0 && level instanceof ServerLevel sl) ExperienceOrb.award(sl, actor.position(), xp);
             notice(actor, Component.translatable("workshop.immersive_brewing.kettle.ready", servings, shown.getHoverName(),
-                    Component.translatable(meta.grade().key()), Component.translatable(tip)), false);
+                    Component.translatable(meta.grade().key()), p.tipComponent()), false);
         }
     }
 
@@ -1684,7 +1729,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
     }
 
     private CompoundTag physicalResultTag(KettleProcess p, BrewingMetadata meta, QualityInheritance.Outcome outcome, ItemStack output, int servings,
-                                          JobLedger l, int control, String tip) {
+                                          JobLedger l, int control, String tip, List<String> tipArgs) {
         CompoundTag tag = new CompoundTag();
         tag.putString("kind", "brewing");
         tag.putString("plan", l.snapshot().getString("plan"));
@@ -1702,7 +1747,9 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
         tag.putDouble("circulation", p.incorporation());
         tag.putDouble("dosing", p.dosing());
         tag.putString("tip", tip);
-        tag.put("tipArgs", new ListTag());
+        ListTag args = new ListTag();
+        for (String a : tipArgs) args.add(StringTag.valueOf(a));
+        tag.put("tipArgs", args);
         tag.putInt("resumes", l.resumes());
         tag.putBoolean("physical", true);
         ListTag assistants = new ListTag();
@@ -1829,17 +1876,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
         int[] colors = ledger == null ? new int[] {0x385DC6} : StationPresentations.stageColors(ledger);
         int current = colors[Math.max(0, Math.min(colors.length - 1, Math.max(0, p.doses() - 1)))];
         int next = colors[Math.max(0, Math.min(colors.length - 1, p.doses()))];
-        int signature = switch (p.setup().family()) {
-            case GENERIC -> 0;
-            case LIGHT_FOAM -> 3;
-            case DENSE_SEDIMENT -> 4;
-            case DELICATE_SHIMMER -> 5;
-            case MAGMA_STREAKS -> 6;
-            case SUSPENDED_BUBBLES -> 7;
-            case DARK_WHORLS -> 8;
-            case ALIGNING_GLINTS -> 9;
-            case FLOATING_MOTES -> 10;
-        };
+        int signature = p.setup().familyDef().visualPreset().signatureOrdinal();
         StationVisual base = new StationVisual(Math.min(2, p.doses()), signature, (float) p.temperature(), (float) p.circulation(), (float) p.trouble(),
                 (float) p.progress(), true);
         return base.details(StationVisual.Mortar.EMPTY, new StationVisual.Kettle(p.burner(), (float) p.flame(), p.doses(), 0, current, next, (float) p.progress()),

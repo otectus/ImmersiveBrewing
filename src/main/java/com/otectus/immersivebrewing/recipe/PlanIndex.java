@@ -6,6 +6,7 @@ import com.otectus.immersivebrewing.config.ServerConfig;
 import com.otectus.immersivebrewing.data.BrewingDefinitions;
 import com.otectus.immersivebrewing.data.ProfileSelector;
 import com.otectus.immersivebrewing.data.ReagentProfile;
+import com.otectus.immersivebrewing.integration.PotionMods;
 import com.otectus.immersivebrewing.minigame.brewing.KettlePhase;
 import com.otectus.immersivebrewing.minigame.brewing.KettleSetup;
 import com.otectus.immersivebrewing.potion.PotionContentsService;
@@ -213,8 +214,9 @@ public final class PlanIndex {
     }
 
     private static int configKey() {
-        return ServerConfig.servingsPerVanillaReagent() * 31 + ServerConfig.get(ServerConfig.MAX_PLAN_STEPS) * 7
+        int key = ServerConfig.servingsPerVanillaReagent() * 31 + ServerConfig.get(ServerConfig.MAX_PLAN_STEPS) * 7
                 + (ServerConfig.get(ServerConfig.REPLACE_MODIFIERS) ? 1 : 0) + ServerConfig.maxBatchServings() * 131;
+        return 31 * key + ServerConfig.reagentsConfigKey();
     }
 
     /** The current server index, rebuilt when the recipes, the brewing data or the relevant config changed. */
@@ -309,6 +311,11 @@ public final class PlanIndex {
 
     private void validate(InfusionRecipe recipe) {
         ResourceLocation id = recipe.getId();
+        String compatMod = PotionMods.compatModOf(id);
+        if (compatMod != null && !ServerConfig.isCompatEnabled(compatMod)) {
+            report.add(new Entry(id, Status.EXCLUDED, "plan.immersive_brewing.excluded.compat_disabled|" + compatMod, recipe.warnings()));
+            return;
+        }
         if (defs.exclusions().excludesRecipe(id)) {
             report.add(new Entry(id, Status.EXCLUDED, "plan.immersive_brewing.excluded.recipe", recipe.warnings()));
             return;
@@ -438,6 +445,17 @@ public final class PlanIndex {
             }
         }
         return new CoverageIndex(covered, modifiers);
+    }
+
+    /** Fingerprint|reagent keys for every validated concrete step across vanilla and custom containers. */
+    Set<String> coveredStepKeys() {
+        Set<String> out = new LinkedHashSet<>();
+        for (Validated v : validated.values()) {
+            for (ValidStep s : v.steps) {
+                out.add(PotionContentsService.fingerprint(s.before()) + "|" + ForgeRegistries.ITEMS.getKey(s.reagent()));
+            }
+        }
+        return out;
     }
 
     // ---- plan search ----
@@ -605,14 +623,24 @@ public final class PlanIndex {
         for (int i = steps.size() - 1; i >= 0; i--) {
             BrewPlan.Step s = steps.get(i);
             if (!s.spec().createsEffect()) continue;
+            ProfileSelector.Choice<ReagentProfile> choice = defs.reagentProfile(s.reagent(), s.source(), s.spec().preparationProfile());
+            if (choice != null && choice.value().operatorOverride() && choice.value().reaction().profile() != null) {
+                return choice.value().reaction().profile();
+            }
             ResourceLocation explicit = explicitProfile(s.source());
             if (explicit != null && defs.hasBrewProfile(explicit)) return explicit;
-            ProfileSelector.Choice<ReagentProfile> choice = defs.reagentProfile(s.reagent(), s.source(), s.spec().preparationProfile());
             if (choice != null && choice.value().reaction().profile() != null) return choice.value().reaction().profile();
             return BrewingDefinitions.GENERIC_PROFILE;
         }
-        ResourceLocation first = explicitProfile(steps.get(0).source());
-        return first != null && defs.hasBrewProfile(first) ? first : BrewingDefinitions.GENERIC_PROFILE;
+        BrewPlan.Step firstStep = steps.get(0);
+        ProfileSelector.Choice<ReagentProfile> firstChoice = defs.reagentProfile(firstStep.reagent(), firstStep.source(), firstStep.spec().preparationProfile());
+        if (firstChoice != null && firstChoice.value().operatorOverride() && firstChoice.value().reaction().profile() != null) {
+            return firstChoice.value().reaction().profile();
+        }
+        ResourceLocation first = explicitProfile(firstStep.source());
+        if (first != null && defs.hasBrewProfile(first)) return first;
+        if (firstChoice != null && firstChoice.value().reaction().profile() != null) return firstChoice.value().reaction().profile();
+        return BrewingDefinitions.GENERIC_PROFILE;
     }
 
     @Nullable

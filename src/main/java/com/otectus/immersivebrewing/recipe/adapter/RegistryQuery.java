@@ -3,10 +3,16 @@ package com.otectus.immersivebrewing.recipe.adapter;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.PotionItem;
+import net.minecraft.world.item.alchemy.Potion;
+import net.minecraft.world.item.alchemy.PotionBrewing;
+import net.minecraft.world.item.alchemy.PotionUtils;
+import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraftforge.common.brewing.BrewingRecipe;
 import net.minecraftforge.common.brewing.BrewingRecipeRegistry;
 import net.minecraftforge.common.brewing.IBrewingRecipe;
+import net.minecraftforge.common.brewing.VanillaBrewingRecipe;
 
 /**
  * One brewing registry query as the Forge adapter and discovery see it. The output is exactly
@@ -39,14 +45,22 @@ public final class RegistryQuery {
 
     /** Queries count-1 stacks, as a brewing stand slot holds them. */
     public static Result query(ItemStack input, ItemStack ingredient) {
-        ItemStack output = BrewingRecipeRegistry.getOutput(input, ingredient);
-        if (output.isEmpty()) return Result.NONE;
-        // The registry answers with its first recipe that has an output; find that recipe to judge the match.
+        if (input.isEmpty() || input.getCount() != 1 || ingredient.isEmpty()) return Result.NONE;
+        // The registry answers with its first recipe that has an output; honor PotionBrewing.hasMix guards (e.g., drink-only mixins)
+        // and custom IBrewingRecipe predicates so broken third-party getOutput implementations cannot hijack unrelated queries.
         for (IBrewingRecipe recipe : BrewingRecipeRegistry.getRecipes()) {
-            if (recipe.getOutput(input, ingredient).isEmpty()) continue;
+            if (recipe.getClass() != VanillaBrewingRecipe.class && (!recipe.isInput(input) || !recipe.isIngredient(ingredient))) continue;
+            ItemStack output = recipe.getOutput(input, ingredient);
+            if (output.isEmpty()) continue;
+            if (recipe.getClass() == VanillaBrewingRecipe.class && !PotionBrewing.hasMix(input, ingredient)) continue;
             return new Result(output, recipe instanceof BrewingRecipe finite && loose(finite, input));
         }
-        return new Result(output, false);
+        return Result.NONE;
+    }
+
+    /** Public helper for coverage tests: whether a plain Forge recipe matches {@code input} loosely. */
+    public static boolean isLoose(BrewingRecipe recipe, ItemStack input) {
+        return loose(recipe, input);
     }
 
     /** Whether a plain Forge recipe matched {@code input} by item alone, against the contents its declared input names. */
@@ -58,11 +72,23 @@ public final class RegistryQuery {
         for (ItemStack stack : declared.getItems()) {
             if (!stack.is(input.getItem())) continue;
             CompoundTag wanted = stack.getTag();
-            if (wanted == null || wanted.isEmpty()) return false;
+            if (wanted == null || wanted.isEmpty()) {
+                if (stack.getItem() instanceof PotionItem
+                        && (!PotionUtils.getMobEffects(input).isEmpty() || !isBaseBottle(input))) {
+                    named = true;
+                    continue;
+                }
+                return false;
+            }
             named = true;
             if (NbtUtils.compareNbt(wanted, input.getTag(), true)) return false;
         }
         return named;
+    }
+
+    private static boolean isBaseBottle(ItemStack input) {
+        Potion potion = PotionUtils.getPotion(input);
+        return potion == Potions.WATER || potion == Potions.AWKWARD || potion == Potions.MUNDANE || potion == Potions.THICK;
     }
 
     private RegistryQuery() {}

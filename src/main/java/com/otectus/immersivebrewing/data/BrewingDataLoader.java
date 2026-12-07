@@ -5,7 +5,13 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.otectus.immersivebrewing.ImmersiveBrewing;
+import com.otectus.immersivebrewing.config.ServerConfig;
+import com.otectus.immersivebrewing.integration.PotionMods;
 import com.otectus.immersivebrewing.potion.EffectPolicies;
+import com.otectus.immersivebrewing.recipe.PlanIndex;
+import com.otectus.immersivebrewing.workshop.ReactionFamilyDefinition;
+import com.otectus.immersivebrewing.workshop.WorkshopProfile;
+import com.otectus.immersivebrewing.workshop.WorkshopProfiles;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
 import net.minecraft.server.packs.resources.ResourceManager;
@@ -13,6 +19,8 @@ import net.minecraft.server.packs.resources.SimplePreparableReloadListener;
 import net.minecraft.util.profiling.ProfilerFiller;
 import net.minecraftforge.common.crafting.CraftingHelper;
 import net.minecraftforge.common.crafting.conditions.ICondition;
+import net.minecraftforge.registries.ForgeRegistries;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.Reader;
 import java.util.ArrayList;
@@ -37,6 +45,8 @@ public final class BrewingDataLoader extends SimplePreparableReloadListener<Brew
     private static final String ROOT = "immersive_brewing/";
     private static final AtomicInteger GENERATIONS = new AtomicInteger();
     private static volatile Report lastReport = new Report(0, List.of(), List.of(), false);
+    @Nullable
+    private static volatile BaseDataset baseDataset;
 
     private final ICondition.IContext conditions;
 
@@ -46,7 +56,13 @@ public final class BrewingDataLoader extends SimplePreparableReloadListener<Brew
     /** Parsed files of one reload, before validation. */
     public record Candidate(List<ReagentProfile> reagents, Map<ResourceLocation, BrewProfile> brews,
                             List<EffectPolicyDefinition> policies, Exclusions exclusions,
-                            List<com.otectus.immersivebrewing.workshop.WorkshopProfile> workshop, List<String> errors, List<String> warnings) {}
+                            List<WorkshopProfile> workshop, Map<ResourceLocation, ReactionFamilyDefinition> families,
+                            List<String> errors, List<String> warnings) {}
+
+    private record BaseDataset(List<ReagentProfile> reagents, Map<ResourceLocation, BrewProfile> brews,
+                               List<EffectPolicyDefinition> policies, Exclusions exclusions,
+                               List<WorkshopProfile> workshop, Map<ResourceLocation, ReactionFamilyDefinition> families,
+                               List<String> errors, List<String> warnings) {}
 
     /** @param conditions the reload's condition context, for definition files that carry {@code conditions} */
     public BrewingDataLoader(ICondition.IContext conditions) {
@@ -65,14 +81,17 @@ public final class BrewingDataLoader extends SimplePreparableReloadListener<Brew
         Map<ResourceLocation, BrewProfile> brews = new LinkedHashMap<>();
         List<EffectPolicyDefinition> policies = new ArrayList<>();
         Exclusions[] exclusions = {Exclusions.NONE};
+        Map<ResourceLocation, ReactionFamilyDefinition> families = new LinkedHashMap<>(ReactionFamilyDefinition.builtIns());
+        read(manager, "reaction_families", errors, warnings, conditions,
+                (id, json, w) -> families.put(id, ReactionFamilyDefinition.parse(id, json, w)));
         read(manager, "reagent_profiles", errors, warnings, conditions, (id, json, w) -> reagents.add(ReagentProfile.parse(id, json, w)));
         read(manager, "brew_profiles", errors, warnings, conditions, (id, json, w) -> brews.put(id, BrewProfile.parse(id, json, w)));
         read(manager, "effect_policies", errors, warnings, conditions, (id, json, w) -> policies.add(EffectPolicyDefinition.parse(id, json, w)));
         read(manager, "exclusions", errors, warnings, conditions, (id, json, w) -> exclusions[0] = exclusions[0].merge(Exclusions.parse(json, w)));
-        List<com.otectus.immersivebrewing.workshop.WorkshopProfile> workshop = new ArrayList<>();
+        List<WorkshopProfile> workshop = new ArrayList<>();
         read(manager, "workshop_profiles", errors, warnings, conditions,
-                (id, json, w) -> workshop.add(com.otectus.immersivebrewing.workshop.WorkshopProfile.parse(id, json, w)));
-        return new Candidate(reagents, brews, policies, exclusions[0], workshop, errors, warnings);
+                (id, json, w) -> workshop.add(WorkshopProfile.parse(id, json, w)));
+        return new Candidate(reagents, brews, policies, exclusions[0], workshop, families, errors, warnings);
     }
 
     private interface Parser {
@@ -142,13 +161,13 @@ public final class BrewingDataLoader extends SimplePreparableReloadListener<Brew
             policies.add(p);
         }
         // Workshop profiles refine existing data: their selectors, source profiles and targets must name something real.
-        List<com.otectus.immersivebrewing.workshop.WorkshopProfile> workshop = new ArrayList<>();
+        List<WorkshopProfile> workshop = new ArrayList<>();
         java.util.Set<ResourceLocation> reagentIds = new java.util.HashSet<>();
         for (ReagentProfile r : reagents) reagentIds.add(r.id());
         for (var w : candidate.workshop()) {
             String file = "data/" + w.id().getNamespace() + "/immersive_brewing/workshop_profiles/" + w.id().getPath() + ".json";
             boolean bad = false;
-            for (var item : w.selector().ids()) if (!net.minecraftforge.registries.ForgeRegistries.ITEMS.containsKey(item)) {
+            for (var item : w.selector().ids()) if (!ForgeRegistries.ITEMS.containsKey(item)) {
                 errors.add(file + ": selector.items: unknown registry id " + item);
                 bad = true;
             }
@@ -156,9 +175,25 @@ public final class BrewingDataLoader extends SimplePreparableReloadListener<Brew
                 errors.add(file + ": source_profile: unknown reagent profile " + w.sourceProfile());
                 bad = true;
             }
-            if (w.kind() == com.otectus.immersivebrewing.workshop.WorkshopProfile.Kind.BREWING && !candidate.brews().containsKey(w.target())) {
-                errors.add(file + ": target: unknown brew profile " + w.target());
-                bad = true;
+            if (w.kind() == WorkshopProfile.Kind.BREWING) {
+                if (!candidate.brews().containsKey(w.target())) {
+                    errors.add(file + ": target: unknown brew profile " + w.target());
+                    bad = true;
+                }
+                if (w.brewing() != null) {
+                    ReactionFamilyDefinition fam = candidate.families().get(w.brewing().familyId());
+                    if (fam == null) {
+                        errors.add(file + ": reaction: unknown reaction family " + w.brewing().familyId());
+                        bad = true;
+                    } else if (w.brewing().explicitWorkable() != null && w.brewing().explicitIdeal() == null) {
+                        double[] workable = w.brewing().explicitWorkable();
+                        if (workable[0] > fam.idealLow() || workable[1] < fam.idealHigh()) {
+                            errors.add(file + ": temperature.workable: must contain family " + fam.id()
+                                    + " ideal band [" + fam.idealLow() + ", " + fam.idealHigh() + "]");
+                            bad = true;
+                        }
+                    }
+                }
             }
             if (!bad) workshop.add(w);
         }
@@ -178,24 +213,83 @@ public final class BrewingDataLoader extends SimplePreparableReloadListener<Brew
             errors.forEach(e -> ImmersiveBrewing.LOGGER.error("  {}", e));
             return;
         }
+        baseDataset = new BaseDataset(
+                List.copyOf(reagents),
+                java.util.Collections.unmodifiableMap(new LinkedHashMap<>(candidate.brews())),
+                List.copyOf(policies),
+                candidate.exclusions(),
+                List.copyOf(workshop),
+                java.util.Collections.unmodifiableMap(new LinkedHashMap<>(candidate.families())),
+                List.copyOf(errors),
+                List.copyOf(warnings));
+        activateEffective(baseDataset);
+    }
+
+    /** Re-applies active server config filters and reagent mappings on top of the loaded datapack dataset. */
+    public static synchronized void applyServerConfig() {
+        BaseDataset base = baseDataset;
+        if (base == null) return;
+        activateEffective(base);
+    }
+
+    private static void activateEffective(BaseDataset base) {
+        List<ReagentProfile> effectiveReagents = new ArrayList<>();
+        for (ReagentProfile r : base.reagents()) {
+            if (compatAllowed(r.id())) effectiveReagents.add(r);
+        }
+        List<EffectPolicyDefinition> effectivePolicies = new ArrayList<>();
+        for (EffectPolicyDefinition p : base.policies()) {
+            if (compatAllowed(p.id())) effectivePolicies.add(p);
+        }
+        List<WorkshopProfile> effectiveWorkshop = new ArrayList<>();
+        for (WorkshopProfile w : base.workshop()) {
+            if (compatAllowed(w.id())) effectiveWorkshop.add(w);
+        }
+        Map<ResourceLocation, BrewProfile> effectiveBrews = new LinkedHashMap<>(base.brews());
+
+        ConfigReagentMappings.Compiled cfg = ConfigReagentMappings.compile(
+                ServerConfig.reagentMappings(),
+                id -> ForgeRegistries.ITEMS.containsKey(id),
+                base.families(),
+                base.reagents(),
+                base.workshop());
+        effectiveReagents.addAll(cfg.reagents());
+        effectiveBrews.putAll(cfg.brews());
+        effectiveWorkshop.addAll(cfg.workshop());
+
+        List<String> errors = new ArrayList<>(base.errors());
+        errors.addAll(cfg.errors());
+        List<String> warnings = new ArrayList<>(base.warnings());
+        warnings.addAll(cfg.warnings());
+
         int generation = GENERATIONS.incrementAndGet();
-        BrewingDefinitions.activateServer(new BrewingDefinitions(generation, reagents, candidate.brews(), policies, candidate.exclusions()));
-        com.otectus.immersivebrewing.workshop.WorkshopProfiles.activate(generation, workshop);
+        BrewingDefinitions.activateServer(new BrewingDefinitions(
+                generation, effectiveReagents, effectiveBrews, effectivePolicies, base.exclusions(), base.families()));
+        WorkshopProfiles.activate(generation, effectiveWorkshop);
         EffectPolicies.invalidate();
+        PlanIndex.invalidate();
         lastReport = new Report(generation, List.copyOf(errors), List.copyOf(warnings), false);
         if (!errors.isEmpty()) {
-            ImmersiveBrewing.LOGGER.error("Immersive Brewing: {} brewing data file(s) were skipped on first load; coverage is incomplete", errors.size());
+            ImmersiveBrewing.LOGGER.error("Immersive Brewing: {} brewing definition issue(s) recorded", errors.size());
             errors.forEach(e -> ImmersiveBrewing.LOGGER.error("  {}", e));
         }
         warnings.forEach(w -> ImmersiveBrewing.LOGGER.warn("Immersive Brewing: {}", w));
-        ImmersiveBrewing.LOGGER.info("Immersive Brewing: brewing data generation {} active ({} reagent profiles, {} brew profiles, {} effect policies, {} workshop profiles)",
-                generation, reagents.size(), candidate.brews().size(), policies.size(), workshop.size());
+        ImmersiveBrewing.LOGGER.info(
+                "Immersive Brewing: brewing data generation {} active ({} reaction families, {} reagent profiles [{} from serverconfig], {} brew profiles, {} effect policies, {} workshop profiles)",
+                generation, base.families().size(), effectiveReagents.size(), cfg.reagents().size(),
+                effectiveBrews.size(), effectivePolicies.size(), effectiveWorkshop.size());
+    }
+
+    private static boolean compatAllowed(ResourceLocation id) {
+        String mod = PotionMods.compatModOf(id);
+        return mod == null || ServerConfig.isCompatEnabled(mod);
     }
 
     /** Forgets the server dataset when a server stops, so the next world loads from scratch. */
     public static void reset() {
+        baseDataset = null;
         BrewingDefinitions.activateServer(BrewingDefinitions.EMPTY);
-        com.otectus.immersivebrewing.workshop.WorkshopProfiles.reset();
+        WorkshopProfiles.reset();
         EffectPolicies.invalidate();
     }
 }

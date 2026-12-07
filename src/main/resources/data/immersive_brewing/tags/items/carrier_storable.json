@@ -1,4 +1,309 @@
 {
   "replace": false,
-  "values": []
+  "values": [
+    {
+      "id": "apotheosis:potion_charm",
+      "required": false
+    },
+    {
+      "id": "alexsmobs:lava_bottle",
+      "required": false
+    },
+    {
+      "id": "alexsmobs:poison_bottle",
+      "required": false
+    },
+    {
+      "id": "alexsmobs:komodo_spit_bottle",
+      "required": false
+    },
+    {
+      "id": "irons_spellbooks:evasion_elixir",
+      "required": false
+    },
+    {
+      "id": "irons_spellbooks:greater_evasion_elixir",
+      "required": false
+    },
+    {
+      "id": "irons_spellbooks:invisibility_elixir",
+      "required": false
+    },
+    {
+      "id": "irons_spellbooks:greater_invisibility_elixir",
+      "required": false
+    },
+    {
+      "id": "irons_spellbooks:oakskin_elixir",
+      "required": false
+    },
+    {
+      "id": "irons_spellbooks:greater_oakskin_elixir",
+      "required": false
+    },
+    {
+      "id": "irons_spellbooks:greater_healing_potion",
+      "required": false
+    },
+    {
+      "id": "irons_spellbooks:netherward_tincture",
+      "required": false
+    },
+    {
+      "id": "irons_spellbooks:tincture_of_forgetfulness",
+      "required": false
+    },
+    {
+      "id": "irons_spellbooks:blood_vial",
+      "required": false
+    },
+    {
+      "id": "irons_spellbooks:ice_venom_vial",
+      "required": false
+    },
+    {
+      "id": "irons_spellbooks:lightning_bottle",
+      "required": false
+    },
+    {
+      "id": "floral_tonics_and_tinctures:tonic",
+      "required": false
+    },
+    {
+      "id": "floral_tonics_and_tinctures:tincture",
+      "required": false
+    },
+    {
+      "id": "reliquary:potion",
+      "required": false
+    },
+    {
+      "id": "reliquary:splash_potion",
+      "required": false
+    },
+    {
+      "id": "reliquary:lingering_potion",
+      "required": false
+    },
+    {
+      "id": "reliquary:aphrodite_potion",
+      "required": false
+    },
+    {
+      "id": "reliquary:fertile_potion",
+      "required": false
+    },
+    {
+      "id": "reliquary:angelheart_vial",
+      "required": false
+    },
+    {
+      "id": "ars_nouveau:potion_flask",
+      "required": false
+    },
+    {
+      "id": "ars_nouveau:potion_flask_extend_time",
+      "required": false
+    },
+    {
+      "id": "ars_nouveau:potion_flask_amplify",
+      "required": false
+    },
+    {
+      "id": "botania:brew_vial",
+      "required": false
+    },
+    {
+      "id": "botania:brew_flask",
+      "required": false
+    },
+    {
+      "id": "botania:vial",
+      "required": false
+    },
+    {
+      "id": "botania:flask",
+      "required": false
+    },
+    {
+      "id": "botania:incense_stick",
+      "required": false
+    },
+    {
+      "id": "bloodmagic:alchemy_flask",
+      "required": false
+    },
+    {
+      "id": "bloodmagic:alchemy_flask_throwable",
+      "required": false
+    },
+    {
+      "id": "bloodmagic:alchemy_flask_lingering",
+      "required": false
+    },
+    {
+      "id": "thermal:potion_infuser",
+      "required": false
+    },
+    {
+      "id": "thermal:potion_quiver",
+      "required": false
+    },
+    {
+      "id": "potionbundles:potion_bundle",
+      "required": false
+    },
+    {
+      "id": "potionbundles:splash_potion_bundle",
+      "required": false
+    },
+    {
+      "id": "potionbundles:lingering_potion_bundle",
+      "required": false
+    },
+    {
+      "id": "caverns_and_chasms:tether_potion",
+      "required": false
+    },
+    {
+      "id": "caverns_and_chasms:impact_potion",
+      "required": false
+    },
+    {
+      "id": "caverns_and_chasms:trail_potion",
+      "required": false
+    },
+    {
+      "id": "forbidden_arcanus:aureal_bottle",
+      "required": false
+    },
+    {
+      "id": "forbidden_arcanus:splash_aureal_bottle",
+      "required": false
+    },
+    {
+      "id": "enigmaticlegacy:common_potion",
+      "required": false
+    },
+    {
+      "id": "enigmaticlegacy:common_potion_splash",
+      "required": false
+    },
+    {
+      "id": "enigmaticlegacy:common_potion_lingering",
+      "required": false
+    },
+    {
+      "id": "enigmaticlegacy:ultimate_potion",
+      "required": false
+    },
+    {
+      "id": "enigmaticlegacy:ultimate_potion_splash",
+      "required": false
+    },
+    {
+      "id": "enigmaticlegacy:ultimate_potion_lingering",
+      "required": false
+    },
+    {
+      "id": "enigmaticlegacy:recall_potion",
+      "required": false
+    },
+    {
+      "id": "enigmaticlegacy:redemption_potion",
+      "required": false
+    },
+    {
+      "id": "enigmaticlegacy:twisted_potion",
+      "required": false
+    },
+    {
+      "id": "enigmaticlegacy:wormhole_potion",
+      "required": false
+    },
+    {
+      "id": "herbalbrews:flask",
+      "required": false
+    },
+    {
+      "id": "herbalbrews:green_tea",
+      "required": false
+    },
+    {
+      "id": "herbalbrews:black_tea",
+      "required": false
+    },
+    {
+      "id": "herbalbrews:hibiscus_tea",
+      "required": false
+    },
+    {
+      "id": "herbalbrews:lavender_tea",
+      "required": false
+    },
+    {
+      "id": "herbalbrews:oolong_tea",
+      "required": false
+    },
+    {
+      "id": "herbalbrews:rooibos_tea",
+      "required": false
+    },
+    {
+      "id": "herbalbrews:yerba_mate_tea",
+      "required": false
+    },
+    {
+      "id": "herbalbrews:coffee",
+      "required": false
+    },
+    {
+      "id": "herbalbrews:milk_coffee",
+      "required": false
+    },
+    {
+      "id": "hexalia:rustic_bottle",
+      "required": false
+    },
+    {
+      "id": "hexalia:brew_of_arachnid_grace",
+      "required": false
+    },
+    {
+      "id": "hexalia:brew_of_bloodlust",
+      "required": false
+    },
+    {
+      "id": "hexalia:brew_of_daybloom",
+      "required": false
+    },
+    {
+      "id": "hexalia:brew_of_gravebloom",
+      "required": false
+    },
+    {
+      "id": "hexalia:brew_of_hollow_silence",
+      "required": false
+    },
+    {
+      "id": "hexalia:brew_of_homestead",
+      "required": false
+    },
+    {
+      "id": "hexalia:brew_of_siphon",
+      "required": false
+    },
+    {
+      "id": "hexalia:brew_of_slimewalker",
+      "required": false
+    },
+    {
+      "id": "hexalia:brew_of_spikeskin",
+      "required": false
+    },
+    {
+      "id": "elixirum:elixir",
+      "required": false
+    }
+  ]
 }

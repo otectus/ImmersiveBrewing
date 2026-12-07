@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "netherdepthsupgrade"
+    }
+  ],
+  "priority": 100,
+  "selector": {
+    "items": [
+      "netherdepthsupgrade:eyeball"
+    ]
+  },
+  "preparation": {
+    "mode": "soft",
+    "duration_ticks": 240,
+    "endpoint": [
+      0.55,
+      0.75
+    ],
+    "pressure_limit": 0.5,
+    "overwork_threshold": 0.85
+  },
+  "reaction": {
+    "profile": "immersive_brewing:magma_streaks",
+    "addition_cooling": 0.05,
+    "foam_sensitivity": 1.0
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "brewing_notes"
+    }
+  ],
+  "priority": 95,
+  "selector": {
+    "items": [
+      "minecraft:bamboo"
+    ]
+  },
+  "preparation": {
+    "mode": "fibrous",
+    "duration_ticks": 260,
+    "endpoint": [
+      0.55,
+      0.75
+    ],
+    "pressure_limit": 0.6,
+    "overwork_threshold": 0.85
+  },
+  "reaction": {
+    "profile": "immersive_brewing:volatile_spores",
+    "addition_cooling": 0.06,
+    "foam_sensitivity": 0.8
+  }
+}

@@ -15,6 +15,7 @@ import com.otectus.immersivebrewing.workshop.WorkshopAction;
 import com.otectus.immersivebrewing.workshop.WorkshopKind;
 import com.otectus.immersivebrewing.workshop.WorkshopPart;
 import com.otectus.immersivebrewing.workshop.WorkshopParts;
+import com.otectus.immersivebrewing.workshop.WorkshopText;
 import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -299,7 +300,7 @@ public final class WorkshopTargets {
             if (hand.carried() >= 0) return commitCarry(v, part, hand);
             if (v.sealed()) return Target.send(part, t("kettle.unseal"), WorkshopAction.UNSEAL, 0);
             if (hand.tool() == WorkshopParts.K_PADDLE) return Target.info(part, t("kettle.stirring"));
-            if (k.contains("cue")) return Target.info(part, Component.translatable(k.getString("cue")));
+            if (k.contains("cue")) return Target.info(part, WorkshopText.translatable(k.getString("cue"), k.contains("cueFallback") ? k.getString("cueFallback") : null));
             if (v.finishing().contains("cue")) return Target.info(part, Component.translatable(v.finishing().getString("cue")));
             return Target.info(part, kettle.view().status());
         }

@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "miners_delight"
+    }
+  ],
+  "priority": 100,
+  "selector": {
+    "items": [
+      "miners_delight:copper_carrot"
+    ]
+  },
+  "preparation": {
+    "mode": "crystalline",
+    "duration_ticks": 200,
+    "endpoint": [
+      0.58,
+      0.78
+    ],
+    "pressure_limit": 0.7,
+    "overwork_threshold": 0.86
+  },
+  "reaction": {
+    "profile": "immersive_brewing:aligning_glints",
+    "addition_cooling": 0.06,
+    "foam_sensitivity": 0.9
+  }
+}

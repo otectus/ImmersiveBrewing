@@ -1,5 +1,6 @@
 package com.otectus.immersivebrewing.blockentity;
 
+import com.otectus.immersivebrewing.config.ServerConfig;
 import com.otectus.immersivebrewing.item.CarrierContents;
 import com.otectus.immersivebrewing.menu.ApothecaryRackMenu;
 import com.otectus.immersivebrewing.network.ModNetwork;
@@ -27,6 +28,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.common.capabilities.Capability;
 import net.minecraftforge.common.capabilities.ForgeCapabilities;
 import net.minecraftforge.common.util.LazyOptional;
+import net.minecraftforge.items.IItemHandler;
 import net.minecraftforge.items.ItemStackHandler;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -49,7 +51,7 @@ public class ApothecaryRackBlockEntity extends BlockEntity implements MenuProvid
         @Override public int getSlotLimit(int slot) { return 64; }
         @Override protected void onContentsChanged(int slot) { contentChanged(); }
     };
-    private LazyOptional<ItemStackHandler> itemHandler = LazyOptional.of(() -> inventory);
+    private LazyOptional<IItemHandler> itemHandler = LazyOptional.of(RackAutomationHandler::new);
     @Nullable private CompoundTag futurePayload;
     private boolean dropped;
     private long displayRevision;
@@ -272,7 +274,30 @@ public class ApothecaryRackBlockEntity extends BlockEntity implements MenuProvid
         return super.getCapability(cap, side);
     }
     @Override public void invalidateCaps() { super.invalidateCaps(); itemHandler.invalidate(); }
-    @Override public void reviveCaps() { super.reviveCaps(); itemHandler = LazyOptional.of(() -> inventory); }
+    @Override public void reviveCaps() { super.reviveCaps(); itemHandler = LazyOptional.of(RackAutomationHandler::new); }
+
+    /** Gates external hopper/pipe transfers behind ServerConfig while keeping GUI transfers on {@link #inventory()}. */
+    private final class RackAutomationHandler implements IItemHandler {
+        @Override public int getSlots() { return inventory.getSlots(); }
+        @Override public @NotNull ItemStack getStackInSlot(int slot) { return inventory.getStackInSlot(slot); }
+
+        @Override
+        public @NotNull ItemStack insertItem(int slot, @NotNull ItemStack stack, boolean simulate) {
+            if (!ServerConfig.get(ServerConfig.ALLOW_AUTOMATION_INPUTS)) return stack;
+            return inventory.insertItem(slot, stack, simulate);
+        }
+
+        @Override
+        public @NotNull ItemStack extractItem(int slot, int amount, boolean simulate) {
+            if (!ServerConfig.get(ServerConfig.ALLOW_AUTOMATION_OUTPUTS)) return ItemStack.EMPTY;
+            return inventory.extractItem(slot, amount, simulate);
+        }
+
+        @Override public int getSlotLimit(int slot) { return inventory.getSlotLimit(slot); }
+        @Override public boolean isItemValid(int slot, @NotNull ItemStack stack) {
+            return ServerConfig.get(ServerConfig.ALLOW_AUTOMATION_INPUTS) && inventory.isItemValid(slot, stack);
+        }
+    }
 
     private static List<ItemStack> emptyStacks() {
         List<ItemStack> out = new ArrayList<>(SLOTS);

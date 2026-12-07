@@ -55,9 +55,12 @@ public final class DiscoveryIndex {
 
     public static DiscoveryIndex get(RecipeManager recipes) {
         BrewingDefinitions defs = BrewingDefinitions.server();
+        int budget = ServerConfig.get(ServerConfig.MAX_DISCOVERY_PAIRS);
         DiscoveryIndex current = cached;
-        if (current != null && current.recipes == recipes && current.generation == defs.generation()) return current;
-        DiscoveryIndex index = new DiscoveryIndex(recipes, defs.generation(), ServerConfig.get(ServerConfig.MAX_DISCOVERY_PAIRS));
+        if (current != null && current.recipes == recipes && current.generation == defs.generation() && current.budget == budget) {
+            return current;
+        }
+        DiscoveryIndex index = new DiscoveryIndex(recipes, defs.generation(), budget);
         index.build(PlanIndex.get(recipes));
         cached = index;
         return index;
@@ -131,6 +134,19 @@ public final class DiscoveryIndex {
                 }
             }
         }
+        // Custom non-PotionItem bottles that participate in opaque Forge IBrewingRecipes (excluding empty Glass Bottle).
+        for (Item item : ForgeRegistries.ITEMS) {
+            if (item == Items.POTION || item == Items.SPLASH_POTION || item == Items.LINGERING_POTION || item == Items.GLASS_BOTTLE) continue;
+            ItemStack input = new ItemStack(item);
+            if (!BrewingRecipeRegistry.isValidInput(input)) continue;
+            for (Item ingredient : ingredients) {
+                if (queries >= budget) {
+                    truncated = true;
+                    return;
+                }
+                probe(input, ingredient, covered, seen, false);
+            }
+        }
     }
 
     private void probe(ItemStack input, Item ingredient, Set<String> covered, Set<String> seen, boolean finite) {
@@ -148,7 +164,7 @@ public final class DiscoveryIndex {
 
     /** (input fingerprint, ingredient) of every validated plan step, including container conversions. */
     private static Set<String> coveredSteps(PlanIndex plans) {
-        Set<String> out = new LinkedHashSet<>();
+        Set<String> out = new LinkedHashSet<>(plans.coveredStepKeys());
         for (Item container : List.of(Items.POTION, Items.SPLASH_POTION, Items.LINGERING_POTION)) {
             for (Potion potion : ForgeRegistries.POTIONS) {
                 ItemStack input = PotionUtils.setPotion(new ItemStack(container), potion);
@@ -156,6 +172,15 @@ public final class DiscoveryIndex {
                     BrewPlan.Step first = plan.steps().get(0);
                     out.add(PotionContentsService.fingerprint(first.before()) + "|" + ForgeRegistries.ITEMS.getKey(first.reagent()));
                 }
+            }
+        }
+        for (Item item : ForgeRegistries.ITEMS) {
+            if (item == Items.POTION || item == Items.SPLASH_POTION || item == Items.LINGERING_POTION || item == Items.GLASS_BOTTLE) continue;
+            ItemStack input = new ItemStack(item);
+            if (!BrewingRecipeRegistry.isValidInput(input)) continue;
+            for (BrewPlan plan : plans.plansFrom(input)) {
+                BrewPlan.Step first = plan.steps().get(0);
+                out.add(PotionContentsService.fingerprint(first.before()) + "|" + ForgeRegistries.ITEMS.getKey(first.reagent()));
             }
         }
         return out;

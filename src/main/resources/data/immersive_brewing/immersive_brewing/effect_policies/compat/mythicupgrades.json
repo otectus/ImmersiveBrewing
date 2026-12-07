@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "mythicupgrades"
+    }
+  ],
+  "priority": 0,
+  "effects": [
+    "mythicupgrades:ice_shield",
+    "mythicupgrades:ice_bomb",
+    "mythicupgrades:freeze",
+    "mythicupgrades:static_field",
+    "mythicupgrades:charged",
+    "mythicupgrades:topaz_reaction",
+    "mythicupgrades:miasma",
+    "mythicupgrades:lethal_incubation",
+    "mythicupgrades:blood_thirst",
+    "mythicupgrades:damage_deflection",
+    "mythicupgrades:jade_aura",
+    "mythicupgrades:arcane_aura",
+    "mythicupgrades:necoium_share"
+  ],
+  "quality_mode": "duration",
+  "minimum_multiplier": 0.8,
+  "maximum_multiplier": 1.2,
+  "allow_amplifier_change": false,
+  "allow_infinite_duration_change": false
+}

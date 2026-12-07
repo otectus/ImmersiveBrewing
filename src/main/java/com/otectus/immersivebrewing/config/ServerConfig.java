@@ -3,6 +3,12 @@ package com.otectus.immersivebrewing.config;
 import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraftforge.fml.config.ModConfig;
 
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -47,6 +53,9 @@ public final class ServerConfig {
     public static final ForgeConfigSpec.DoubleValue PARTICIPANT_RANGE;
     public static final ForgeConfigSpec.IntValue COOLANT_CAPACITY_MB;
     public static final ForgeConfigSpec.IntValue COOLANT_PER_GROUP_MB;
+    public static final ForgeConfigSpec.ConfigValue<List<? extends String>> REAGENT_MAPPINGS;
+    public static final ForgeConfigSpec.BooleanValue ENABLE_BUILTIN_COMPAT;
+    public static final ForgeConfigSpec.ConfigValue<List<? extends String>> DISABLED_COMPAT_MODS;
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
@@ -137,6 +146,23 @@ public final class ServerConfig {
         DEBUG_LOGGING = b.comment("Detailed adapter, plan and session tracing in the log.").define("debugLogging", false);
         b.pop();
 
+        b.comment("Operator reagent mappings and built-in mod compatibility").push("reagents");
+        REAGENT_MAPPINGS = b.comment(
+                        "Operator-defined reagent mappings synced authoritatively from server/world config to all players.",
+                        "Each entry accepts exact item IDs or #tags and assigns a built-in or custom reaction family plus an optional",
+                        "preparation preset (crystalline, fibrous, soft, brittle, liquid, none) or existing reagent profile ID.",
+                        "Format: \"<item_or_#tag> = <family>[, <material_or_profile>][, cooling=<0..0.3>][, sensitivity=<0..2.0>][, priority=<int>][, override=<true|false>]\"",
+                        "Examples:",
+                        "  \"alexsmobs:bear_fur = dense_sediment, fibrous\"",
+                        "  \"#forge:mushrooms = dark_whorls, soft\"",
+                        "  \"minecraft:amethyst_shard = mypack:custom_family, immersive_brewing:sugar, override=true\"")
+                .defineListAllowEmpty("mappings", ArrayList::new, o -> o instanceof String s && !s.isBlank());
+        ENABLE_BUILTIN_COMPAT = b.comment("Enable Immersive Brewing's built-in mod integrations under compat/. Switching this false keeps user-authored datapacks and reagents.mappings active.")
+                .define("enableBuiltInCompat", true);
+        DISABLED_COMPAT_MODS = b.comment("Specific mod IDs whose built-in compat/<modid>/ integrations should be skipped (e.g. [\"apothecary\"]).")
+                .defineListAllowEmpty("disabledCompatMods", ArrayList::new, o -> o instanceof String s && !s.isBlank());
+        b.pop();
+
         SPEC = b.build();
     }
 
@@ -197,6 +223,75 @@ public final class ServerConfig {
 
     public static boolean debug() {
         return get(DEBUG_LOGGING);
+    }
+
+    @org.jetbrains.annotations.Nullable
+    private static volatile List<String> testMappingsOverride;
+    @org.jetbrains.annotations.Nullable
+    private static volatile Boolean testCompatEnabledOverride;
+    @org.jetbrains.annotations.Nullable
+    private static volatile Set<String> testDisabledCompatOverride;
+
+    public static void setTestReagentsOverride(
+            @org.jetbrains.annotations.Nullable List<String> mappings,
+            @org.jetbrains.annotations.Nullable Boolean enableCompat,
+            @org.jetbrains.annotations.Nullable List<String> disabledCompatMods) {
+        testMappingsOverride = mappings == null ? null : List.copyOf(mappings);
+        testCompatEnabledOverride = enableCompat;
+        if (disabledCompatMods == null) {
+            testDisabledCompatOverride = null;
+        } else {
+            Set<String> set = new LinkedHashSet<>();
+            for (String s : disabledCompatMods) {
+                if (s != null && !s.isBlank()) set.add(s.trim().toLowerCase(Locale.ROOT));
+            }
+            testDisabledCompatOverride = Set.copyOf(set);
+        }
+    }
+
+    public static void clearTestReagentsOverride() {
+        testMappingsOverride = null;
+        testCompatEnabledOverride = null;
+        testDisabledCompatOverride = null;
+    }
+
+    public static List<String> reagentMappings() {
+        List<String> forced = testMappingsOverride;
+        if (forced != null) return forced;
+        List<? extends String> raw = get(REAGENT_MAPPINGS);
+        if (raw == null || raw.isEmpty()) return List.of();
+        List<String> out = new ArrayList<>(raw.size());
+        for (String entry : raw) {
+            if (entry != null) out.add(entry);
+        }
+        return List.copyOf(out);
+    }
+
+    public static boolean enableBuiltInCompat() {
+        Boolean forced = testCompatEnabledOverride;
+        return forced != null ? forced : get(ENABLE_BUILTIN_COMPAT);
+    }
+
+    public static Set<String> disabledCompatMods() {
+        Set<String> forced = testDisabledCompatOverride;
+        if (forced != null) return forced;
+        List<? extends String> raw = get(DISABLED_COMPAT_MODS);
+        if (raw == null || raw.isEmpty()) return Set.of();
+        Set<String> out = new LinkedHashSet<>();
+        for (String s : raw) {
+            if (s != null && !s.isBlank()) out.add(s.trim().toLowerCase(Locale.ROOT));
+        }
+        return Set.copyOf(out);
+    }
+
+    public static boolean isCompatEnabled(String modId) {
+        if (!enableBuiltInCompat()) return false;
+        if (modId == null || modId.isEmpty() || "shared".equals(modId)) return true;
+        return !disabledCompatMods().contains(modId.toLowerCase(Locale.ROOT));
+    }
+
+    public static int reagentsConfigKey() {
+        return Objects.hash(enableBuiltInCompat(), disabledCompatMods(), reagentMappings());
     }
 
     /** Whether a config event concerns this spec (used to invalidate caches and seal sessions on change). */

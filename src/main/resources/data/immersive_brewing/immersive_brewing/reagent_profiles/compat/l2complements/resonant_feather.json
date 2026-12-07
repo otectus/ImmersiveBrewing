@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "l2complements"
+    }
+  ],
+  "priority": 100,
+  "selector": {
+    "items": [
+      "l2complements:resonant_feather"
+    ]
+  },
+  "preparation": {
+    "mode": "fibrous",
+    "duration_ticks": 260,
+    "endpoint": [
+      0.55,
+      0.75
+    ],
+    "pressure_limit": 0.6,
+    "overwork_threshold": 0.85
+  },
+  "reaction": {
+    "profile": "immersive_brewing:crystalline_bloom",
+    "addition_cooling": 0.05,
+    "foam_sensitivity": 0.8
+  }
+}

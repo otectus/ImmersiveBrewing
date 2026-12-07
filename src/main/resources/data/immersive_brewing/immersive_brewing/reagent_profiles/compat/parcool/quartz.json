@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "parcool"
+    }
+  ],
+  "priority": 100,
+  "selector": {
+    "items": [
+      "minecraft:quartz"
+    ]
+  },
+  "preparation": {
+    "mode": "crystalline",
+    "duration_ticks": 220,
+    "endpoint": [
+      0.6,
+      0.8
+    ],
+    "pressure_limit": 0.72,
+    "overwork_threshold": 0.88
+  },
+  "reaction": {
+    "profile": "immersive_brewing:aligning_glints",
+    "addition_cooling": 0.05,
+    "foam_sensitivity": 0.9
+  }
+}

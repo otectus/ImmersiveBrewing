@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "preset": "dense_sediment",
+  "visual_preset": "aligning_glints",
+  "accent": "#5AE2E8",
+  "display_name": "Crystalline Bloom",
+  "cue": "Grains bed down fast; sweep broad bottom arcs and settle patiently.",
+  "temperature": {
+    "ideal": [
+      0.48,
+      0.64
+    ]
+  },
+  "dose_kick": 0.36,
+  "agitation": {
+    "calm_ceiling": 0.58,
+    "overstir_gain": 0.75,
+    "minimum_circulation": 0.22,
+    "still_gain": 0.18,
+    "incorporation_rate": 0.66,
+    "posture": "bottom",
+    "posture_weight": 0.72
+  },
+  "heat_response": {
+    "onset": 0.8,
+    "growth": 0.55,
+    "decay": 0.35
+  },
+  "settling": {
+    "rest_decay": 0.28,
+    "rest_seconds": 4.5
+  }
+}

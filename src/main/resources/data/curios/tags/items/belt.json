@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    {
+      "id": "immersive_brewing:batch_carrier",
+      "required": false
+    }
+  ]
+}

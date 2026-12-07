@@ -4,6 +4,7 @@
   "target": "immersive_brewing:aligning_glints",
   "reaction": "aligning_glints",
   "temperature": {
+    "inertia": 1.0,
     "ideal": [
       0.44,
       0.58
@@ -11,8 +12,7 @@
     "workable": [
       0.32,
       0.72
-    ],
-    "inertia": 1.0
+    ]
   },
   "treatment": {
     "step_seconds": 9.0,

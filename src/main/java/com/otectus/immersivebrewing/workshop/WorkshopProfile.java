@@ -2,6 +2,7 @@ package com.otectus.immersivebrewing.workshop;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
+import com.otectus.immersivebrewing.data.BrewingDefinitions;
 import com.otectus.immersivebrewing.data.Json;
 import com.otectus.immersivebrewing.data.Selector;
 import com.otectus.immersivebrewing.minigame.preparation.PreparationMode;
@@ -43,8 +44,19 @@ public record WorkshopProfile(ResourceLocation id, Kind kind, int priority, Sele
     public record Preparation(PreparationMode material, List<String> operations, double requiredWork, double maxWorkPerTick,
                               double usefulLow, double usefulHigh, double endpointLow, double endpointHigh, double overworkStarts) {}
 
-    public record Brewing(ReactionFamily family, double idealLow, double idealHigh, double workLow, double workHigh, double inertia,
-                          double stepSeconds, double restSeconds) {}
+    public record Brewing(ResourceLocation familyId, @Nullable double[] explicitIdeal, @Nullable double[] explicitWorkable,
+                          double inertia, double stepSeconds, @Nullable Double explicitRestSeconds) {
+        public WorkshopProfiles.BrewingSpec resolve(BrewingDefinitions defs) {
+            ReactionFamilyDefinition family = defs.reactionFamily(familyId);
+            double[] ideal = explicitIdeal != null ? explicitIdeal : new double[] {family.idealLow(), family.idealHigh()};
+            double[] workable = explicitWorkable != null ? explicitWorkable
+                    : new double[] {Math.max(0.2, ideal[0] - 0.12), Math.min(0.95, ideal[1] + 0.14)};
+            // Guard in case an explicit workable from JSON does not contain a subsequently edited custom family ideal.
+            workable = new double[] {Math.min(workable[0], ideal[0]), Math.max(workable[1], ideal[1])};
+            double rest = explicitRestSeconds != null ? explicitRestSeconds : family.defaultRestSeconds();
+            return new WorkshopProfiles.BrewingSpec(family, ideal[0], ideal[1], workable[0], workable[1], inertia, stepSeconds, rest);
+        }
+    }
 
     public record Distillation(double headsEnd, double tailsStart, double runSeconds) {}
 
@@ -95,19 +107,26 @@ public record WorkshopProfile(ResourceLocation id, Kind kind, int priority, Sele
             case BREWING -> {
                 target = Json.id(json, "target");
                 String familyName = Json.optString(json, "reaction", "generic");
-                ReactionFamily family = ReactionFamily.parse(familyName);
-                if (family == null) throw new JsonParseException("reaction: unknown reaction family '" + familyName + "'");
+                ResourceLocation familyId = ReactionFamily.resolveId(familyName);
+                if (familyId == null) throw new JsonParseException("reaction: invalid reaction family id '" + familyName + "'");
                 JsonObject temperature = Json.optObject(json, "temperature");
-                double[] ideal = temperature.has("ideal") ? Json.range(temperature, "ideal", 0.2, 0.95) : new double[] {family.idealLow, family.idealHigh};
-                if (ideal[1] - ideal[0] < 0.06) throw new JsonParseException("temperature.ideal: narrower than 0.06 is not readable");
-                double[] workable = temperature.has("workable") ? Json.range(temperature, "workable", 0.15, 0.98)
-                        : new double[] {Math.max(0.2, ideal[0] - 0.12), Math.min(0.95, ideal[1] + 0.14)};
-                if (workable[0] > ideal[0] || workable[1] < ideal[1]) throw new JsonParseException("temperature.workable: must contain temperature.ideal");
+                double[] ideal = null;
+                if (temperature.has("ideal")) {
+                    ideal = Json.range(temperature, "ideal", 0.2, 0.95);
+                    if (ideal[1] - ideal[0] < 0.06) throw new JsonParseException("temperature.ideal: narrower than 0.06 is not readable");
+                }
+                double[] workable = null;
+                if (temperature.has("workable")) {
+                    workable = Json.range(temperature, "workable", 0.15, 0.98);
+                    if (ideal != null && (workable[0] > ideal[0] || workable[1] < ideal[1])) {
+                        throw new JsonParseException("temperature.workable: must contain temperature.ideal");
+                    }
+                }
                 double inertia = Json.number(temperature, "inertia", 1.0, 0.5, 2.0);
                 JsonObject treatment = Json.optObject(json, "treatment");
                 double step = Json.number(treatment, "step_seconds", 9.0, 3.0, 30.0);
-                double rest = Json.number(treatment, "rest_seconds", 3.0, 1.0, 10.0);
-                brewing = new Brewing(family, ideal[0], ideal[1], workable[0], workable[1], inertia, step, rest);
+                Double rest = treatment.has("rest_seconds") ? Json.number(treatment, "rest_seconds", 3.0, 1.0, 10.0) : null;
+                brewing = new Brewing(familyId, ideal, workable, inertia, step, rest);
             }
             case DISTILLATION -> {
                 target = Json.id(json, "target");

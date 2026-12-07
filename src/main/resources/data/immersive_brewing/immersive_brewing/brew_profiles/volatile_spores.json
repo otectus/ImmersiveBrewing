@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "infuse": {
+    "signature": "floating_motes",
+    "heat_band": [
+      0.36,
+      0.5
+    ],
+    "circulation_band": [
+      0.14,
+      0.38
+    ]
+  },
+  "disturbances": [
+    "cold_draft",
+    "burner_flare",
+    "surge"
+  ],
+  "inertia": 1.0,
+  "presentation": {
+    "accent": "#6FE89A",
+    "particle": "mote"
+  }
+}

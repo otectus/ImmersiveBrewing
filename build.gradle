@@ -91,8 +91,32 @@ minecraft {
     }
 }
 
+def extraJarEntries = []
+if (project.hasProperty('extraModJars')) {
+    project.property('extraModJars').toString().split('[,;]').eachWithIndex { raw, idx ->
+        def trimmed = raw.trim()
+        if (trimmed.isEmpty()) return
+        def jarFile = file(trimmed)
+        if (!jarFile.isFile()) {
+            throw new GradleException("extraModJars entry not found: ${jarFile.absolutePath}")
+        }
+        def safeName = jarFile.name.replaceAll('[^A-Za-z0-9._-]', '_')
+        def rev = Integer.toHexString(jarFile.absolutePath.hashCode()) + '-' + jarFile.length()
+        extraJarEntries << [idx: idx, file: jarFile, mod: safeName, rev: rev]
+    }
+}
+
 repositories {
     flatDir { dirs 'libs' }
+    extraJarEntries.each { entry ->
+        ivy {
+            name = "extraModJar_${entry.idx}"
+            url = entry.file.parentFile.toURI()
+            patternLayout { artifact entry.file.name }
+            metadataSources { artifact() }
+            content { includeModule 'extra_compat', entry.mod }
+        }
+    }
     // RPG Potions keeps its CurseForge file name (with spaces), which flatDir can not express; this maps
     // local:rpg_potions:<version> onto it.
     ivy {
@@ -188,6 +212,9 @@ dependencies {
             runtimeOnly fg.deobf(notation)
         }
     }
+    extraJarEntries.each { entry ->
+        runtimeOnly fg.deobf("extra_compat:${entry.mod}:${entry.rev}")
+    }
 
     testImplementation "org.junit.jupiter:junit-jupiter:${junit_version}"
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
@@ -217,6 +244,10 @@ tasks.named('processSmokeTestResources', ProcessResources).configure {
 
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
+}
+tasks.named('compileJava', JavaCompile).configure {
+    // Mixin 0.8.5's annotation processor is non-incremental: incremental builds without touched mixins omit the refmap.
+    options.incremental = false
 }
 
 test {

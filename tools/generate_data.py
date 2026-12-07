@@ -133,6 +133,60 @@ def reagent_profile(item):
 
 # ---- brew profiles: infuse (and optional settle) reactions ----
 ALL_DISTURBANCES = ['cold_draft', 'burner_flare', 'surge']
+BUILTIN_FAMILIES = [
+    'generic', 'light_foam', 'dense_sediment', 'delicate_shimmer',
+    'magma_streaks', 'suspended_bubbles', 'dark_whorls', 'aligning_glints', 'floating_motes',
+]
+CUSTOM_FAMILIES = {
+    'arcane_resonance': {
+        'schema_version': 1, 'preset': 'aligning_glints', 'visual_preset': 'aligning_glints',
+        'accent': '#8C64FF', 'display_name': 'Arcane Resonance',
+        'cue': 'Aetheric rings chime on surface folds; ease back once dissolved.',
+        'temperature': {'ideal': [0.42, 0.56]}, 'dose_kick': 0.34,
+        'agitation': {'calm_ceiling': 0.52, 'overstir_gain': 0.90, 'minimum_circulation': 0.16,
+                      'still_gain': 0.12, 'incorporation_rate': 0.72, 'posture': 'surface', 'posture_weight': 0.70},
+        'heat_response': {'onset': 0.72, 'growth': 0.70, 'decay': 0.35},
+        'settling': {'rest_decay': 0.36, 'rest_seconds': 3.5},
+    },
+    'viscous_ichor': {
+        'schema_version': 1, 'preset': 'magma_streaks', 'visual_preset': 'magma_streaks',
+        'accent': '#9E3452', 'display_name': 'Viscous Ichor',
+        'cue': 'Thick ichor pools below; sweep slowly across the base when warm.',
+        'temperature': {'ideal': [0.52, 0.68]}, 'dose_kick': 0.42,
+        'agitation': {'calm_ceiling': 0.62, 'overstir_gain': 0.65, 'minimum_circulation': 0.18,
+                      'still_gain': 0.15, 'incorporation_rate': 0.60, 'posture': 'bottom', 'posture_weight': 0.75},
+        'heat_response': {'onset': 0.84, 'growth': 0.55, 'decay': 0.32},
+        'settling': {'rest_decay': 0.30, 'rest_seconds': 4.0},
+    },
+    'volatile_spores': {
+        'schema_version': 1, 'preset': 'floating_motes', 'visual_preset': 'floating_motes',
+        'accent': '#6FE89A', 'display_name': 'Volatile Spores',
+        'cue': 'Spores skate on top; fold gently at the surface and guard heat.',
+        'temperature': {'ideal': [0.36, 0.50]}, 'dose_kick': 0.38,
+        'agitation': {'calm_ceiling': 0.44, 'overstir_gain': 1.15, 'minimum_circulation': 0.10,
+                      'still_gain': 0.08, 'incorporation_rate': 0.68, 'posture': 'surface', 'posture_weight': 0.65},
+        'heat_response': {'onset': 0.62, 'growth': 1.05, 'decay': 0.40},
+        'settling': {'rest_decay': 0.40, 'rest_seconds': 3.0},
+    },
+    'crystalline_bloom': {
+        'schema_version': 1, 'preset': 'dense_sediment', 'visual_preset': 'aligning_glints',
+        'accent': '#5AE2E8', 'display_name': 'Crystalline Bloom',
+        'cue': 'Grains bed down fast; sweep broad bottom arcs and settle patiently.',
+        'temperature': {'ideal': [0.48, 0.64]}, 'dose_kick': 0.36,
+        'agitation': {'calm_ceiling': 0.58, 'overstir_gain': 0.75, 'minimum_circulation': 0.22,
+                      'still_gain': 0.18, 'incorporation_rate': 0.66, 'posture': 'bottom', 'posture_weight': 0.72},
+        'heat_response': {'onset': 0.80, 'growth': 0.55, 'decay': 0.35},
+        'settling': {'rest_decay': 0.28, 'rest_seconds': 4.5},
+    },
+}
+
+
+def reaction_family_def(name):
+    if name in CUSTOM_FAMILIES:
+        return CUSTOM_FAMILIES[name]
+    return {'schema_version': 1, 'preset': name}
+
+
 BREW = {
     'generic': {'infuse': ('none', [0.46, 0.60], [0.25, 0.55]), 'accent': '#E8EEF8', 'particle': 'steam'},
     'light_foam': {'infuse': ('light_foam', [0.46, 0.60], [0.30, 0.58]), 'accent': '#F4F6FF', 'particle': 'foam'},
@@ -145,6 +199,13 @@ BREW = {
     'aligning_glints': {'infuse': ('aligning_glints', [0.44, 0.58], [0.20, 0.45]),
                         'settle': ('aligning_glints', [0.36, 0.48], [0.0, 0.22]), 'accent': '#FFF8C0', 'particle': 'glint'},
     'floating_motes': {'infuse': ('floating_motes', [0.44, 0.58], [0.15, 0.40]), 'accent': '#E8F0E0', 'particle': 'mote'},
+    'arcane_resonance': {'infuse': ('aligning_glints', [0.42, 0.56], [0.22, 0.46]),
+                         'settle': ('aligning_glints', [0.34, 0.46], [0.0, 0.20]), 'accent': '#8C64FF', 'particle': 'glint'},
+    'viscous_ichor': {'infuse': ('magma_streaks', [0.52, 0.68], [0.36, 0.64]),
+                      'settle': ('settle_clear', [0.32, 0.44], [0.0, 0.22]), 'accent': '#9E3452', 'particle': 'steam'},
+    'volatile_spores': {'infuse': ('floating_motes', [0.36, 0.50], [0.14, 0.38]), 'accent': '#6FE89A', 'particle': 'mote'},
+    'crystalline_bloom': {'infuse': ('dense_sediment', [0.48, 0.64], [0.28, 0.54]),
+                          'settle': ('aligning_glints', [0.36, 0.48], [0.0, 0.22]), 'accent': '#5AE2E8', 'particle': 'glint'},
 }
 
 
@@ -178,6 +239,10 @@ BREW_WORKSHOP = {
     'dark_whorls': ('dark_whorls', [0.42, 0.56], [0.30, 0.70], 8.0, 3.0),
     'aligning_glints': ('aligning_glints', [0.44, 0.58], [0.32, 0.72], 9.0, 4.0),
     'floating_motes': ('floating_motes', [0.44, 0.58], [0.32, 0.72], 9.0, 3.0),
+    'arcane_resonance': (f'{MOD}:arcane_resonance', None, None, 9.0, None),
+    'viscous_ichor': (f'{MOD}:viscous_ichor', None, None, 10.0, None),
+    'volatile_spores': (f'{MOD}:volatile_spores', None, None, 8.5, None),
+    'crystalline_bloom': (f'{MOD}:crystalline_bloom', None, None, 10.0, None),
 }
 
 
@@ -191,10 +256,16 @@ def preparation_workshop(item):
 
 def brewing_workshop(name):
     family, ideal, workable, step, rest = BREW_WORKSHOP[name]
+    temp = {'inertia': 1.0}
+    if ideal is not None:
+        temp['ideal'] = ideal
+    if workable is not None:
+        temp['workable'] = workable
+    treat = {'step_seconds': step}
+    if rest is not None:
+        treat['rest_seconds'] = rest
     return {'schema_version': 1, 'kind': 'brewing', 'target': f'{MOD}:{name}', 'reaction': family,
-            'temperature': {'ideal': ideal, 'workable': workable, 'inertia': 1.0},
-            'treatment': {'step_seconds': step, 'rest_seconds': rest},
-            'presentation': f'{MOD}:brewing/{name}'}
+            'temperature': temp, 'treatment': treat, 'presentation': f'{MOD}:brewing/{name}'}
 
 
 # ---- client presentation profiles (1.2.0 close-up workshop): how a batch looks, never what it costs or makes ----
@@ -210,6 +281,11 @@ PRESENTATION = {
     'dark_whorls': {'material': 'fibrous', 'liquid': {'clarity': 0.4, 'foam': '#D8D0E0'}, 'effects': {'bubbles': 0.4, 'steam': 0.4}},
     'aligning_glints': {'material': 'crystal', 'liquid': {'clarity': 0.9, 'foam': '#FFF8E0'}, 'effects': {'glints': 1.0, 'bubbles': 0.3}},
     'floating_motes': {'material': 'particulate', 'liquid': {'clarity': 0.9, 'foam': '#F0F8E8'}, 'effects': {'motes': 1.0, 'bubbles': 0.3}},
+    'arcane_resonance': {'material': 'crystal', 'liquid': {'clarity': 0.92, 'foam': '#DDD0FF', 'tint': '#7E54F0'}, 'effects': {'glints': 1.0, 'bubbles': 0.4}},
+    'viscous_ichor': {'material': 'paste', 'liquid': {'clarity': 0.42, 'foam': '#DFB8C4', 'tint': '#8C2845'}, 'effects': {'bubbles': 0.4, 'steam': 0.65}},
+    'volatile_spores': {'material': 'particulate', 'liquid': {'clarity': 0.85, 'foam': '#D8F8E2', 'tint': '#54CC80'}, 'effects': {'motes': 1.0, 'bubbles': 0.5}},
+    'crystalline_bloom': {'material': 'crystal', 'liquid': {'clarity': 0.78, 'foam': '#D6FAFA', 'tint': '#46CED8'},
+                          'effects': {'glints': 0.85, 'bubbles': 0.35}, 'fragments': {'count': 4, 'scale': 1.1}},
 }
 
 # How each core reagent arrives in the liquid (handoff 8.2): its family, a colour for grains and trails, a size.
@@ -321,6 +397,10 @@ FSE, REDSTONE, GLOWSTONE = 'minecraft:fermented_spider_eye', 'minecraft:redstone
 def mod_loaded(*mods):
     tests = [{'type': 'forge:mod_loaded', 'modid': m} for m in mods]
     return tests if len(tests) == 1 else [{'type': 'forge:or', 'values': tests}]
+
+
+def mods_all_loaded(*mods):
+    return [{'type': 'forge:mod_loaded', 'modid': m} for m in mods]
 
 
 def variants(base, reagent, potion, long_id=None, strong_id=None):
@@ -525,6 +605,699 @@ def compat_alembic(mod):
     }
 
 
+# ---- 1.4.1 extended mod integrations (Groups 2, 3, 4 & Wave 2) ----
+WATER = 'minecraft:water'
+AMETHYST_SHARD, AMETHYST_CLUSTER = 'minecraft:amethyst_shard', 'minecraft:amethyst_cluster'
+IRON_INGOT, GOLD_INGOT, COPPER_INGOT = 'minecraft:iron_ingot', 'minecraft:gold_ingot', 'minecraft:copper_ingot'
+
+
+def nsp(ns, base, reagent, name, long=True, strong=True, suffix='', long_prefix='long_', strong_prefix='strong_'):
+    out = [(base if ':' in base else f'{ns}:{base}', reagent, f'{ns}:{name}{suffix}')]
+    if long:
+        lname = f'{ns}:{name}{long_prefix}' if long_prefix.startswith('_') else f'{ns}:{long_prefix}{name}{suffix}'
+        out.append((f'{ns}:{name}{suffix}', REDSTONE, lname))
+    if strong:
+        sname = f'{ns}:{name}{strong_prefix}' if strong_prefix.startswith('_') else f'{ns}:{strong_prefix}{name}{suffix}'
+        out.append((f'{ns}:{name}{suffix}', GLOWSTONE, sname))
+    return out
+
+
+def abn(ns, base, reagent, name, long=True, strong=True):
+    return nsp(ns, base, reagent, name, long=long, strong=strong, long_prefix='_long', strong_prefix='_strong')
+
+
+def ftt(base, reagent, name, long=True, strong=True, suffix='_potion'):
+    return nsp('floral_tonics_and_tinctures', base, reagent, name, long=long, strong=strong,
+               suffix=suffix, long_prefix=f'{suffix}_long', strong_prefix=f'{suffix}_strong')
+
+
+def ars(base, reagent, name):
+    return nsp('ars_nouveau', base, reagent, name, suffix='_potion', long_prefix='_potion_long', strong_prefix='_potion_strong')
+
+
+def mu(base, reagent, name, long=True, strong=True):
+    return nsp('mythicupgrades', base, reagent, name, long=long, strong=strong)
+
+
+# Apothecary + Iron's Spellbooks conditional mana routes (only active when both mods are installed)
+APOTHECARY_IRONS_MIXES = (
+    [('irons_spellbooks:instant_mana_two', 'irons_spellbooks:arcane_essence', 'apothecary:mana_regeneration'),
+     ('apothecary:mana_regeneration', REDSTONE, 'apothecary:long_mana_regeneration'),
+     ('apothecary:mana_regeneration', GLOWSTONE, 'apothecary:strong_mana_regeneration'),
+     ('apothecary:mana_regeneration', 'irons_spellbooks:arcane_essence', 'apothecary:mana_exhaustion'),
+     ('apothecary:mana_exhaustion', REDSTONE, 'apothecary:long_mana_exhaustion'),
+     ('apothecary:mana_exhaustion', GLOWSTONE, 'apothecary:strong_mana_exhaustion')]
+)
+
+APOTHEOSIS_MIXES = (
+    nsp('apotheosis', AWKWARD, 'minecraft:shulker_shell', 'resistance')
+    + [('apotheosis:resistance', FSE, 'apotheosis:sundering'),
+       ('apotheosis:long_resistance', FSE, 'apotheosis:long_sundering'),
+       ('apotheosis:strong_resistance', FSE, 'apotheosis:strong_sundering'),
+       ('apotheosis:sundering', REDSTONE, 'apotheosis:long_sundering'),
+       ('apotheosis:sundering', GLOWSTONE, 'apotheosis:strong_sundering')]
+    + nsp('apotheosis', AWKWARD, 'minecraft:golden_apple', 'absorption')
+    + nsp('apotheosis', AWKWARD, 'minecraft:mushroom_stew', 'haste')
+    + [('apotheosis:haste', FSE, 'apotheosis:fatigue'),
+       ('apotheosis:long_haste', FSE, 'apotheosis:long_fatigue'),
+       ('apotheosis:strong_haste', FSE, 'apotheosis:strong_fatigue'),
+       ('apotheosis:fatigue', REDSTONE, 'apotheosis:long_fatigue'),
+       ('apotheosis:fatigue', GLOWSTONE, 'apotheosis:strong_fatigue'),
+       ('apotheosis:wither', REDSTONE, 'apotheosis:long_wither'),
+       ('apotheosis:wither', GLOWSTONE, 'apotheosis:strong_wither'),
+       (AWKWARD, 'minecraft:experience_bottle', 'apotheosis:knowledge'),
+       ('apotheosis:knowledge', REDSTONE, 'apotheosis:long_knowledge'),
+       ('apotheosis:knowledge', 'minecraft:experience_bottle', 'apotheosis:strong_knowledge'),
+       (AWKWARD, 'apotheosis:lucky_foot', 'minecraft:luck')]
+    + nsp('apotheosis', AWKWARD, 'minecraft:sweet_berries', 'vitality')
+    + [('apotheosis:vitality', FSE, 'apotheosis:grievous'),
+       ('apotheosis:long_vitality', FSE, 'apotheosis:long_grievous'),
+       ('apotheosis:strong_vitality', FSE, 'apotheosis:strong_grievous'),
+       ('apotheosis:grievous', REDSTONE, 'apotheosis:long_grievous'),
+       ('apotheosis:grievous', GLOWSTONE, 'apotheosis:strong_grievous'),
+       ('minecraft:slow_falling', FSE, 'apotheosis:levitation'),
+       ('apotheosis:levitation', 'minecraft:popped_chorus_fruit', 'apotheosis:flying'),
+       ('apotheosis:flying', REDSTONE, 'apotheosis:long_flying'),
+       ('apotheosis:long_flying', REDSTONE, 'apotheosis:extra_long_flying')]
+)
+
+ALEXSMOBS_MIXES = (
+    nsp('alexsmobs', 'minecraft:strength', 'alexsmobs:bear_fur', 'knockback_resistance')
+    + [('alexsmobs:lava_vision', REDSTONE, 'alexsmobs:long_lava_vision'),
+       ('alexsmobs:poison_resistance', 'alexsmobs:komodo_spit', 'alexsmobs:long_poison_resistance'),
+       ('minecraft:strong_swiftness', 'alexsmobs:gazelle_horn', 'alexsmobs:speed_iii')]
+    + nsp('alexsmobs', AWKWARD, 'alexsmobs:cockroach_wing', 'bug_pheromones', strong=False)
+    + nsp('alexsmobs', AWKWARD, 'alexsmobs:soul_heart', 'soulsteal')
+    + nsp('alexsmobs', AWKWARD, 'alexsmobs:dropbear_claw', 'clinging', strong=False)
+)
+
+ALEXSCAVES_MIXES = (
+    nsp('alexscaves', AWKWARD, 'alexscaves:ferrouslime_ball', 'magnetizing', strong=False)
+    + nsp('alexscaves', AWKWARD, 'alexscaves:lanternfish', 'deepsight', strong=False)
+    + nsp('alexscaves', AWKWARD, 'alexscaves:bioluminesscence', 'glowing', strong=False)
+    + nsp('alexscaves', AWKWARD, 'alexscaves:corrodent_teeth', 'haste')
+    + nsp('alexscaves', 'minecraft:strong_swiftness', 'alexscaves:sweet_tooth', 'sugar_rush', strong=False)
+)
+
+IRONS_MIXES = [
+    (AWKWARD, 'irons_spellbooks:arcane_essence', 'irons_spellbooks:instant_mana_one'),
+    ('irons_spellbooks:instant_mana_one', GLOWSTONE, 'irons_spellbooks:instant_mana_two'),
+    ('irons_spellbooks:instant_mana_two', AMETHYST_SHARD, 'irons_spellbooks:instant_mana_three'),
+    ('irons_spellbooks:instant_mana_three', AMETHYST_CLUSTER, 'irons_spellbooks:instant_mana_four'),
+]
+
+BREWING_NOTES_MIXES = [
+    (AWKWARD, 'minecraft:bamboo', 'brewing_notes:bamboo_infusion'),
+    ('brewing_notes:bamboo_infusion', 'minecraft:crafting_table', 'brewing_notes:builder'),
+    (AWKWARD, 'minecraft:glow_berries', 'brewing_notes:companion_sight'),
+    ('brewing_notes:companion_sight', REDSTONE, 'brewing_notes:long_companion_sight'),
+    (AWKWARD, IRON_INGOT, 'brewing_notes:iron_infusion'),
+    ('brewing_notes:iron_infusion', 'minecraft:golden_carrot', 'brewing_notes:miner'),
+    ('brewing_notes:miner', REDSTONE, 'brewing_notes:long_miner'),
+    (AWKWARD, 'minecraft:golden_apple', 'brewing_notes:lifeforce'),
+    ('brewing_notes:lifeforce', REDSTONE, 'brewing_notes:long_lifeforce'),
+    (AWKWARD, COPPER_INGOT, 'brewing_notes:magnetism'),
+    ('brewing_notes:magnetism', REDSTONE, 'brewing_notes:long_magnetism'),
+    (AWKWARD, 'minecraft:soul_sand', 'brewing_notes:soul_reaping'),
+    ('brewing_notes:soul_reaping', REDSTONE, 'brewing_notes:long_soul_reaping'),
+]
+# HomewardMixGuardMixin blocks splash/lingering brewing for movement/utility brewing_notes potions
+BREWING_NOTES_DRINK_ONLY = [
+    (AWKWARD, 'minecraft:gold_ingot', 'brewing_notes:gold_infusion'),
+    ('brewing_notes:gold_infusion', 'minecraft:chorus_fruit', 'brewing_notes:wormhole'),
+    (AWKWARD, 'minecraft:ender_pearl', 'brewing_notes:ender_infusion'),
+    ('brewing_notes:ender_infusion', AMETHYST_SHARD, 'brewing_notes:homeward'),
+    (AWKWARD, 'minecraft:chorus_fruit', 'brewing_notes:return'),
+    ('minecraft:leaping', 'minecraft:white_wool', 'brewing_notes:lightfoot'),
+    ('minecraft:regeneration', IRON_INGOT, 'brewing_notes:renewal'),
+    ('minecraft:leaping', 'minecraft:red_mushroom', 'brewing_notes:tiny'),
+]
+
+FTT_MIXES = (
+    [(AWKWARD, 'floral_tonics_and_tinctures:four_leaf_clover', 'minecraft:luck')]
+    + ftt(AWKWARD, 'minecraft:sculk', 'blindness', strong=False)
+    + ftt(AWKWARD, 'minecraft:nautilus_shell', 'dolphins_grace', strong=False)
+    + ftt(AWKWARD, 'minecraft:glow_ink_sac', 'glowing', strong=False)
+    + ftt(AWKWARD, 'minecraft:golden_apple', 'haste')
+    + ftt(AWKWARD, 'minecraft:chorus_flower', 'levitation')
+    + ftt(AWKWARD, 'minecraft:warped_wart_block', 'nausea', strong=False)
+    + ftt(AWKWARD, 'minecraft:wither_skeleton_skull', 'wither')
+    + [('floral_tonics_and_tinctures:resistance', REDSTONE, 'floral_tonics_and_tinctures:resistance_long'),
+       ('floral_tonics_and_tinctures:resistance', GLOWSTONE, 'floral_tonics_and_tinctures:resistance_strong'),
+       ('floral_tonics_and_tinctures:fiery', REDSTONE, 'floral_tonics_and_tinctures:fiery_long'),
+       ('floral_tonics_and_tinctures:floral_scent', REDSTONE, 'floral_tonics_and_tinctures:floral_scent_long'),
+       ('floral_tonics_and_tinctures:frosty', REDSTONE, 'floral_tonics_and_tinctures:frosty_long'),
+       ('floral_tonics_and_tinctures:gold_rush', REDSTONE, 'floral_tonics_and_tinctures:gold_rush_long'),
+       ('floral_tonics_and_tinctures:magic_resistance', REDSTONE, 'floral_tonics_and_tinctures:magic_resistance_long'),
+       ('floral_tonics_and_tinctures:prickly', REDSTONE, 'floral_tonics_and_tinctures:prickly_long'),
+       ('floral_tonics_and_tinctures:prickly', GLOWSTONE, 'floral_tonics_and_tinctures:prickly_strong'),
+       ('floral_tonics_and_tinctures:purifying', REDSTONE, 'floral_tonics_and_tinctures:purifying_long'),
+       ('floral_tonics_and_tinctures:wayfaring', REDSTONE, 'floral_tonics_and_tinctures:wayfaring_long')]
+)
+
+ARS_MIXES = (
+    [(WATER, 'ars_nouveau:abjuration_essence', AWKWARD),
+     (WATER, 'ars_nouveau:wilden_wing', 'minecraft:leaping'),
+     (WATER, 'ars_nouveau:wilden_horn', 'minecraft:strength'),
+     (WATER, 'ars_nouveau:wilden_spike', 'minecraft:long_water_breathing')]
+    + ars(AWKWARD, 'ars_nouveau:magebloom', 'spell_damage')
+    + ars(AWKWARD, 'ars_nouveau:sourceberry_bush', 'mana_regen')
+    + ars(AWKWARD, 'ars_nouveau:mendosteen_pod', 'recovery')
+    + ars(AWKWARD, 'ars_nouveau:bombegranate_pod', 'blasting')
+    + ars(AWKWARD, 'ars_nouveau:frostaya_pod', 'freezing')
+    + ars(AWKWARD, 'ars_nouveau:bastion_pod', 'shielding')
+)
+
+AUTUMNITY_MIXES = [(AWKWARD, 'autumnity:snail_goo', 'autumnity:extension')]
+
+UPGRADE_AQUATIC_MIXES = (
+    abn('upgrade_aquatic', AWKWARD, 'minecraft:cocoa_beans', 'restfulness', long=False)
+    + [('upgrade_aquatic:restfulness', FSE, 'upgrade_aquatic:insomnia'),
+       ('upgrade_aquatic:insomnia', GLOWSTONE, 'upgrade_aquatic:insomnia_strong')]
+    + abn('upgrade_aquatic', AWKWARD, 'upgrade_aquatic:lionfish', 'repellence')
+    + [('upgrade_aquatic:repellence', FSE, 'upgrade_aquatic:vibing'),
+       ('upgrade_aquatic:vibing', REDSTONE, 'upgrade_aquatic:vibing_long'),
+       ('upgrade_aquatic:vibing', GLOWSTONE, 'upgrade_aquatic:vibing_strong')]
+)
+
+ATMOSPHERIC_MIXES = (
+    abn('atmospheric', AWKWARD, 'atmospheric:aloe_leaves', 'relief')
+    + [('atmospheric:relief', FSE, 'atmospheric:worsening'),
+       ('atmospheric:worsening', REDSTONE, 'atmospheric:worsening_long'),
+       ('atmospheric:worsening', GLOWSTONE, 'atmospheric:worsening_strong')]
+)
+
+BUZZIER_BEES_MIXES = [
+    (AWKWARD, 'buzzier_bees:four_leaf_clover', 'minecraft:luck'),
+    ('minecraft:luck', REDSTONE, 'buzzier_bees:long_luck'),
+    ('minecraft:luck', GLOWSTONE, 'buzzier_bees:strong_luck'),
+    ('minecraft:luck', FSE, 'buzzier_bees:unluck'),
+    ('buzzier_bees:unluck', REDSTONE, 'buzzier_bees:long_unluck'),
+    ('buzzier_bees:unluck', GLOWSTONE, 'buzzier_bees:strong_unluck'),
+    ('buzzier_bees:long_luck', FSE, 'buzzier_bees:long_unluck'),
+    ('buzzier_bees:strong_luck', FSE, 'buzzier_bees:strong_unluck'),
+]
+
+CAVERNS_CHASMS_MIXES = [
+    (AWKWARD, 'caverns_and_chasms:bejeweled_pearl', 'caverns_and_chasms:rewind'),
+    ('caverns_and_chasms:rewind', REDSTONE, 'caverns_and_chasms:long_rewind'),
+    (AWKWARD, 'caverns_and_chasms:cavefish', 'caverns_and_chasms:blindness'),
+    ('caverns_and_chasms:blindness', REDSTONE, 'caverns_and_chasms:long_blindness'),
+    (AWKWARD, 'caverns_and_chasms:living_flesh', 'caverns_and_chasms:revenant'),
+    ('caverns_and_chasms:revenant', REDSTONE, 'caverns_and_chasms:long_revenant'),
+    ('caverns_and_chasms:revenant', GLOWSTONE, 'caverns_and_chasms:strong_revenant'),
+]
+
+BUMBLEZONE_MIXES = [
+    (AWKWARD, 'the_bumblezone:glistering_honey_crystal', 'minecraft:luck'),
+    (AWKWARD, 'the_bumblezone:bee_stinger', 'minecraft:long_poison'),
+    (AWKWARD, 'the_bumblezone:bee_soup', 'the_bumblezone:neurotoxin'),
+    ('the_bumblezone:neurotoxin', REDSTONE, 'the_bumblezone:long_neurotoxin'),
+]
+
+NETHERDEPTHS_MIXES = [
+    (AWKWARD, 'netherdepthsupgrade:lava_pufferfish', 'netherdepthsupgrade:lava_puffer_wither'),
+    ('netherdepthsupgrade:lava_puffer_wither', REDSTONE, 'netherdepthsupgrade:lava_puffer_long_wither'),
+    (AWKWARD, 'netherdepthsupgrade:eyeball', 'netherdepthsupgrade:lava_vision'),
+    (AWKWARD, 'netherdepthsupgrade:eyeball_fish', 'netherdepthsupgrade:lava_vision'),
+    ('netherdepthsupgrade:lava_vision', REDSTONE, 'netherdepthsupgrade:long_lava_vision'),
+    (AWKWARD, 'netherdepthsupgrade:obsidianfish', 'netherdepthsupgrade:obsidianfish_resistance'),
+    ('netherdepthsupgrade:obsidianfish_resistance', REDSTONE, 'netherdepthsupgrade:obsidianfish_long_resistance'),
+    ('netherdepthsupgrade:obsidianfish_resistance', GLOWSTONE, 'netherdepthsupgrade:obsidianfish_strong_resistance'),
+    (AWKWARD, 'netherdepthsupgrade:glowdine', 'netherdepthsupgrade:glowdine_glowing'),
+    ('netherdepthsupgrade:glowdine_glowing', REDSTONE, 'netherdepthsupgrade:glowdine_long_glowing'),
+]
+
+L2C_MIXES = (
+    nsp('l2complements', AWKWARD, 'l2complements:soul_flame', 'flame')
+    + nsp('l2complements', AWKWARD, 'l2complements:hard_ice', 'frozen', strong=False)
+    + nsp('l2complements', AWKWARD, 'l2complements:blackstone_core', 'stone_cage', strong=False)
+    + nsp('l2complements', AWKWARD, 'l2complements:cursed_droplet', 'curse', strong=False)
+    + nsp('l2complements', AWKWARD, 'l2complements:life_essence', 'cleanse', strong=False)
+    + [('minecraft:weakness', 'minecraft:magma_cream', 'l2complements:armor_reduce'),
+       ('minecraft:long_weakness', 'minecraft:magma_cream', 'l2complements:long_armor_reduce'),
+       ('minecraft:fire_resistance', FSE, 'l2complements:armor_reduce'),
+       ('minecraft:long_fire_resistance', FSE, 'l2complements:long_armor_reduce'),
+       ('l2complements:armor_reduce', REDSTONE, 'l2complements:long_armor_reduce'),
+       ('l2complements:armor_reduce', GLOWSTONE, 'l2complements:strong_armor_reduce')]
+    + nsp('l2complements', AWKWARD, 'l2complements:captured_shulker_bullet', 'levitation', strong=False)
+    + nsp('l2complements', AWKWARD, 'l2complements:explosion_shard', 'resistance')
+    + [(AWKWARD, 'l2complements:heirophant_green', 'l2complements:emerald_splash'),
+       ('l2complements:emerald_splash', 'l2complements:force_field', 'l2complements:long_emerald_splash'),
+       ('l2complements:emerald_splash', 'l2complements:resonant_feather', 'l2complements:strong_emerald_splash')]
+)
+
+MYTHIC_MIXES = (
+    mu(AWKWARD, 'mythicupgrades:aquamarine_crystal_shard', 'ice_shield')
+    + mu(AWKWARD, 'mythicupgrades:citrine_crystal_shard', 'static_field')
+    + mu(AWKWARD, 'mythicupgrades:topaz_crystal_shard', 'topaz_reaction')
+    + mu(AWKWARD, 'mythicupgrades:peridot_crystal_shard', 'miasma')
+    + mu(AWKWARD, 'mythicupgrades:ruby_crystal_shard', 'blood_thirst')
+    + mu(AWKWARD, 'mythicupgrades:sapphire_crystal_shard', 'damage_deflection')
+    + mu(AWKWARD, 'mythicupgrades:jade_crystal_shard', 'jade_aura')
+    + mu(AWKWARD, 'mythicupgrades:ametrine_crystal_shard', 'arcane_aura')
+    + mu(AWKWARD, 'mythicupgrades:necoium_ingot', 'necoium_share', strong=False)
+    + mu('mythicupgrades:ice_shield', FSE, 'ice_bomb')
+    + mu('mythicupgrades:ice_bomb', FSE, 'freeze')
+    + mu('mythicupgrades:static_field', FSE, 'charged')
+    + mu('mythicupgrades:miasma', FSE, 'lethal_incubation')
+)
+
+UNDERGARDEN_MIXES = (
+    nsp('undergarden', AWKWARD, 'undergarden:blood_globule', 'brittleness')
+    + nsp('undergarden', AWKWARD, 'undergarden:veil_mushroom', 'featherweight')
+    + nsp('undergarden', AWKWARD, 'undergarden:gloomgourd', 'virulent_resistance', strong=False)
+    + nsp('undergarden', AWKWARD, 'undergarden:droopvine_item', 'glowing', strong=False)
+)
+
+EIDOLON_MIXES = (
+    [(WATER, 'eidolon:fungus_sprouts', AWKWARD)]
+    + nsp('eidolon', AWKWARD, 'eidolon:wraith_heart', 'chilled', strong=False)
+    + nsp('eidolon', AWKWARD, 'eidolon:warped_sprouts', 'anchored', strong=False)
+    + nsp('eidolon', AWKWARD, 'minecraft:nautilus_shell', 'reinforced')
+    + nsp('eidolon', AWKWARD, 'eidolon:tattered_cloth', 'vulnerable')
+    + nsp('eidolon', AWKWARD, 'eidolon:death_essence', 'undeath', strong=False)
+    + nsp('eidolon', AWKWARD, 'eidolon:withered_heart', 'decay')
+)
+
+FORBIDDEN_MIXES = [(WATER, 'forbidden_arcanus:strange_root', AWKWARD)]
+MALUM_MIXES = [
+    (WATER, 'malum:rotting_essence', MUNDANE), (AWKWARD, 'malum:rotting_essence', 'minecraft:poison'),
+    (WATER, 'malum:astral_weave', MUNDANE), (AWKWARD, 'malum:astral_weave', 'minecraft:invisibility'),
+]
+
+SIZESHIFT_MIXES = (
+    abn('sizeshiftingpotions', 'minecraft:strength', 'minecraft:red_mushroom', 'growing')
+    + [('sizeshiftingpotions:growing', FSE, 'sizeshiftingpotions:widening'),
+       ('sizeshiftingpotions:growing_long', FSE, 'sizeshiftingpotions:widening_long'),
+       ('sizeshiftingpotions:growing_strong', FSE, 'sizeshiftingpotions:widening_strong')]
+    + abn('sizeshiftingpotions', 'minecraft:weakness', 'minecraft:brown_mushroom', 'shrinking')
+    + [('sizeshiftingpotions:shrinking', FSE, 'sizeshiftingpotions:thinning'),
+       ('sizeshiftingpotions:shrinking_long', FSE, 'sizeshiftingpotions:thinning_long'),
+       ('sizeshiftingpotions:shrinking_strong', FSE, 'sizeshiftingpotions:thinning_strong')]
+)
+
+CYCLIC_MIXES = [
+    (AWKWARD, 'minecraft:emerald', 'cyclic:haste'),
+    ('cyclic:haste', REDSTONE, 'cyclic:strong_haste'),
+    (AWKWARD, 'minecraft:clay', 'cyclic:stun'),
+    (AWKWARD, 'minecraft:dried_kelp_block', 'cyclic:swimspeed'),
+    ('minecraft:night_vision', 'minecraft:beetroot', 'cyclic:blind'),
+    ('minecraft:slow_falling', FSE, 'cyclic:levitation'),
+    ('minecraft:strength', IRON_INGOT, 'cyclic:resistance'),
+    ('minecraft:weakness', 'minecraft:nether_brick', 'cyclic:wither'),
+    ('minecraft:thick', 'minecraft:rotten_flesh', 'cyclic:hunger'),
+    ('cyclic:hunger', REDSTONE, 'cyclic:strong_hunger'),
+    (AWKWARD, 'minecraft:prismarine_shard', 'cyclic:waterwalk'),
+    ('minecraft:thick', 'minecraft:cod', 'cyclic:waterwalk'),
+    (AWKWARD, 'minecraft:snowball', 'cyclic:snowwalk'),
+    (AWKWARD, GOLD_INGOT, 'cyclic:butter'),
+    (AWKWARD, 'minecraft:ice', 'cyclic:frost_walker'),
+    (AWKWARD, 'minecraft:lapis_lazuli', 'cyclic:magnetic'),
+    ('minecraft:leaping', COPPER_INGOT, 'cyclic:gravity'),
+    (AWKWARD, AMETHYST_SHARD, 'cyclic:reach_distance'),
+    (AWKWARD, 'minecraft:pointed_dripstone', 'cyclic:attack_range'),
+    ('cyclic:gravity', FSE, 'cyclic:antigravity'),
+    ('minecraft:strong_healing', 'minecraft:chorus_fruit', 'cyclic:flight'),
+]
+
+DAVES_MIXES = [('minecraft:invisibility', GLOWSTONE, 'davespotioneering:strong_invisibility')]
+
+EXTENDED_COMPAT = {
+    'apotheosis': (CONTAINERS, APOTHEOSIS_MIXES, {
+        'resistance': 'crystalline_bloom', 'sundering': 'dark_whorls', 'absorption': 'delicate_shimmer',
+        'haste': 'light_foam', 'fatigue': 'dark_whorls', 'wither': 'viscous_ichor', 'knowledge': 'arcane_resonance',
+        'luck': 'arcane_resonance', 'vitality': 'delicate_shimmer', 'grievous': 'viscous_ichor',
+        'levitation': 'volatile_spores', 'flying': 'arcane_resonance',
+    }),
+    'alexsmobs': (['potion'], ALEXSMOBS_MIXES, {
+        'knockback_resistance': 'dense_sediment', 'lava_vision': 'magma_streaks', 'poison_resistance': 'viscous_ichor',
+        'speed_iii': 'light_foam', 'bug_pheromones': 'volatile_spores', 'soulsteal': 'viscous_ichor',
+        'clinging': 'viscous_ichor',
+    }),
+    'alexscaves': (['potion'], ALEXSCAVES_MIXES, {
+        'magnetizing': 'crystalline_bloom', 'deepsight': 'arcane_resonance', 'glowing': 'aligning_glints',
+        'haste': 'volatile_spores', 'sugar_rush': 'volatile_spores',
+    }),
+    'irons_spellbooks': (CONTAINERS, IRONS_MIXES, {'instant_mana_one': 'arcane_resonance', 'instant_mana_two': 'arcane_resonance',
+                                                    'instant_mana_three': 'arcane_resonance', 'instant_mana_four': 'arcane_resonance'}),
+    'brewing_notes': (CONTAINERS, BREWING_NOTES_MIXES, {
+        'bamboo_infusion': 'volatile_spores', 'builder': 'crystalline_bloom', 'companion_sight': 'arcane_resonance',
+        'iron_infusion': 'crystalline_bloom', 'miner': 'crystalline_bloom', 'lifeforce': 'delicate_shimmer',
+        'magnetism': 'crystalline_bloom', 'soul_reaping': 'viscous_ichor', 'gold_infusion': 'arcane_resonance',
+        'wormhole': 'arcane_resonance', 'ender_infusion': 'arcane_resonance', 'homeward': 'arcane_resonance',
+        'return': 'floating_motes', 'lightfoot': 'light_foam', 'renewal': 'delicate_shimmer', 'tiny': 'volatile_spores',
+    }),
+    'floral_tonics_and_tinctures': (CONTAINERS, FTT_MIXES, {
+        'luck': 'volatile_spores', 'blindness_potion': 'dark_whorls', 'dolphins_grace_potion': 'suspended_bubbles',
+        'glowing_potion': 'aligning_glints', 'haste_potion': 'light_foam', 'levitation_potion': 'floating_motes',
+        'nausea_potion': 'volatile_spores', 'wither_potion': 'dark_whorls', 'resistance': 'crystalline_bloom',
+        'fiery': 'magma_streaks', 'floral_scent': 'volatile_spores', 'frosty': 'crystalline_bloom',
+        'gold_rush': 'light_foam', 'magic_resistance': 'arcane_resonance', 'prickly': 'volatile_spores',
+        'purifying': 'delicate_shimmer', 'wayfaring': 'floating_motes',
+    }),
+    'ars_nouveau': (CONTAINERS, ARS_MIXES, {
+        'awkward': 'arcane_resonance', 'leaping': 'floating_motes', 'strength': 'dense_sediment',
+        'water_breathing': 'suspended_bubbles', 'spell_damage': 'arcane_resonance', 'mana_regen': 'arcane_resonance',
+        'recovery': 'delicate_shimmer', 'blasting': 'magma_streaks', 'freezing': 'crystalline_bloom', 'shielding': 'arcane_resonance',
+    }),
+    'autumnity': (CONTAINERS, AUTUMNITY_MIXES, {'extension': 'volatile_spores'}),
+    'upgrade_aquatic': (CONTAINERS, UPGRADE_AQUATIC_MIXES, {
+        'restfulness': 'delicate_shimmer', 'insomnia': 'dark_whorls', 'repellence': 'volatile_spores', 'vibing': 'volatile_spores',
+    }),
+    'atmospheric': (CONTAINERS, ATMOSPHERIC_MIXES, {'relief': 'volatile_spores', 'worsening': 'dark_whorls'}),
+    'buzzier_bees': (CONTAINERS, BUZZIER_BEES_MIXES, {'luck': 'volatile_spores', 'unluck': 'dark_whorls'}),
+    'caverns_and_chasms': (CONTAINERS, CAVERNS_CHASMS_MIXES, {
+        'rewind': 'crystalline_bloom', 'blindness': 'dark_whorls', 'revenant': 'viscous_ichor',
+    }),
+    'the_bumblezone': (CONTAINERS, BUMBLEZONE_MIXES, {
+        'luck': 'viscous_ichor', 'poison': 'viscous_ichor', 'neurotoxin': 'viscous_ichor',
+    }),
+    'netherdepthsupgrade': (CONTAINERS, NETHERDEPTHS_MIXES, {
+        'lava_puffer_wither': 'viscous_ichor', 'lava_puffer_long_wither': 'viscous_ichor',
+        'lava_vision': 'magma_streaks', 'obsidianfish_resistance': 'dense_sediment', 'obsidianfish_long_resistance': 'dense_sediment',
+        'obsidianfish_strong_resistance': 'dense_sediment', 'glowdine_glowing': 'aligning_glints', 'glowdine_long_glowing': 'aligning_glints',
+    }),
+    'l2complements': (CONTAINERS, L2C_MIXES, {
+        'flame': 'magma_streaks', 'frozen': 'crystalline_bloom', 'stone_cage': 'crystalline_bloom',
+        'curse': 'dark_whorls', 'cleanse': 'delicate_shimmer', 'armor_reduce': 'dark_whorls',
+        'levitation': 'arcane_resonance', 'resistance': 'crystalline_bloom', 'emerald_splash': 'crystalline_bloom',
+    }),
+    'mythicupgrades': (CONTAINERS, MYTHIC_MIXES, {
+        'ice_shield': 'crystalline_bloom', 'ice_bomb': 'crystalline_bloom', 'freeze': 'crystalline_bloom',
+        'static_field': 'crystalline_bloom', 'charged': 'arcane_resonance', 'topaz_reaction': 'crystalline_bloom',
+        'miasma': 'volatile_spores', 'lethal_incubation': 'dark_whorls', 'blood_thirst': 'viscous_ichor',
+        'damage_deflection': 'crystalline_bloom', 'jade_aura': 'crystalline_bloom', 'arcane_aura': 'arcane_resonance',
+        'necoium_share': 'crystalline_bloom',
+    }),
+    'undergarden': (CONTAINERS, UNDERGARDEN_MIXES, {
+        'brittleness': 'viscous_ichor', 'featherweight': 'volatile_spores',
+        'virulent_resistance': 'viscous_ichor', 'glowing': 'aligning_glints',
+    }),
+    'eidolon': (CONTAINERS, EIDOLON_MIXES, {
+        'awkward': 'arcane_resonance', 'chilled': 'crystalline_bloom', 'anchored': 'arcane_resonance',
+        'reinforced': 'crystalline_bloom', 'vulnerable': 'dark_whorls', 'undeath': 'arcane_resonance', 'decay': 'dark_whorls',
+    }),
+    'forbidden_arcanus': (CONTAINERS, FORBIDDEN_MIXES, {'awkward': 'arcane_resonance'}),
+    'malum': (CONTAINERS, MALUM_MIXES, {'mundane': 'arcane_resonance', 'poison': 'viscous_ichor', 'invisibility': 'arcane_resonance'}),
+    'sizeshiftingpotions': (['potion'], SIZESHIFT_MIXES, {
+        'growing': 'volatile_spores', 'shrinking': 'volatile_spores', 'widening': 'volatile_spores', 'thinning': 'volatile_spores',
+    }),
+    'cyclic': (['potion'], CYCLIC_MIXES, {
+        'haste': 'light_foam', 'stun': 'dense_sediment', 'swimspeed': 'suspended_bubbles', 'blind': 'dark_whorls',
+        'levitation': 'floating_motes', 'resistance': 'dense_sediment', 'wither': 'dark_whorls', 'hunger': 'viscous_ichor',
+        'waterwalk': 'suspended_bubbles', 'snowwalk': 'floating_motes', 'butter': 'light_foam', 'frost_walker': 'crystalline_bloom',
+        'magnetic': 'crystalline_bloom', 'gravity': 'dense_sediment', 'reach_distance': 'arcane_resonance',
+        'attack_range': 'crystalline_bloom', 'antigravity': 'floating_motes', 'flight': 'arcane_resonance',
+    }),
+    'enigmaticlegacy': ([], [], {'recall': 'arcane_resonance', 'twisted': 'viscous_ichor'}),
+    'davespotioneering': (['potion'], DAVES_MIXES, {'invisibility': 'aligning_glints', 'milk': 'light_foam'}),
+}
+
+# Custom non-PotionItem, conditional, or container-conversion routes that go beyond uniform (Potion, Item -> Potion)
+EXTENDED_EXTRA_PLANS = [
+    # Apotheosis wither fork (SKULL_FRAGMENT if registered vs vanilla wither_skeleton_skull fallback)
+    *[('apotheosis', f'apotheosis/{c}/awkward__skull_fragment',
+       mods_all_loaded('apotheosis') + [{'type': 'forge:item_exists', 'item': 'apotheosis:skull_fragment'}],
+       {'item': f'minecraft:{c}', 'potion': AWKWARD, 'match': 'canonical'},
+       {'item': 'apotheosis:skull_fragment'}, 'infuse', 'effect',
+       {'item': f'minecraft:{c}', 'potion': 'apotheosis:wither'}, 'viscous_ichor', 'apotheosis:compat/apotheosis/skull_fragment')
+      for c in CONTAINERS],
+    *[('apotheosis', f'apotheosis/{c}/awkward__wither_skeleton_skull',
+       mods_all_loaded('apotheosis') + [{'type': 'forge:not', 'value': {'type': 'forge:item_exists', 'item': 'apotheosis:skull_fragment'}}],
+       {'item': f'minecraft:{c}', 'potion': AWKWARD, 'match': 'canonical'},
+       {'item': 'minecraft:wither_skeleton_skull'}, 'infuse', 'effect',
+       {'item': f'minecraft:{c}', 'potion': 'apotheosis:wither'}, 'viscous_ichor', 'apotheosis:compat/apotheosis/wither_skeleton_skull')
+      for c in CONTAINERS],
+    # Brewing Refined drink-only routes (HomewardMixGuardMixin blocks splash/lingering)
+    *[('brewing_notes', f'brewing_notes/potion/{src.split(":")[1]}__{reagent.split(":")[1]}', mod_loaded('brewing_notes'),
+       {'item': 'minecraft:potion', 'potion': src, 'match': 'canonical'}, {'item': reagent},
+       'settle' if reagent in (REDSTONE, GLOWSTONE) else 'infuse', 'effect',
+       {'item': 'minecraft:potion', 'potion': dst},
+       EXTENDED_COMPAT['brewing_notes'][2].get(dst.split(':')[1], 'arcane_resonance'), None)
+      for src, reagent, dst in BREWING_NOTES_DRINK_ONLY],
+    # Alex's Mobs custom bottles & non-PotionItem poison_bottle
+    ('alexsmobs', 'alexsmobs/custom/lava_bottle__bone_serpent_tooth', mod_loaded('alexsmobs'),
+     {'item': 'alexsmobs:lava_bottle', 'match': 'canonical'}, {'item': 'alexsmobs:bone_serpent_tooth'},
+     'infuse', 'effect', {'item': 'minecraft:potion', 'potion': 'alexsmobs:lava_vision'}, 'magma_streaks', None),
+    ('alexsmobs', 'alexsmobs/custom/poison__rattlesnake_rattle', mod_loaded('alexsmobs'),
+     {'item': 'minecraft:potion', 'potion': 'minecraft:poison', 'match': 'canonical'}, {'item': 'alexsmobs:rattlesnake_rattle'},
+     'infuse', 'effect', {'item': 'alexsmobs:poison_bottle', 'match': 'canonical'}, 'viscous_ichor', None),
+    ('alexsmobs', 'alexsmobs/custom/poison_bottle__centipede_leg', mod_loaded('alexsmobs'),
+     {'item': 'alexsmobs:poison_bottle', 'match': 'canonical'}, {'item': 'alexsmobs:centipede_leg'},
+     'infuse', 'effect', {'item': 'minecraft:potion', 'potion': 'alexsmobs:poison_resistance'}, 'viscous_ichor', None),
+    ('alexsmobs', 'alexsmobs/custom/komodo_spit_bottle__centipede_leg', mod_loaded('alexsmobs'),
+     {'item': 'alexsmobs:komodo_spit_bottle', 'match': 'canonical'}, {'item': 'alexsmobs:centipede_leg'},
+     'infuse', 'effect', {'item': 'minecraft:potion', 'potion': 'alexsmobs:poison_resistance'}, 'viscous_ichor', None),
+    # Forbidden & Arcanus aureal_bottle + #forge:gunpowder -> splash_aureal_bottle
+    ('forbidden_arcanus', 'forbidden_arcanus/custom/aureal_bottle__gunpowder', mod_loaded('forbidden_arcanus'),
+     {'item': 'forbidden_arcanus:aureal_bottle', 'match': 'canonical'}, {'tag': 'forge:gunpowder'},
+     'settle', 'container', {'item': 'forbidden_arcanus:splash_aureal_bottle', 'match': 'canonical'}, 'arcane_resonance', None),
+    # Enigmatic Legacy custom standalone potion bottles
+    ('enigmaticlegacy', 'enigmaticlegacy/custom/awkward__ender_eye', mod_loaded('enigmaticlegacy'),
+     {'item': 'minecraft:potion', 'potion': AWKWARD, 'match': 'canonical'}, {'item': 'minecraft:ender_eye'},
+     'infuse', 'effect', {'item': 'enigmaticlegacy:recall_potion', 'match': 'canonical'}, 'arcane_resonance', None),
+    ('enigmaticlegacy', 'enigmaticlegacy/custom/recall_potion__twisted_heart', mod_loaded('enigmaticlegacy'),
+     {'item': 'enigmaticlegacy:recall_potion', 'match': 'canonical'}, {'item': 'enigmaticlegacy:twisted_heart'},
+     'infuse', 'effect', {'item': 'enigmaticlegacy:twisted_potion', 'match': 'canonical'}, 'viscous_ichor', None),
+    # Dave's Potioneering milk splash/lingering upgrades
+    ('davespotioneering', 'davespotioneering/container/milk_splash', mod_loaded('davespotioneering'),
+     {'item': 'minecraft:potion', 'potion': 'davespotioneering:milk', 'match': 'canonical'}, {'item': 'minecraft:gunpowder'},
+     'settle', 'container', {'item': 'minecraft:splash_potion', 'potion': 'davespotioneering:milk'}, 'light_foam', None),
+    ('davespotioneering', 'davespotioneering/container/milk_lingering', mod_loaded('davespotioneering'),
+     {'item': 'minecraft:splash_potion', 'potion': 'davespotioneering:milk', 'match': 'canonical'}, {'item': 'minecraft:dragon_breath'},
+     'settle', 'container', {'item': 'minecraft:lingering_potion', 'potion': 'davespotioneering:milk'}, 'light_foam', None),
+    ('davespotioneering', 'davespotioneering/container/milk_lingering_direct', mod_loaded('davespotioneering'),
+     {'item': 'minecraft:potion', 'potion': 'davespotioneering:milk', 'match': 'canonical'}, {'item': 'minecraft:dragon_breath'},
+     'settle', 'container', {'item': 'minecraft:lingering_potion', 'potion': 'davespotioneering:milk'}, 'light_foam', None),
+    # Generic preservation routes: Floral Tonics tonic -> potion, Caverns & Chasms spinel container upgrades
+    ('floral_tonics_and_tinctures', 'floral_tonics_and_tinctures/container/tonic_to_potion', mod_loaded('floral_tonics_and_tinctures'),
+     {'item': 'floral_tonics_and_tinctures:tonic', 'match': 'item'}, {'item': 'minecraft:nether_wart'},
+     'bloom', 'container', {'item': 'minecraft:potion', 'potion': 'same'}, 'volatile_spores', None),
+    ('caverns_and_chasms', 'caverns_and_chasms/container/tether_potion', mod_loaded('caverns_and_chasms'),
+     {'item': 'minecraft:potion', 'match': 'item'}, {'item': 'caverns_and_chasms:spinel'},
+     'settle', 'container', {'item': 'caverns_and_chasms:tether_potion', 'potion': 'same'}, 'crystalline_bloom', None),
+    ('caverns_and_chasms', 'caverns_and_chasms/container/impact_potion', mod_loaded('caverns_and_chasms'),
+     {'item': 'minecraft:splash_potion', 'match': 'item'}, {'item': 'caverns_and_chasms:spinel'},
+     'settle', 'container', {'item': 'caverns_and_chasms:impact_potion', 'potion': 'same'}, 'crystalline_bloom', None),
+    ('caverns_and_chasms', 'caverns_and_chasms/container/trail_potion', mod_loaded('caverns_and_chasms'),
+     {'item': 'minecraft:lingering_potion', 'match': 'item'}, {'item': 'caverns_and_chasms:spinel'},
+     'settle', 'container', {'item': 'caverns_and_chasms:trail_potion', 'potion': 'same'}, 'crystalline_bloom', None),
+    ('caverns_and_chasms', 'caverns_and_chasms/container/tether_to_impact', mod_loaded('caverns_and_chasms'),
+     {'item': 'caverns_and_chasms:tether_potion', 'match': 'item'}, {'item': 'minecraft:gunpowder'},
+     'settle', 'container', {'item': 'caverns_and_chasms:impact_potion', 'potion': 'same'}, 'crystalline_bloom', None),
+    ('caverns_and_chasms', 'caverns_and_chasms/container/impact_to_trail', mod_loaded('caverns_and_chasms'),
+     {'item': 'caverns_and_chasms:impact_potion', 'match': 'item'}, {'item': 'minecraft:dragon_breath'},
+     'settle', 'container', {'item': 'caverns_and_chasms:trail_potion', 'potion': 'same'}, 'crystalline_bloom', None),
+    *[('caverns_and_chasms', f'caverns_and_chasms/subtle/{cid.split(":")[1]}', mod_loaded('caverns_and_chasms'),
+       {'item': cid, 'match': 'item'}, {'item': 'caverns_and_chasms:turquoise'},
+       'settle', 'modifier', {'item': cid, 'match': 'item'}, 'crystalline_bloom', None)
+      for cid in ('minecraft:potion', 'minecraft:splash_potion', 'minecraft:lingering_potion',
+                  'caverns_and_chasms:tether_potion', 'caverns_and_chasms:impact_potion', 'caverns_and_chasms:trail_potion')],
+]
+
+# Reagent profiles for all 1.4.1 mods: (mods_tuple, preparation_mode_or_None, family, cooling, priority, extra_conditions)
+EXTENDED_REAGENTS = {
+    # Apotheosis (95 on shared vanilla items so Apothecary's 100 takes precedence when both are installed)
+    'apotheosis:lucky_foot': (('apotheosis',), 'fibrous', 'arcane_resonance', 0.06, 100, None),
+    'apotheosis:skull_fragment': (('apotheosis',), 'brittle', 'viscous_ichor', 0.06, 100, [{'type': 'forge:item_exists', 'item': 'apotheosis:skull_fragment'}]),
+    'minecraft:shulker_shell': (('apotheosis',), 'brittle', 'crystalline_bloom', 0.08, 95, None),
+    'minecraft:mushroom_stew': (('apotheosis',), 'liquid', 'light_foam', 0.05, 95, None),
+    'minecraft:experience_bottle': (('apotheosis',), 'liquid', 'arcane_resonance', 0.05, 95, None),
+    'minecraft:sweet_berries': (('apotheosis',), 'soft', 'delicate_shimmer', 0.06, 95, None),
+    'minecraft:popped_chorus_fruit': (('apotheosis',), 'brittle', 'arcane_resonance', 0.06, 95, None),
+    # Alex's Mobs
+    'alexsmobs:bear_fur': (('alexsmobs',), 'fibrous', 'dense_sediment', 0.06, 100, None),
+    'alexsmobs:bone_serpent_tooth': (('alexsmobs',), 'brittle', 'magma_streaks', 0.05, 100, None),
+    'alexsmobs:rattlesnake_rattle': (('alexsmobs',), 'brittle', 'viscous_ichor', 0.06, 100, None),
+    'alexsmobs:centipede_leg': (('alexsmobs',), 'fibrous', 'viscous_ichor', 0.06, 100, None),
+    'alexsmobs:komodo_spit': (('alexsmobs',), 'liquid', 'viscous_ichor', 0.05, 100, None),
+    'alexsmobs:gazelle_horn': (('alexsmobs',), 'brittle', 'light_foam', 0.06, 100, None),
+    'alexsmobs:cockroach_wing': (('alexsmobs',), 'fibrous', 'volatile_spores', 0.05, 100, None),
+    'alexsmobs:soul_heart': (('alexsmobs',), 'soft', 'viscous_ichor', 0.07, 100, None),
+    'alexsmobs:dropbear_claw': (('alexsmobs',), 'brittle', 'viscous_ichor', 0.06, 100, None),
+    # Alex's Caves
+    'alexscaves:ferrouslime_ball': (('alexscaves',), 'liquid', 'crystalline_bloom', 0.06, 100, None),
+    'alexscaves:lanternfish': (('alexscaves',), 'soft', 'arcane_resonance', 0.07, 100, None),
+    'alexscaves:bioluminesscence': (('alexscaves',), 'soft', 'aligning_glints', 0.06, 100, None),
+    'alexscaves:corrodent_teeth': (('alexscaves',), 'brittle', 'volatile_spores', 0.06, 100, None),
+    'alexscaves:sweet_tooth': (('alexscaves',), 'crystalline', 'volatile_spores', 0.05, 100, None),
+    # Iron's Spellbooks
+    'irons_spellbooks:arcane_essence': (('irons_spellbooks',), 'crystalline', 'arcane_resonance', 0.05, 100, None),
+    # Brewing Refined (brewing_notes)
+    'minecraft:bamboo': (('brewing_notes',), 'fibrous', 'volatile_spores', 0.06, 95, None),
+    'minecraft:crafting_table': (('brewing_notes',), None, 'crystalline_bloom', 0.08, 95, None),
+    'minecraft:glow_berries': (('brewing_notes',), 'soft', 'arcane_resonance', 0.06, 95, None),
+    'minecraft:soul_sand': (('brewing_notes',), 'crystalline', 'viscous_ichor', 0.06, 95, None),
+    'minecraft:ender_pearl': (('brewing_notes',), 'crystalline', 'arcane_resonance', 0.06, 95, None),
+    'minecraft:chorus_fruit': (('brewing_notes', 'cyclic'), 'soft', 'arcane_resonance', 0.06, 95, None),
+    'minecraft:white_wool': (('brewing_notes',), 'fibrous', 'light_foam', 0.05, 95, None),
+    'minecraft:red_mushroom': (('brewing_notes', 'sizeshiftingpotions'), 'soft', 'volatile_spores', 0.05, 95, None),
+    # Size Shifting Potions (useNetherFungus=false default)
+    'minecraft:brown_mushroom': (('sizeshiftingpotions',), 'soft', 'volatile_spores', 0.05, 95, None),
+    # Floral Tonics & Tinctures
+    'floral_tonics_and_tinctures:four_leaf_clover': (('floral_tonics_and_tinctures',), 'fibrous', 'volatile_spores', 0.05, 100, None),
+    'minecraft:sculk': (('floral_tonics_and_tinctures',), 'soft', 'dark_whorls', 0.06, 95, None),
+    'minecraft:nautilus_shell': (('floral_tonics_and_tinctures', 'eidolon'), 'brittle', 'suspended_bubbles', 0.07, 95, None),
+    'minecraft:glow_ink_sac': (('floral_tonics_and_tinctures',), 'liquid', 'aligning_glints', 0.05, 95, None),
+    'minecraft:chorus_flower': (('floral_tonics_and_tinctures',), 'fibrous', 'floating_motes', 0.06, 95, None),
+    'minecraft:warped_wart_block': (('floral_tonics_and_tinctures',), 'soft', 'volatile_spores', 0.07, 95, None),
+    # Ars Nouveau
+    'ars_nouveau:abjuration_essence': (('ars_nouveau',), 'crystalline', 'arcane_resonance', 0.04, 100, None),
+    'ars_nouveau:magebloom': (('ars_nouveau',), 'fibrous', 'arcane_resonance', 0.06, 100, None),
+    'ars_nouveau:sourceberry_bush': (('ars_nouveau',), 'soft', 'arcane_resonance', 0.06, 100, None),
+    'ars_nouveau:mendosteen_pod': (('ars_nouveau',), 'soft', 'delicate_shimmer', 0.06, 100, None),
+    'ars_nouveau:bombegranate_pod': (('ars_nouveau',), 'brittle', 'magma_streaks', 0.06, 100, None),
+    'ars_nouveau:frostaya_pod': (('ars_nouveau',), 'crystalline', 'crystalline_bloom', 0.07, 100, None),
+    'ars_nouveau:bastion_pod': (('ars_nouveau',), 'brittle', 'arcane_resonance', 0.07, 100, None),
+    'ars_nouveau:wilden_wing': (('ars_nouveau',), 'fibrous', 'floating_motes', 0.06, 100, None),
+    'ars_nouveau:wilden_horn': (('ars_nouveau',), 'brittle', 'dense_sediment', 0.06, 100, None),
+    'ars_nouveau:wilden_spike': (('ars_nouveau',), 'brittle', 'suspended_bubbles', 0.06, 100, None),
+    # Abnormals
+    'autumnity:snail_goo': (('autumnity',), 'liquid', 'volatile_spores', 0.05, 100, None),
+    'upgrade_aquatic:lionfish': (('upgrade_aquatic',), 'soft', 'volatile_spores', 0.08, 100, None),
+    'minecraft:cocoa_beans': (('upgrade_aquatic',), 'brittle', 'delicate_shimmer', 0.05, 95, None),
+    'atmospheric:aloe_leaves': (('atmospheric',), 'fibrous', 'volatile_spores', 0.06, 100, None),
+    'buzzier_bees:four_leaf_clover': (('buzzier_bees',), 'fibrous', 'volatile_spores', 0.05, 100, None),
+    'caverns_and_chasms:bejeweled_pearl': (('caverns_and_chasms',), 'crystalline', 'crystalline_bloom', 0.06, 100, None),
+    'caverns_and_chasms:cavefish': (('caverns_and_chasms',), 'soft', 'dark_whorls', 0.07, 100, None),
+    'caverns_and_chasms:living_flesh': (('caverns_and_chasms',), 'soft', 'viscous_ichor', 0.07, 100, None),
+    'caverns_and_chasms:spinel': (('caverns_and_chasms',), 'crystalline', 'crystalline_bloom', 0.04, 100, None),
+    'caverns_and_chasms:turquoise': (('caverns_and_chasms',), 'crystalline', 'crystalline_bloom', 0.04, 100, None),
+    # Bumblezone
+    'the_bumblezone:glistering_honey_crystal': (('the_bumblezone',), 'crystalline', 'viscous_ichor', 0.06, 100, None),
+    'the_bumblezone:bee_stinger': (('the_bumblezone',), 'brittle', 'viscous_ichor', 0.05, 100, None),
+    'the_bumblezone:bee_soup': (('the_bumblezone',), 'liquid', 'viscous_ichor', 0.06, 100, None),
+    # Nether Depths Upgrade
+    'netherdepthsupgrade:lava_pufferfish': (('netherdepthsupgrade',), 'soft', 'viscous_ichor', 0.06, 100, None),
+    'netherdepthsupgrade:eyeball': (('netherdepthsupgrade',), 'soft', 'magma_streaks', 0.05, 100, None),
+    'netherdepthsupgrade:eyeball_fish': (('netherdepthsupgrade',), 'soft', 'magma_streaks', 0.06, 100, None),
+    'netherdepthsupgrade:obsidianfish': (('netherdepthsupgrade',), 'brittle', 'dense_sediment', 0.06, 100, None),
+    'netherdepthsupgrade:glowdine': (('netherdepthsupgrade',), 'soft', 'aligning_glints', 0.06, 100, None),
+    # L2Complements
+    'l2complements:soul_flame': (('l2complements',), 'crystalline', 'magma_streaks', 0.04, 100, None),
+    'l2complements:hard_ice': (('l2complements',), 'crystalline', 'crystalline_bloom', 0.12, 100, None),
+    'l2complements:blackstone_core': (('l2complements',), 'brittle', 'crystalline_bloom', 0.08, 100, None),
+    'l2complements:cursed_droplet': (('l2complements',), 'liquid', 'dark_whorls', 0.06, 100, None),
+    'l2complements:life_essence': (('l2complements',), 'crystalline', 'delicate_shimmer', 0.06, 100, None),
+    'l2complements:captured_shulker_bullet': (('l2complements',), None, 'arcane_resonance', 0.06, 100, None),
+    'l2complements:explosion_shard': (('l2complements',), 'brittle', 'crystalline_bloom', 0.05, 100, None),
+    'l2complements:heirophant_green': (('l2complements',), 'crystalline', 'crystalline_bloom', 0.06, 100, None),
+    'l2complements:force_field': (('l2complements',), None, 'crystalline_bloom', 0.05, 100, None),
+    'l2complements:resonant_feather': (('l2complements',), 'fibrous', 'crystalline_bloom', 0.05, 100, None),
+    # Mythic Upgrades
+    'mythicupgrades:aquamarine_crystal_shard': (('mythicupgrades',), 'crystalline', 'crystalline_bloom', 0.07, 100, None),
+    'mythicupgrades:citrine_crystal_shard': (('mythicupgrades',), 'crystalline', 'crystalline_bloom', 0.06, 100, None),
+    'mythicupgrades:topaz_crystal_shard': (('mythicupgrades',), 'crystalline', 'crystalline_bloom', 0.06, 100, None),
+    'mythicupgrades:peridot_crystal_shard': (('mythicupgrades',), 'crystalline', 'volatile_spores', 0.06, 100, None),
+    'mythicupgrades:ruby_crystal_shard': (('mythicupgrades',), 'crystalline', 'viscous_ichor', 0.06, 100, None),
+    'mythicupgrades:sapphire_crystal_shard': (('mythicupgrades',), 'crystalline', 'crystalline_bloom', 0.06, 100, None),
+    'mythicupgrades:jade_crystal_shard': (('mythicupgrades',), 'crystalline', 'crystalline_bloom', 0.06, 100, None),
+    'mythicupgrades:ametrine_crystal_shard': (('mythicupgrades',), 'crystalline', 'arcane_resonance', 0.06, 100, None),
+    'mythicupgrades:necoium_ingot': (('mythicupgrades',), None, 'crystalline_bloom', 0.07, 100, None),
+    # Undergarden
+    'undergarden:blood_globule': (('undergarden',), 'soft', 'viscous_ichor', 0.06, 100, None),
+    'undergarden:veil_mushroom': (('undergarden',), 'soft', 'volatile_spores', 0.06, 100, None),
+    'undergarden:gloomgourd': (('undergarden',), 'soft', 'viscous_ichor', 0.07, 100, None),
+    'undergarden:droopvine_item': (('undergarden',), 'fibrous', 'aligning_glints', 0.05, 100, None),
+    # Eidolon
+    'eidolon:fungus_sprouts': (('eidolon',), 'fibrous', 'arcane_resonance', 0.05, 100, None),
+    'eidolon:wraith_heart': (('eidolon',), 'soft', 'crystalline_bloom', 0.08, 100, None),
+    'eidolon:warped_sprouts': (('eidolon',), 'fibrous', 'arcane_resonance', 0.05, 100, None),
+    'eidolon:tattered_cloth': (('eidolon',), 'fibrous', 'dark_whorls', 0.05, 100, None),
+    'eidolon:death_essence': (('eidolon',), 'crystalline', 'arcane_resonance', 0.06, 100, None),
+    'eidolon:withered_heart': (('eidolon',), 'soft', 'dark_whorls', 0.06, 100, None),
+    # Forbidden & Arcanus / Malum / Enigmatic Legacy
+    'forbidden_arcanus:strange_root': (('forbidden_arcanus',), 'fibrous', 'arcane_resonance', 0.05, 100, None),
+    'malum:rotting_essence': (('malum',), 'soft', 'viscous_ichor', 0.06, 100, None),
+    'malum:astral_weave': (('malum',), 'fibrous', 'arcane_resonance', 0.05, 100, None),
+    'enigmaticlegacy:astral_dust': (('enigmaticlegacy',), 'crystalline', 'arcane_resonance', 0.05, 100, None),
+    'enigmaticlegacy:twisted_heart': (('enigmaticlegacy',), 'soft', 'viscous_ichor', 0.07, 100, None),
+    # Cyclic vanilla-item reagents (95 so shipped integrations keep priority)
+    'minecraft:emerald': (('cyclic',), 'crystalline', 'light_foam', 0.06, 95, None),
+    'minecraft:clay': (('cyclic',), None, 'dense_sediment', 0.08, 95, None),
+    'minecraft:dried_kelp_block': (('cyclic',), None, 'suspended_bubbles', 0.08, 95, None),
+    'minecraft:beetroot': (('cyclic',), 'fibrous', 'dark_whorls', 0.06, 95, None),
+    'minecraft:nether_brick': (('cyclic',), 'brittle', 'dark_whorls', 0.07, 95, None),
+    'minecraft:rotten_flesh': (('cyclic',), 'soft', 'viscous_ichor', 0.06, 95, None),
+    'minecraft:prismarine_shard': (('cyclic',), 'crystalline', 'suspended_bubbles', 0.06, 95, None),
+    'minecraft:cod': (('cyclic',), 'soft', 'suspended_bubbles', 0.07, 95, None),
+    'minecraft:snowball': (('cyclic',), None, 'floating_motes', 0.10, 95, None),
+    'minecraft:ice': (('cyclic',), None, 'crystalline_bloom', 0.12, 95, None),
+    'minecraft:pointed_dripstone': (('cyclic',), 'brittle', 'crystalline_bloom', 0.07, 95, None),
+}
+
+# Verified finite non-instant effects for 1.4.1 integrations (duration scales within [0.80, 1.20]).
+# Instant effects (irons_spellbooks:instant_mana, upgrade_aquatic:insomnia/restfulness,
+# davespotioneering:milk, the_bumblezone:wrath_of_the_hive) are intentionally metadata_only.
+EXTENDED_EFFECTS = {
+    'apotheosis': ('duration', ['attributeslib:sundering', 'attributeslib:knowledge', 'attributeslib:vitality',
+                                'attributeslib:grievous', 'attributeslib:flying']),
+    'alexsmobs': ('duration', ['alexsmobs:knockback_resistance', 'alexsmobs:lava_vision', 'alexsmobs:poison_resistance',
+                               'alexsmobs:bug_pheromones', 'alexsmobs:soulsteal', 'alexsmobs:clinging']),
+    'alexscaves': ('duration', ['alexscaves:magnetizing', 'alexscaves:deepsight', 'alexscaves:sugar_rush']),
+    'irons_spellbooks': ('metadata_only', ['irons_spellbooks:instant_mana']),
+    'brewing_notes': ('duration', [
+        'brewing_notes:builders_reach', 'brewing_notes:companion_sight', 'brewing_notes:iron_guard',
+        'brewing_notes:lifeforce', 'brewing_notes:lightfoot', 'brewing_notes:magnetism',
+        'brewing_notes:miners_haste', 'brewing_notes:small', 'brewing_notes:soul_reaping',
+    ]),
+    'floral_tonics_and_tinctures': ('duration', [
+        'floral_tonics_and_tinctures:fiery', 'floral_tonics_and_tinctures:floral_scent',
+        'floral_tonics_and_tinctures:frosty', 'floral_tonics_and_tinctures:gold_rush',
+        'floral_tonics_and_tinctures:magic_resistance', 'floral_tonics_and_tinctures:prickly',
+        'floral_tonics_and_tinctures:purifying', 'floral_tonics_and_tinctures:volatility',
+        'floral_tonics_and_tinctures:wayfaring',
+    ]),
+    'ars_nouveau': ('duration', [
+        'ars_nouveau:spell_damage', 'ars_nouveau:mana_regen', 'ars_nouveau:recovery',
+        'ars_nouveau:blasting', 'ars_nouveau:freezing', 'ars_nouveau:shielding',
+    ]),
+    'autumnity': ('duration', ['autumnity:extension']),
+    'upgrade_aquatic': ('duration', ['upgrade_aquatic:repellence', 'upgrade_aquatic:vibing']),
+    'atmospheric': ('duration', ['atmospheric:relief', 'atmospheric:worsening']),
+    'buzzier_bees': ('duration', ['minecraft:unluck']),
+    'caverns_and_chasms': ('duration', ['caverns_and_chasms:rewind', 'caverns_and_chasms:vampirism']),
+    'the_bumblezone': ('duration', ['the_bumblezone:paralyzed']),
+    'netherdepthsupgrade': ('duration', ['netherdepthsupgrade:lava_vision']),
+    'l2complements': ('duration', [
+        'l2complements:flame', 'l2complements:frozen', 'l2complements:stone_cage',
+        'l2complements:curse', 'l2complements:cleanse', 'l2complements:armor_reduce', 'l2complements:emerald_splash',
+    ]),
+    'mythicupgrades': ('duration', [
+        'mythicupgrades:ice_shield', 'mythicupgrades:ice_bomb', 'mythicupgrades:freeze',
+        'mythicupgrades:static_field', 'mythicupgrades:charged', 'mythicupgrades:topaz_reaction',
+        'mythicupgrades:miasma', 'mythicupgrades:lethal_incubation', 'mythicupgrades:blood_thirst',
+        'mythicupgrades:damage_deflection', 'mythicupgrades:jade_aura', 'mythicupgrades:arcane_aura',
+        'mythicupgrades:necoium_share',
+    ]),
+    'undergarden': ('duration', ['undergarden:brittleness', 'undergarden:featherweight', 'undergarden:virulent_resistance']),
+    'eidolon': ('duration', ['eidolon:chilled', 'eidolon:anchored', 'eidolon:reinforced', 'eidolon:vulnerable', 'eidolon:undeath']),
+    'sizeshiftingpotions': ('duration', [
+        'sizeshiftingpotions:growing', 'sizeshiftingpotions:shrinking',
+        'sizeshiftingpotions:widening', 'sizeshiftingpotions:thinning',
+    ]),
+    'cyclic': ('duration', [
+        'cyclic:stun', 'cyclic:swimspeed', 'cyclic:waterwalk', 'cyclic:snowwalk', 'cyclic:butter',
+        'cyclic:frost_walker', 'cyclic:magnetic', 'cyclic:gravity', 'cyclic:reach_distance',
+        'cyclic:attack_range', 'cyclic:antigravity', 'cyclic:flight',
+    ]),
+    'davespotioneering': ('metadata_only', ['davespotioneering:milk']),
+}
+
+EXTENDED_ALEMBIC_SKIP = {'malum', 'forbidden_arcanus', 'enigmaticlegacy'}
+
+
+def extended_family(mod, potion):
+    table = EXTENDED_COMPAT[mod][2]
+    key = potion.split(':')[1]
+    if key in table:
+        return table[key]
+    stem = key.removeprefix('extra_').removeprefix('long_').removeprefix('strong_')
+    stem = stem.removesuffix('_long').removesuffix('_strong').removesuffix('_potion')
+    return table.get(stem) or table.get(f'{stem}_potion', 'arcane_resonance')
+
+
 def compat_files():
     out = {}
     for mod, (containers, mixes, _) in COMPAT.items():
@@ -538,6 +1311,97 @@ def compat_files():
         out[DATA / f'{MOD}/effect_policies/compat/{mod}.json'] = compat_effect_policy(mod)
     for item in COMPAT_REAGENTS:
         out[DATA / f'{MOD}/reagent_profiles/{compat_profile_id(item).split(":")[1]}.json'] = compat_reagent_profile(item)
+
+    # Conditional Apothecary + Iron's Spellbooks routes
+    both = mods_all_loaded('apothecary', 'irons_spellbooks')
+    for src, reagent, dst in APOTHECARY_IRONS_MIXES:
+        phase, rl = compat_role(reagent)
+        step = {'reagent': {'item': reagent}, 'phase': phase, 'role': rl}
+        if reagent == 'irons_spellbooks:arcane_essence':
+            step['preparation_profile'] = f'{MOD}:compat/irons_spellbooks/arcane_essence'
+        slug = f'irons_{src.split(":")[1]}__{reagent.split(":")[1]}'
+        path = DATA / f'recipes/compat/apothecary/potion/{slug}.json'
+        assert path not in out, path
+        out[path] = {
+            'conditions': both, 'type': f'{MOD}:infusion', 'schema_version': 1, 'adapter': f'{MOD}:forge_registry',
+            'input': {'item': 'minecraft:potion', 'potion': src, 'match': 'canonical'}, 'steps': [step],
+            'expected_output': {'item': 'minecraft:potion', 'potion': dst},
+            'batch': {'max_servings': 6, 'servings_per_reagent': 3}, 'brew_profile': f'{MOD}:arcane_resonance',
+        }
+    out[DATA / f'{MOD}/effect_policies/compat/apothecary/irons_mana.json'] = {
+        'schema_version': 1, 'conditions': both, 'priority': 0,
+        'effects': ['apothecary:mana_regeneration', 'apothecary:mana_exhaustion'],
+        'quality_mode': 'duration', 'minimum_multiplier': 0.80, 'maximum_multiplier': 1.20,
+        'allow_amplifier_change': False, 'allow_infinite_duration_change': False,
+    }
+
+    # Extended 1.4.1 mod packs under compat/<modid>/
+    for item, (mods, mode, fam, cooling, prio, extra_cond) in EXTENDED_REAGENTS.items():
+        pid = f'compat/{mods[0]}/{item.split(":")[1]}'
+        conds = mod_loaded(*mods) + (extra_cond or [])
+        prof = {'schema_version': 1, 'conditions': conds, 'priority': prio, 'selector': {'items': [item]}}
+        sens = 1.0
+        if mode:
+            dur, endp, lim, over, sens = PREP[mode]
+            prof['preparation'] = {'mode': mode, 'duration_ticks': dur, 'endpoint': endp,
+                                   'pressure_limit': lim, 'overwork_threshold': over}
+        prof['reaction'] = {'profile': f'{MOD}:{fam}', 'addition_cooling': cooling, 'foam_sensitivity': sens}
+        p_path = DATA / f'{MOD}/reagent_profiles/{pid}.json'
+        assert p_path not in out, p_path
+        out[p_path] = prof
+
+    for mod, (containers, mixes, _) in EXTENDED_COMPAT.items():
+        for container in containers:
+            for src, reagent, dst in mixes:
+                phase, rl = compat_role(reagent)
+                step = {'reagent': {'item': reagent}, 'phase': phase, 'role': rl}
+                if rl in ('effect', 'corruption'):
+                    if reagent in EXTENDED_REAGENTS and EXTENDED_REAGENTS[reagent][1]:
+                        owner = EXTENDED_REAGENTS[reagent][0][0]
+                        step['preparation_profile'] = f'{MOD}:compat/{owner}/{reagent.split(":")[1]}'
+                    elif reagent in COMPAT_REAGENTS and COMPAT_REAGENTS[reagent][1]:
+                        step['preparation_profile'] = compat_profile_id(reagent)
+                    elif reagent.removeprefix('minecraft:') in PREPARABLE:
+                        step['preparation_profile'] = f'{MOD}:{reagent.removeprefix("minecraft:")}'
+                prefix = 'water_' if src == WATER else (src.split(':')[1] + '__')
+                path = DATA / f'recipes/compat/{mod}/{container}/{prefix}{reagent.split(":")[1]}.json'
+                assert path not in out, path
+                out[path] = {
+                    'conditions': mod_loaded(mod), 'type': f'{MOD}:infusion', 'schema_version': 1,
+                    'adapter': f'{MOD}:forge_registry',
+                    'input': {'item': f'minecraft:{container}', 'potion': src, 'match': 'canonical'},
+                    'steps': [step], 'expected_output': {'item': f'minecraft:{container}', 'potion': dst},
+                    'batch': {'max_servings': 6, 'servings_per_reagent': 3},
+                    'brew_profile': f'{MOD}:{extended_family(mod, dst)}',
+                }
+        if mod not in EXTENDED_ALEMBIC_SKIP:
+            for kind, recipe in compat_alembic(mod).items():
+                out[DATA / f'recipes/compat/{mod}/{kind}.json'] = recipe
+
+    for mod, rel, conds, inp, reag, phase, rl, exp_out, fam, prep_prof in EXTENDED_EXTRA_PLANS:
+        step = {'reagent': reag, 'phase': phase, 'role': rl}
+        if prep_prof:
+            step['preparation_profile'] = prep_prof
+        elif 'item' in reag and reag['item'] in EXTENDED_REAGENTS and EXTENDED_REAGENTS[reag['item']][1]:
+            owner = EXTENDED_REAGENTS[reag['item']][0][0]
+            step['preparation_profile'] = f'{MOD}:compat/{owner}/{reag["item"].split(":")[1]}'
+        path = DATA / f'recipes/compat/{rel}.json'
+        assert path not in out, path
+        out[path] = {
+            'conditions': conds, 'type': f'{MOD}:infusion', 'schema_version': 1, 'adapter': f'{MOD}:forge_registry',
+            'input': inp, 'steps': [step], 'expected_output': exp_out,
+            'batch': {'max_servings': 6, 'servings_per_reagent': 3}, 'brew_profile': f'{MOD}:{fam}',
+        }
+
+    for mod, (mode, effects) in EXTENDED_EFFECTS.items():
+        pol_path = DATA / f'{MOD}/effect_policies/compat/{mod}.json'
+        assert pol_path not in out, pol_path
+        out[pol_path] = {
+            'schema_version': 1, 'conditions': mod_loaded(mod), 'priority': 0,
+            'effects': effects, 'quality_mode': mode,
+            'minimum_multiplier': 0.80, 'maximum_multiplier': 1.20,
+            'allow_amplifier_change': False, 'allow_infinite_duration_change': False,
+        }
     return out
 
 
@@ -572,12 +1436,45 @@ ADVANCEMENTS = {
 }
 
 # ---- tags ----
+CARRIER_STORABLE_OPTIONAL = [
+    'apotheosis:potion_charm',
+    'alexsmobs:lava_bottle', 'alexsmobs:poison_bottle', 'alexsmobs:komodo_spit_bottle',
+    'irons_spellbooks:evasion_elixir', 'irons_spellbooks:greater_evasion_elixir',
+    'irons_spellbooks:invisibility_elixir', 'irons_spellbooks:greater_invisibility_elixir',
+    'irons_spellbooks:oakskin_elixir', 'irons_spellbooks:greater_oakskin_elixir',
+    'irons_spellbooks:greater_healing_potion', 'irons_spellbooks:netherward_tincture',
+    'irons_spellbooks:tincture_of_forgetfulness', 'irons_spellbooks:blood_vial',
+    'irons_spellbooks:ice_venom_vial', 'irons_spellbooks:lightning_bottle',
+    'floral_tonics_and_tinctures:tonic', 'floral_tonics_and_tinctures:tincture',
+    'reliquary:potion', 'reliquary:splash_potion', 'reliquary:lingering_potion',
+    'reliquary:aphrodite_potion', 'reliquary:fertile_potion', 'reliquary:angelheart_vial',
+    'ars_nouveau:potion_flask', 'ars_nouveau:potion_flask_extend_time', 'ars_nouveau:potion_flask_amplify',
+    'botania:brew_vial', 'botania:brew_flask', 'botania:vial', 'botania:flask', 'botania:incense_stick',
+    'bloodmagic:alchemy_flask', 'bloodmagic:alchemy_flask_throwable', 'bloodmagic:alchemy_flask_lingering',
+    'thermal:potion_infuser', 'thermal:potion_quiver',
+    'potionbundles:potion_bundle', 'potionbundles:splash_potion_bundle', 'potionbundles:lingering_potion_bundle',
+    'caverns_and_chasms:tether_potion', 'caverns_and_chasms:impact_potion', 'caverns_and_chasms:trail_potion',
+    'forbidden_arcanus:aureal_bottle', 'forbidden_arcanus:splash_aureal_bottle',
+    'enigmaticlegacy:common_potion', 'enigmaticlegacy:common_potion_splash', 'enigmaticlegacy:common_potion_lingering',
+    'enigmaticlegacy:ultimate_potion', 'enigmaticlegacy:ultimate_potion_splash', 'enigmaticlegacy:ultimate_potion_lingering',
+    'enigmaticlegacy:recall_potion', 'enigmaticlegacy:redemption_potion', 'enigmaticlegacy:twisted_potion',
+    'enigmaticlegacy:wormhole_potion',
+    'herbalbrews:flask', 'herbalbrews:green_tea', 'herbalbrews:black_tea', 'herbalbrews:hibiscus_tea',
+    'herbalbrews:lavender_tea', 'herbalbrews:oolong_tea', 'herbalbrews:rooibos_tea',
+    'herbalbrews:yerba_mate_tea', 'herbalbrews:coffee', 'herbalbrews:milk_coffee',
+    'hexalia:rustic_bottle', 'hexalia:brew_of_arachnid_grace', 'hexalia:brew_of_bloodlust',
+    'hexalia:brew_of_daybloom', 'hexalia:brew_of_gravebloom', 'hexalia:brew_of_hollow_silence',
+    'hexalia:brew_of_homestead', 'hexalia:brew_of_siphon', 'hexalia:brew_of_slimewalker',
+    'hexalia:brew_of_spikeskin',
+    'elixirum:elixir',
+]
+
 TAGS = {
     'items/brewing_paddles': [f'{MOD}:wooden_brewing_paddle', f'{MOD}:iron_brewing_paddle'],
     'items/burner_fuel': ['minecraft:blaze_powder'],
     # Shulker boxes need no entry: their items already refuse to fit inside container items.
     'items/carrier_excluded': [f'{MOD}:recovery_batch', f'{MOD}:batch_carrier', 'minecraft:bundle'],
-    'items/carrier_storable': [],
+    'items/carrier_storable': [{'id': item_id, 'required': False} for item_id in CARRIER_STORABLE_OPTIONAL],
 }
 VANILLA_TAGS = {
     'blocks/mineable/pickaxe': [f'{MOD}:apothecary_mortar', f'{MOD}:brewers_kettle', f'{MOD}:alembic'],
@@ -921,6 +1818,8 @@ def files():
         'batch': {'max_servings': 6, 'servings_per_reagent': 3}}
     for item in list(PREPARABLE) + list(UNPREPARED):
         out[DATA / f'{MOD}/reagent_profiles/{item}.json'] = reagent_profile(item)
+    for name in BUILTIN_FAMILIES + list(CUSTOM_FAMILIES):
+        out[DATA / f'{MOD}/reaction_families/{name}.json'] = reaction_family_def(name)
     for name in BREW:
         out[DATA / f'{MOD}/brew_profiles/{name}.json'] = brew_profile(name)
     for item in PREPARABLE:

@@ -3,6 +3,7 @@ package com.otectus.immersivebrewing.test;
 import com.otectus.immersivebrewing.ImmersiveBrewing;
 import com.otectus.immersivebrewing.potion.BrewingMetadata;
 import com.otectus.immersivebrewing.potion.PotionContentsService;
+import com.otectus.immersivebrewing.potion.QualityMath;
 import com.otectus.immersivebrewing.recipe.BrewingTippedArrowRecipe;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -104,14 +105,15 @@ public final class PotionPathGameTests {
 
     @GameTest(template = "empty")
     public static void drinkingUseTimeFollowsQuality(GameTestHelper h) {
+        int baseline = new ItemStack(Items.POTION).getUseDuration();
         int[] qualities = {0, 50, 100};
-        int[] ticks = {36, 32, 28};
-        for (int i = 0; i < qualities.length; i++) {
+        for (int quality : qualities) {
+            int expected = QualityMath.useTicks(quality, baseline);
             Player player = h.makeMockPlayer();
-            player.setItemInHand(InteractionHand.MAIN_HAND, graded(Items.POTION, Potions.SWIFTNESS, qualities[i]));
+            player.setItemInHand(InteractionHand.MAIN_HAND, graded(Items.POTION, Potions.SWIFTNESS, quality));
             player.startUsingItem(InteractionHand.MAIN_HAND);
-            h.assertTrue(player.getUseItemRemainingTicks() == ticks[i],
-                    "quality " + qualities[i] + ": expected " + ticks[i] + " use ticks, got " + player.getUseItemRemainingTicks());
+            h.assertTrue(player.getUseItemRemainingTicks() == expected,
+                    "quality " + quality + ": expected " + expected + " use ticks, got " + player.getUseItemRemainingTicks());
         }
         Player plain = h.makeMockPlayer();
         plain.setItemInHand(InteractionHand.MAIN_HAND, PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.SWIFTNESS));

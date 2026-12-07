@@ -10,9 +10,11 @@ import com.otectus.immersivebrewing.client.workshop.ClientWorkshop;
 import com.otectus.immersivebrewing.client.workshop.WorkshopCamera;
 import com.otectus.immersivebrewing.client.workshop.WorkshopScreen;
 import com.otectus.immersivebrewing.config.ClientConfig;
+import com.otectus.immersivebrewing.data.BrewingDefinitions;
 import com.otectus.immersivebrewing.network.ModNetwork;
 import com.otectus.immersivebrewing.network.packet.PlanListS2C;
 import com.otectus.immersivebrewing.network.packet.StartBrewC2S;
+import com.otectus.immersivebrewing.workshop.ReactionFamilyDefinition;
 import com.otectus.immersivebrewing.workshop.WorkshopAction;
 import com.otectus.immersivebrewing.workshop.WorkshopParts;
 import net.minecraft.client.Minecraft;
@@ -23,6 +25,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -179,6 +182,7 @@ public final class MultiplayerSmokeTest {
         switch (ROLE) {
             case "brewer" -> brewer(mc);
             case "observer" -> observer(mc);
+            case "custom_family" -> customFamily(mc);
             default -> probe(mc);
         }
     }
@@ -284,6 +288,55 @@ public final class MultiplayerSmokeTest {
         close(mc, "shared");
         add("shared_done", ticks(2), () -> say(mc, "smoketest:observer:done-shared"));
         add("shared_done_sent", ticks(20), () -> {});
+    }
+
+    // ---- custom_family ----
+
+    private static void customFamily(Minecraft mc) {
+        ResourceLocation familyId = new ResourceLocation("example_alchemy", "gentle_eddies");
+        add("custom_family_synced", () -> BrewingDefinitions.client().reactionFamilies().containsKey(familyId), () -> {
+            ReactionFamilyDefinition def = BrewingDefinitions.client().reactionFamilies().get(familyId);
+            checks.put("custom_family_received", def != null && "Gentle Eddies".equals(def.displayName())
+                    && "floating_motes".equals(def.visualPreset().serialized())
+                    && def.cue() != null && def.cue().contains("Soft slow eddies"));
+            var choice = BrewingDefinitions.client().reagentProfile(Items.SUGAR, null, null);
+            var brewId = choice != null ? choice.value().reaction().profile() : null;
+            var brew = brewId != null ? BrewingDefinitions.client().brewProfiles().get(brewId) : null;
+            checks.put("sugar_override_synced", choice != null && choice.value().operatorOverride()
+                    && "serverconfig:reagents.mappings[0]".equals(choice.value().provenance())
+                    && brew != null && brew.accentColor() == 0x5AB89C);
+        });
+        teleport(mc, "workshop", 25, -60, 27);
+        open(mc, "custom_batch", KETTLE);
+        add("custom_batch_drawer", ticks(10), () -> {
+            var key = com.otectus.immersivebrewing.client.workshop.WorkshopKeys.DRAWER.getKey();
+            mc.screen.keyPressed(key.getValue(), 0, 0);
+            mc.screen.keyReleased(key.getValue(), 0, 0);
+        });
+        add("custom_batch_menu", () -> mc.screen instanceof KettleScreen, () -> ClientSmokeTest.askPlanner(KETTLE));
+        add("custom_batch_plans", () -> mc.screen instanceof KettlePlanScreen, () -> ModNetwork.sendToServer(
+                new com.otectus.immersivebrewing.network.packet.CatalogQueryC2S(KETTLE, 2, "minecraft:swiftness", List.of(), 1, 0, false, 3)));
+        add("custom_batch_plan", () -> mc.screen instanceof KettlePlanScreen p && p.plans().request() == 2 && PlanAccess.swiftness(p) != null, () -> {
+            PlanListS2C.Entry plan = PlanAccess.swiftness((KettlePlanScreen) mc.screen);
+            ModNetwork.sendToServer(new StartBrewC2S(KETTLE, plan.key(), 1F, 1F));
+        });
+        add("custom_batch_view", () -> mc.screen instanceof WorkshopScreen && workshop(mc, KETTLE).contains("kettle")
+                && (WorkshopCamera.settled() || stepTicks > 100), () -> {
+            checks.put("kettle_uses_custom_family", "example_alchemy:gentle_eddies".equals(
+                    workshop(mc, KETTLE).getCompound("kettle").getString("familyId")));
+            DRIVER.enable();
+        });
+        add("custom_batch_done", () -> !workshop(mc, KETTLE).contains("state") && filled(mc, KETTLE) == 3, () -> {
+            DRIVER.disable();
+            checks.put("custom_family_batch_bottled", true);
+        });
+        close(mc, "custom_batch");
+        add("disconnect_cleanup", ticks(5), () -> {
+            if (mc.level != null) mc.level.disconnect();
+            mc.clearLevel();
+            checks.put("custom_family_cleared_on_disconnect", !BrewingDefinitions.client().reactionFamilies().containsKey(familyId));
+            finish(mc, allPassed(), "complete");
+        });
     }
 
     // ---- probe ----

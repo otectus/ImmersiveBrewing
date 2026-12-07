@@ -769,9 +769,13 @@ public class NotebookScreen extends Screen {
                     y += Ui.wrapped(g, Component.translatable("notebook.immersive_brewing.reagents.hint." + r.preparation().mode().serialized()), x + 18, y, w - 18, p.muted());
                 }
                 if (r.reaction().profile() != null) {
-                    var brew = BrewingDefinitions.client().brewProfile(r.reaction().profile());
-                    y += Ui.wrapped(g, Component.translatable("notebook.immersive_brewing.reagents.signature",
-                            Component.translatable("signature.immersive_brewing." + brew.infuse().signature().serialized())), x + 18, y, w - 18, p.muted());
+                    var defs = BrewingDefinitions.client();
+                    var brew = defs.brewProfile(r.reaction().profile());
+                    var brewing = com.otectus.immersivebrewing.workshop.WorkshopProfiles.brewing(r.reaction().profile(), defs).value();
+                    Component sig = brewing.familyDef().isUnmodifiedBuiltIn()
+                            ? Component.translatable("signature.immersive_brewing." + brew.infuse().signature().serialized())
+                            : brewing.familyDef().titleComponent();
+                    y += Ui.wrapped(g, Component.translatable("notebook.immersive_brewing.reagents.signature", sig), x + 18, y, w - 18, p.muted());
                 }
                 y += 4;
             }
@@ -935,8 +939,10 @@ public class NotebookScreen extends Screen {
         Object[] values = new Object[history.observationArgs().size()];
         for (int i = 0; i < values.length; i++) {
             String value = history.observationArgs().get(i);
-            ResourceLocation id = ResourceLocation.tryParse(value);
-            values[i] = value.startsWith("phase.") ? Component.translatable(value)
+            Component decoded = com.otectus.immersivebrewing.workshop.WorkshopText.decodeArg(value);
+            ResourceLocation id = decoded == null ? ResourceLocation.tryParse(value) : null;
+            values[i] = decoded != null ? decoded
+                    : value.startsWith("phase.") ? Component.translatable(value)
                     : id != null && ForgeRegistries.ITEMS.containsKey(id) ? new ItemStack(ForgeRegistries.ITEMS.getValue(id)).getHoverName()
                     : Component.literal(value);
         }

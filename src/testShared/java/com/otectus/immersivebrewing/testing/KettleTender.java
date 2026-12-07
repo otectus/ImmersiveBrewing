@@ -100,11 +100,11 @@ public final class KettleTender {
                 holding = hand.act(WorkshopParts.K_PADDLE, WorkshopAction.GRAB, 0).accepted();
                 return;
             }
-            double speed = style == Style.ROUGH ? 32 + random.nextDouble() * 8 : comfortable(p.setup().family());
+            double speed = style == Style.ROUGH ? 32 + random.nextDouble() * 8 : p.setup().familyDef().comfortableSpeed();
             double radius = 0.55, radiusPx = radius * (WorkshopParts.KETTLE_HX + WorkshopParts.KETTLE_HZ) / 2;
             angle += speed / radiusPx / 20.0;
             // A competent brewer follows the material's cue about the paddle's posture (version 2 rules read it).
-            boolean deep = style == Style.COMPETENT && p.setup().family().posture() > 0;
+            boolean deep = style == Style.COMPETENT && p.setup().familyDef().posture() > 0;
             WorkshopResult r = hand.sample(WorkshopParts.K_PADDLE, Math.cos(angle) * radius, Math.sin(angle) * radius, true, Effort.NORMAL, deep);
             if (r.kind() == WorkshopResult.Kind.IGNORED && style == Style.COMPETENT) holding = false;
         } else if (holding && stage == KettleProcess.Stage.RESTING) {

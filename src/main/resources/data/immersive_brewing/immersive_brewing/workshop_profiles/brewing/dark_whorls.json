@@ -4,6 +4,7 @@
   "target": "immersive_brewing:dark_whorls",
   "reaction": "dark_whorls",
   "temperature": {
+    "inertia": 1.0,
     "ideal": [
       0.42,
       0.56
@@ -11,8 +12,7 @@
     "workable": [
       0.3,
       0.7
-    ],
-    "inertia": 1.0
+    ]
   },
   "treatment": {
     "step_seconds": 8.0,

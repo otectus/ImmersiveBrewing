@@ -245,9 +245,14 @@ final class TestSupport {
 
     /** The plan the Kettle offers for its rack and tray whose output is {@code output} with the fewest steps. */
     static BrewPlan plan(GameTestHelper h, BrewersKettleBlockEntity kettle, ItemStack output) {
+        java.util.Set<net.minecraft.world.item.Item> loaded = kettle.trayItems().stream()
+                .map(ItemStack::getItem)
+                .collect(java.util.stream.Collectors.toSet());
         return kettle.plans().stream()
                 .filter(p -> ItemStack.isSameItemSameTags(p.output(), output))
-                .min(java.util.Comparator.comparingInt(p -> p.steps().size()))
+                .min(java.util.Comparator
+                        .comparing((BrewPlan p) -> !loaded.isEmpty() && !p.steps().stream().allMatch(s -> loaded.contains(s.reagent())))
+                        .thenComparingInt(p -> p.steps().size()))
                 .orElseThrow(() -> new IllegalStateException("no plan to " + output));
     }
 

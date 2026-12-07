@@ -1,6 +1,7 @@
 package com.otectus.immersivebrewing.item;
 
 import com.otectus.immersivebrewing.config.ServerConfig;
+import com.otectus.immersivebrewing.integration.curios.CuriosCarrierCompat;
 import com.otectus.immersivebrewing.menu.BatchCarrierMenu;
 import com.otectus.immersivebrewing.potion.BrewingMetadata;
 import net.minecraft.ChatFormatting;
@@ -53,8 +54,24 @@ public class BatchCarrierItem extends Item {
      * carrier-storable stack; arbitrary items are never deleted or pushed into a full inventory.
      */
     public static EquipResult equipSelected(Player player, InteractionHand hand) {
-        ItemStack carrier = player.getItemInHand(hand);
-        if (!(carrier.getItem() instanceof BatchCarrierItem)) return EquipResult.NOT_A_CARRIER;
+        InteractionHand carrierHand = hand;
+        ItemStack carrier = player.getItemInHand(carrierHand);
+        CuriosCarrierCompat.EquippedCarrier curioCarrier = null;
+        if (!(carrier.getItem() instanceof BatchCarrierItem)) {
+            InteractionHand other = hand == InteractionHand.MAIN_HAND ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+            ItemStack otherStack = player.getItemInHand(other);
+            if (otherStack.getItem() instanceof BatchCarrierItem) {
+                carrierHand = other;
+                carrier = otherStack;
+            } else {
+                curioCarrier = CuriosCarrierCompat.findEquippedCarrier(player);
+                if (curioCarrier == null || !(curioCarrier.stack().getItem() instanceof BatchCarrierItem)) {
+                    return EquipResult.NOT_A_CARRIER;
+                }
+                carrierHand = null;
+                carrier = curioCarrier.stack();
+            }
+        }
         if (!CarrierContents.metadataWritable(carrier)) return EquipResult.UNREADABLE_DATA;
         CarrierContents.Meta meta = CarrierContents.meta(carrier);
         List<ItemStack> contents = CarrierContents.read(carrier);
@@ -66,7 +83,7 @@ public class BatchCarrierItem extends Item {
         }
         if (source.isEmpty()) return EquipResult.EMPTY_SELECTION;
 
-        int carrierHotbar = hand == InteractionHand.MAIN_HAND ? player.getInventory().selected : -1;
+        int carrierHotbar = carrierHand == InteractionHand.MAIN_HAND ? player.getInventory().selected : -1;
         int target = -1;
         for (int i = 0; i < 9; i++) {
             if (i != carrierHotbar && player.getInventory().getItem(i).isEmpty()) {
@@ -106,6 +123,7 @@ public class BatchCarrierItem extends Item {
             if (next >= 0) nextSelected = next;
         }
         if (nextSelected != meta.selected()) CarrierContents.setSelected(carrier, nextSelected);
+        if (curioCarrier != null) curioCarrier.commit().accept(carrier);
         return EquipResult.EQUIPPED;
     }
 

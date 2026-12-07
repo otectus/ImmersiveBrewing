@@ -51,8 +51,16 @@ public final class CoverageReport {
         out.add("");
         BrewingDataLoader.Report data = BrewingDataLoader.lastReport();
         out.add("Brewing data generation " + defs.generation() + ": " + defs.reagentProfiles().size() + " reagent profiles, "
-                + defs.brewProfiles().size() + " brew profiles, " + defs.effectPolicies().size() + " effect policies"
+                + defs.brewProfiles().size() + " brew profiles, " + defs.effectPolicies().size() + " effect policies, "
+                + defs.reactionFamilies().size() + " reaction families"
                 + (data.keptPrevious() ? " (the last reload was invalid; previous generation kept)" : ""));
+        for (var entry : defs.reactionFamilies().entrySet()) {
+            var fam = entry.getValue();
+            if (!fam.isUnmodifiedBuiltIn()) {
+                out.add("  reaction family " + entry.getKey() + ": preset " + fam.preset().serialized()
+                        + ", posture " + fam.posture() + ", name \"" + fam.titleFallback() + "\"");
+            }
+        }
         data.errors().forEach(e -> out.add("  error: " + e));
         data.warnings().forEach(w -> out.add("  warning: " + w));
         var workshop = com.otectus.immersivebrewing.workshop.WorkshopProfiles.all();
@@ -63,8 +71,9 @@ public final class CoverageReport {
                 + " distillation); reagent and brew profiles without one use the translated fallback");
         for (var brew : defs.brewProfiles().keySet()) {
             var resolved = com.otectus.immersivebrewing.workshop.WorkshopProfiles.brewing(brew, defs);
-            out.add("  brewing " + brew + ": " + resolved.value().family().serialized() + " via " + resolved.source()
-                    + (resolved.fallback() ? " (fallback)" : ""));
+            out.add("  brewing " + brew + ": " + resolved.value().familyId()
+                    + (resolved.value().familyDef().isUnmodifiedBuiltIn() ? "" : " (\"" + resolved.value().familyDef().titleFallback() + "\")")
+                    + " via " + resolved.source() + (resolved.fallback() ? " (fallback)" : ""));
         }
         out.add("");
         Map<PlanIndex.Status, Integer> counts = new EnumMap<>(PlanIndex.Status.class);
@@ -79,10 +88,14 @@ public final class CoverageReport {
         }
         out.add("");
         out.add("Optional potion mods (data under compat/, loaded only with its mod):");
-        for (String mod : PotionMods.IDS) {
+        for (String mod : PotionMods.ALL_IDS) {
             var container = ModList.get().getModContainerById(mod);
             if (container.isEmpty()) {
                 out.add("  " + mod + ": not installed");
+                continue;
+            }
+            if (!com.otectus.immersivebrewing.config.ServerConfig.isCompatEnabled(mod)) {
+                out.add("  " + mod + " " + container.get().getModInfo().getVersion() + ": disabled in server config");
                 continue;
             }
             String prefix = PotionMods.prefix(mod);

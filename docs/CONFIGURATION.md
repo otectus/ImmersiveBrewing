@@ -1,136 +1,224 @@
-# Immersive Brewing configuration
+# Configuration
 
-This reference describes the fields registered by this development version (see `gradle.properties`) for Minecraft
-1.20.1 Forge. It is not a release announcement. Forge creates the files after the relevant side starts once.
+Immersive Brewing splits its configuration into three Forge TOML files created after the corresponding side launches once:
 
-| Scope | File | Who controls it | Reload behavior |
+| Scope | File Location | Managed By | Reload & Sync Behavior |
 | --- | --- | --- | --- |
-| Server | `<world>/serverconfig/immersive_brewing-server.toml` | World/server operator; synced presentation values are reflected to joined clients | Forge reloads edits. Effect-policy and plan caches are invalidated on the server thread. New reservations use the new values. |
-| Client | `config/immersive_brewing-client.toml` | Each player | Live presentation/control settings; the in-game **Access** panel changes the same values. They do not change score. |
-| Common | `config/immersive_brewing-common.toml` | Installation | Optional sister-mod data/lifecycle switches. Change before startup; run `/reload` for recipe-condition changes. A restart is recommended because lifecycle/IMC registration is not replayed by config reload. |
+| **Server** | `<world>/serverconfig/immersive_brewing-server.toml` | World / Server operator | Reloaded live by Forge when edited; invalidates effect-policy and plan caches automatically and syncs values to connected clients. New batches read updated settings; active jobs keep their snapshotted parameters. |
+| **Client** | `config/immersive_brewing-client.toml` | Each player | Live controls, camera, HUD, audio, and accessibility preferences. Can never change server validation or quality scores (except `assistance.requestAssist`, which asks the server within server caps). |
+| **Common** | `config/immersive_brewing-common.toml` | Pack / Instance | Optional sister-mod recipe/integration switches evaluated during startup and datapack load. Restart recommended after changes (run `/reload` for recipe conditions). |
 
-## Active jobs and live settings
+> **Multiplayer & Server Default Configs:** For new worlds and dedicated servers, copy your configured `immersive_brewing-server.toml` into the instance's `defaultconfigs/` directory so every newly created world inherits your server rules automatically.
 
-A Kettle, Mortar or Alembic reservation moves its owned stacks, fuel and (at the Alembic) reserved coolant into one
-ledger. A hands-on batch saves as schema 3 with a versioned process payload: the resolved workshop setup (reaction
-family, ideal and working heat bands, step and rest timing, preparation endpoint and useful work, distillation cut
-points), the live process state, the resolved plan steps, the approved assistance, servings and the relevant operation
-caps. Purification saves its cap; reclamation saves its recipe duration. A reload does not reinterpret those values
-midway through a job. Batches saved by 1.1 keep schema 2 with their simulation parameters and seed and finish through
-their original interface.
+---
 
-Some policies are intentionally live rather than ledger data: station distance, participant range and automation gates
-are checked when used; quality duration bounds and drink-time enablement affect consumption of existing potion items;
-the count-in and input-buffer settings apply only when a 1.1 batch is finished through its original interface.
-`/reload` seals such a 1.1 session before the new datapack generation activates; hands-on batches keep their setup and
-check the recipe again when they complete. Existing saved jobs either resume from their snapshots or remain held with an
-actionable reason when current required data is unavailable.
+## Active Jobs vs Live Settings
 
-## Server fields
+When a Kettle, Mortar, or Alembic job is set out, its **job ledger** snapshots the resolved workshop parameters (`reaction` family, heat bands, step/rest timing, preparation endpoints, distillation cut points, purification cap, reclamation duration, finishing duration, and approved assistance). Datapack `/reload` or config edits **never** mutate a job mid-batch.
 
-All server fields are per world.
+Live checks evaluated continuously:
+- Reach & distance (`sessions.maxStationDistance`, `sessions.participantRange`)
+- Automation capability gates (`batches.allowAutomationInputs`, `batches.allowAutomationOutputs`)
+- Potion consumption bounds (`quality.qualityDurationMin`, `quality.qualityDurationMax`, `quality.qualityAffectsDrinkTime`)
 
-| TOML field | Default | Allowed values | Gameplay impact / when read |
-| --- | ---: | --- | --- |
-| `brewing.brewingMode` | `COEXIST` | `COEXIST`, `REPLACE_COVERED`, `DISABLED` | Stand relationship and permission to start new station jobs. Existing jobs remain recoverable/resumable. |
-| `brewing.replaceModifiers` | `false` | boolean | In replacement mode, also covers supported modifier/container transformations. Rebuilds plan/coverage caches. |
-| `brewing.quickFinishing` | `true` | boolean | Offers server-proven container-only finishing. Does not create a score or milestone. Read before a finishing reservation. |
-| `brewing.finishingSeconds` | `7` | 5-10 | How long the bottles settle under the closed finishing fitting (loaded-world time); snapshotted into the batch when it is set out. |
-| `batches.maxBatchServings` | `6` | 1-6 | Maximum new batch size; narrows recipe/adapter limits and plan staging. |
-| `batches.servingsPerVanillaReagent` | `3` | 1-3 | Vanilla-adapter servings per reagent. May make recipes costlier, never cheaper than the adapter contract. Rebuilds plans. |
-| `batches.fuelChargesPerBlazePowder` | `20` | 1-100 | Burner charges added by one blaze powder. Read while staging/reserving fuel. |
-| `batches.allowWaterFluidFilling` | `true` | boolean | Allows whole empty bottles in an idle Kettle to be filled at 250 mB each. No fluid is stored. |
-| `batches.allowAutomationInputs` | `true` | boolean | Live gate for hopper/pipe insertion into public, eligible station slots. Reserved job stacks remain inaccessible. |
-| `batches.allowAutomationOutputs` | `true` | boolean | Live gate for extraction of completed, unreserved output. |
-| `quality.maxBrewDurationSeconds` | `50` | 20-50 | Duration cap of the 1.1 Kettle simulation. Hands-on batches are paced by their reaction and workshop profile; a migrated 1.1 batch already carries its own value. |
-| `quality.qualityDurationMin` | `0.80` | 0.50-1.00 | Lower bound on eligible effect-duration policies. Live for potion effect resolution; invalid inverted pairs fall back to defaults. |
-| `quality.qualityDurationMax` | `1.20` | 1.00-2.00 | Upper bound on eligible effect-duration policies. This bound does not change the underlying `(200 + Q) / 250` curve. |
-| `quality.qualityAffectsDrinkTime` | `true` | boolean | Live gate for ordinary drinkable potion use-time adjustment. |
-| `alembic.allowPurification` | `true` | boolean | Allows new purification reservations. |
-| `alembic.purificationQualityCap` | `70` | 35-89 | Narrows the recipe cap and is snapshotted when purification starts. Never reaches Masterwork by default. |
-| `alembic.maxPurificationsPerLineage` | `1` | 0-3 | Attempts allowed for one lineage, carried through later transformations and checked before reservation. |
-| `alembic.allowReclamation` | `true` | boolean | Allows new passive reclamation jobs. |
-| `alembic.coolantCapacityMb` | `1000` | 0-16000 | Water the Alembic's coolant jacket holds (buckets, water bottles, pipes). 0 disables the jacket and its cost. |
-| `alembic.coolantPerGroupMb` | `250` | 0-4000 | Coolant one purification group takes from the jacket when the charge is poured; it is spent by the run and returned only if an untouched charge is withdrawn. 0 removes the cost. |
-| `assistance.allowAssistedControls` | `true` | boolean | Whether the server honors player assistance requests. Assistance retains the full scoring range. |
-| `assistance.maxAssistTimeMultiplier` | `1.5` | 1.0-1.5 | Caps slower cue timing approved at reservation. It applies to 1.1 sessions; hands-on batches have no cue clock to slow down. |
-| `assistance.maxAssistBandMultiplier` | `1.25` | 1.0-1.25 | Caps how much wider the Kettle's ideal heat band may be, approved at reservation and saved with the batch. |
-| `discovery.maxDiscoveryPairs` | `4096` | 0-65536 | Bounds potion×ingredient probing while rebuilding non-enumerable registry transformations. It is separate from incremental destination-search work limits. |
-| `discovery.maxPlanSteps` | `8` | 1-8 | Maximum transformation steps in a new plan; rebuilds the plan index. |
-| `rewards.enableVillagerTrades` | `false` | boolean | Enables the bounded cleric offer registrations when Forge builds trades. Already generated villager offers are not rewritten. Off pending economy validation. |
-| `rewards.completionExperience` | `0` | 0-10 | Experience per committed productive brew. Staging, practice, finishing, racks and carriers do not add their own reward. |
-| `sessions.maxStationDistance` | `6.0` | 2.0-16.0 | Live reach for station work: the working view closes beyond this distance plus 1.5 blocks (on the server and, with the synced value, on each client) and workshop actions are refused beyond it plus 1; station menus allow 2 extra blocks. A 1.1 session seals when its controller leaves range. |
-| `sessions.participantRange` | `8.0` | 3.0-32.0 | Live: how near the brewer or a helper who has done productive work must stay for an attended hands-on batch to keep running. With nobody in range it seals itself after about two seconds and loses nothing. |
-| `sessions.countInTicks` | `60` | 20-200 | Count-in when a 1.1 batch begins or resumes in its original interface. |
-| `sessions.inputBufferTicks` | `3` | 1-10 | Minimum playout buffer of a 1.1 session, so ordinary latency does not reduce score. |
-| `sessions.maxInputBufferTicks` | `8` | 1-20 | Maximum latency-grown playout buffer of a 1.1 session. Effective maximum is never below the configured minimum. |
-| `sessions.debugLogging` | `false` | boolean | Detailed adapter, plan and session logging; no gameplay change. |
+---
 
-## Client fields
+## Server Configuration (`immersive_brewing-server.toml`)
 
-| TOML field | Default | Allowed values | Effect |
-| --- | ---: | --- | --- |
-| `controls.toggleStir` | `false` | boolean | Tap the Work key to start or stop working a held tool (stirring, grinding) instead of holding it. In 1.1 this toggled minigame stirring. |
-| `controls.togglePressure` | `false` | boolean | Firm pestle pressure toggles with the press key instead of following a held button. In 1.1 this toggled minigame pressure. |
-| `controls.mouseStirring` | `true` | boolean | A held tool follows the mouse over its work surface. Off: tools move only with the keys and the Work action. |
-| `controls.reducedInput` | `false` | boolean | One-key paths everywhere: every hold becomes a toggle and nothing needs two keys at once. |
-| `controls.holdToGrab` | `false` | boolean | Hold the mouse button to keep a tool in hand (releasing puts it down). Off: click to take, click its rest or right-click to put down. |
-| `controls.toolSensitivity` | `1.0` | 0.25-3.0 | How far a held tool moves for a given mouse movement or key press. |
-| `controls.toolDeadZone` | `0.0` | 0.0-0.2 | Mouse movement (as a part of the work surface) ignored before a held tool moves; steadies shaky hands. |
-| `controls.toolSmoothing` | `0.35` | 0.0-0.9 | Visual weight of a held tool following the hand. It never delays what the server receives. |
-| `workshop.cameraStyle` | `AUTO` | `AUTO`, `CLOSE_UP`, `INSTANT`, `EYE` | How the working view frames a station. `CLOSE_UP`: the camera glides above and toward the apparatus (an eased move of `cameraSeconds`) so you look into the vessel, and glides back when you leave. `INSTANT`: the same close-up view with a cut in and out. `EYE`: your own view from your eyes; nothing moves the camera. `AUTO` resolves to `EYE` when the legacy `cameraMode` is `DIRECT`, to `INSTANT` when `display.reducedMotion` is on, otherwise to `CLOSE_UP`. The camera never passes through blocks: it tries the authored shot, then alternatives, and falls back to your eyes with a notice when there is no room. |
-| `workshop.cameraMode` | `FOCUS` | `FOCUS`, `DIRECT` | Legacy setting from before the close-up camera, read only while `cameraStyle` is `AUTO`: `DIRECT` keeps your own view (as `EYE`), so a player who chose it is never given a moving camera by the update; `FOCUS` allows the close-up camera. |
-| `workshop.cameraSeconds` | `0.35` | 0.2-0.6 | How long the close-up camera takes to glide in and out. |
-| `workshop.closeUpFov` | `44` | 35-55 | The close-up camera's preferred vertical field of view in degrees. The shot is fitted against both the vertical and horizontal field of view, so narrow windows widen it as needed. |
-| `workshop.bodyAnimation` | `FULL` | `FULL`, `REDUCED`, `OFF` | Body poses of players working at stations, as you see them (needs playerAnimator; client only). `REDUCED`: the calmer twin of each pose, also used for `FULL` while `display.reducedMotion` is on. `OFF`: nobody is posed. Your own first-person arm is never posed by it. |
-| `workshop.guidance` | `AUTO` | `AUTO`, `MINIMAL`, `GUIDED`, `DETAILED` | How much the working view says in words. `MINIMAL`: the apparatus, the hovered part's short label, refusals and urgent warnings. `GUIDED`: also the one useful next action and the first-use demonstrations. `DETAILED`: also numbers, the full control help and diagnostics. `AUTO` is `DETAILED` when `display.numericDisplay` is on, otherwise `GUIDED`. Guidance never changes what the server accepts or how work is scored. |
-| `workshop.hands` | `ARMS` | `ARMS`, `TOOLS_ONLY` | `ARMS` draws your translucent arm (in your skin) gripping the tool, bottle or cup. Classic and slim arms retain their full vanilla dimensions in every view; `TOOLS_ONLY` draws only the object. |
-| `workshop.armOpacity` | `0.45` | 0.0-1.0 | Workshop hand opacity, from hidden to opaque skin. Translucent arms fade toward the shoulder and sleeves use a lighter overlay. Glass, liquid and reaction cues remain visible through the default arms; ordinary player rendering is unaffected. |
-| `workshop.mirrorTools` | `false` | boolean | Left-handed presentation: rests and held tools are drawn mirrored. The parts you act on stay the same. |
-| `workshop.partHints` | `true` | boolean | Shows the short action label beside the hovered or selected part. |
-| `workshop.tutorialStage` | `0` | 0-3 | First-use demonstrations already seen (tool, burner, dose). Set 0 to see them again; the Notebook's guided lessons also reset it. |
-| `display.palette` | `STANDARD` | `STANDARD`, `HIGH_CONTRAST`, `COLORBLIND_SAFE` | Selects the semantic UI palette; critical state also retains text/shape. |
-| `display.largeMarkers` | `false` | boolean | Enlarges apparatus markers and target-band indicators. |
-| `display.reducedMotion` | `false` | boolean | Calms liquid/profile animation and disables camera effects; with `workshop.cameraStyle = AUTO` the close-up camera cuts instead of gliding. |
-| `display.screenShake` | `false` | boolean | Enables the optional small boil/flare shake; reduced motion overrides it. |
-| `display.particleDensity` | `1.0` | 0.0-1.0 | Scales station/profile particle emission; zero disables it. |
-| `display.animationIntensity` | `1.0` | 0.0-1.0 | Scales apparatus animation intensity. |
-| `display.pinnedHudAnchor` | `RIGHT` | `LEFT`, `RIGHT` | Pinned Notebook reminder edge. |
-| `display.pinnedHudYOffset` | `0` | -120–120 | Vertical reminder offset. |
-| `display.pinnedHudCompact` | `false` | boolean | Uses icon/count reminder rows. |
-| `display.pinnedHudHideWhileScreenOpen` | `true` | boolean | Hides reminder behind open screens. |
-| `display.inspectionHints` | `true` | boolean | Enables the fallback station hint when Jade is absent. |
-| `display.notebookClassic` | `false` | boolean | Using the Notebook opens its operational workspace (search, favourites, journal, compatibility, practice) instead of the Patchouli reference. The reference links to the workspace either way, and a book that can not open falls back to it. |
-| `display.writtenCues` | `true` | boolean | Shows textual control/signature/warning cues. |
-| `display.numericDisplay` | `false` | boolean | Adds numeric readings (heat, circulation, reaction, texture, coolant, run) to the working view and numeric quality values elsewhere. |
-| `display.showTutorial` | `true` | boolean | Shows the working view's first-use demonstrations (and the 1.1 help overlay for a migrated batch). Guided Notebook lessons remain replayable. |
-| `display.stationNotices` | `true` | boolean | Uses the readable notice area above the hotbar instead of the vanilla action bar. |
-| `display.noticeSeconds` | `6` | 2-30 | Notice display duration. |
-| `sound.apparatusVolume` | `1.0` | 0.0-1.0 | Bubble/grind/condensate sound volume. |
-| `sound.cueVolume` | `1.0` | 0.0-1.0 | Addition, warning and completion cue volume. |
-| `assistance.requestAssist` | `false` | boolean | Requests assistance for the next batch you set out; the server remains authoritative. |
-| `assistance.assistTime` | `1.25` | 1.0-1.5 | Requested timing multiplier, capped by the server (1.1 sessions only). |
-| `assistance.assistBand` | `1.15` | 1.0-1.25 | Requested widening of the Kettle's ideal heat band, capped by the server. |
+### `[brewing]` — Brewing Stand & Finishing
 
-## Common fields
+| Key | Default | Allowed | Effect |
+| --- | --- | --- | --- |
+| `brewing.brewingMode` | `COEXIST` | `COEXIST`, `REPLACE_COVERED`, `DISABLED` | `COEXIST`: vanilla Brewing Stands keep working (graded potions re-brewed at a stand drop to quality `50` unless only container changes). `REPLACE_COVERED`: stands refuse covered transformations before spending fuel/time. `DISABLED`: blocks new station jobs (sealed/recovery jobs can still resume). |
+| `brewing.replaceModifiers` | `false` | boolean | In `REPLACE_COVERED` mode, also routes covered modifier (`Redstone`, `Glowstone`) and container conversions through the Kettle. Rebuilds caches. |
+| `brewing.quickFinishing` | `true` | boolean | Enables the physical finishing fitting for server-proven container conversions (`Potion → Splash → Lingering`) preserving all metadata without a reaction minigame. |
+| `brewing.finishingSeconds` | `7` | `5–10` | Loaded-world duration in seconds for container finishing; snapshotted when set out. |
 
-| TOML field | Default | Effect |
-| --- | ---: | --- |
-| `integrations.smithing` | `true` | With Immersive Smithing loaded, enables its iron-paddle path; otherwise the conditioned crafting fallback is used. |
-| `integrations.tanning` | `true` | With Immersive Tanning loaded, enables the conditioned carrier-strap recipe. |
-| `integrations.enchanting` | `true` | Allows paddles to accept Unbreaking and Mending, including the sister mod's ritual path when installed. |
+### `[batches]` — Batch Sizing, Fuel & Automation
 
-## Named examples
+| Key | Default | Allowed | Effect |
+| --- | --- | --- | --- |
+| `batches.maxBatchServings` | `6` | `1–6` | Maximum number of bottles allowed in one batch. |
+| `batches.servingsPerVanillaReagent` | `3` | `1–3` | Servings covered per reagent step under the built-in Forge registry adapter (may narrow costlier, never cheaper than `3`). Rebuilds plan index. |
+| `batches.fuelChargesPerBlazePowder` | `20` | `1–100` | Fuel charges granted per Blaze Powder in Kettle and Alembic burners. |
+| `batches.allowWaterFluidFilling` | `true` | boolean | Allows water pipes or Water Buckets to fill empty Glass Bottles in an idle Kettle rail at `250 mB` per bottle. |
+| `batches.allowAutomationInputs` | `true` | boolean | Enables hopper/pipe insertion into idle public station slots. |
+| `batches.allowAutomationOutputs` | `true` | boolean | Enables hopper/pipe extraction from finished, unreserved output slots. |
 
-These snippets contain actual field names. Merge them into the generated files; omitted fields keep their defaults.
+### `[quality]` — Quality Bounds & Drinking Speed
 
-### Artisan — existing fully manual container work
+| Key | Default | Allowed | Effect |
+| --- | --- | --- | --- |
+| `quality.maxBrewDurationSeconds` | `50` | `20–50` | Hard duration cap for legacy 1.1 Kettle sessions (hands-on batches follow reaction/workshop profiles). |
+| `quality.qualityDurationMin` | `0.80` | `0.50–1.0` | Global floor clamping effect-policy minimum duration multipliers. Inverted `[min, max]` pairs fall back to `[0.80, 1.20]`. |
+| `quality.qualityDurationMax` | `1.20` | `1.0–2.0` | Global ceiling clamping effect-policy maximum duration multipliers. Does not change the underlying `(200 + Q) / 250` slope. |
+| `quality.qualityAffectsDrinkTime` | `true` | boolean | Toggles quality-based drinking speed changes (`36` ticks at Q `0`, `32` at `50`, `28` at `100`). |
 
-This keeps ordinary stands available, disables the new quick-finishing shortcut and adds no completion experience.
-Accessibility remains available and does not reduce quality.
+### `[alembic]` — Purification, Coolant & Reclamation
 
-`<world>/serverconfig/immersive_brewing-server.toml`:
+| Key | Default | Allowed | Effect |
+| --- | --- | --- | --- |
+| `alembic.allowPurification` | `true` | boolean | Allows `3 → 2` (or `6 → 4`) purification jobs at the Alembic. |
+| `alembic.purificationQualityCap` | `70` | `35–89` | Maximum quality reachable via Alembic purification (narrows recipe cap; never reaches Masterwork). |
+| `alembic.maxPurificationsPerLineage` | `1` | `0–3` | Maximum number of times a batch lineage may be purified. |
+| `alembic.allowReclamation` | `true` | boolean | Allows passive Alembic reclamation of unwanted potions into Spent Alchemical Salt and glass bottles. |
+| `alembic.coolantCapacityMb` | `1000` | `0–16000` | Alembic coolant jacket capacity in mB. Setting `0` disables coolant storage and cost. |
+| `alembic.coolantPerGroupMb` | `250` | `0–4000` | Coolant consumed per purification group of 3 potions (`0` removes coolant cost). |
 
+### `[assistance]` — Server-Approved Accessibility Caps
+
+| Key | Default | Allowed | Effect |
+| --- | --- | --- | --- |
+| `assistance.allowAssistedControls` | `true` | boolean | Whether the server honors client `requestAssist` requests. Assisted batches still earn the full `0–100` quality range. |
+| `assistance.maxAssistTimeMultiplier` | `1.5` | `1.0–1.5` | Maximum cue-slowing multiplier approved for legacy 1.1 sessions (hands-on batches have no cue timer). |
+| `assistance.maxAssistBandMultiplier` | `1.25` | `1.0–1.25` | Maximum widening factor for the Kettle's ideal heat band approved at batch start. |
+
+### `[discovery]` — Recipe Discovery
+
+| Key | Default | Allowed | Effect |
+| --- | --- | --- | --- |
+| `discovery.maxDiscoveryPairs` | `4096` | `0–65536` | Cap on `(potion × ingredient)` probes during discovery rebuilds for non-enumerable `IBrewingRecipe` classes. |
+| `discovery.maxPlanSteps` | `8` | `1–8` | Maximum chained transformation steps in a single Kettle plan. |
+
+### `[rewards]` — Villager Trades & XP
+
+| Key | Default | Allowed | Effect |
+| --- | --- | --- | --- |
+| `rewards.enableVillagerTrades` | `false` | boolean | Enables cleric villager trade registrations for the Notebook, common reagents, and ordinary potions (existing villagers keep their generated offers). |
+| `rewards.completionExperience` | `0` | `0–10` | Experience awarded per completed productive brew. Staging, practice, finishing, racks, and carriers grant none. |
+
+### `[sessions]` — Reach, Attendance & Sync
+
+| Key | Default | Allowed | Effect |
+| --- | --- | --- | --- |
+| `sessions.maxStationDistance` | `6.0` | `2.0–16.0` | Maximum reach in blocks for station work (working views close at `+1.5` blocks; intents refuse at `+1.0`; container menus allow `+2.0`). |
+| `sessions.participantRange` | `8.0` | `3.0–32.0` | Distance in blocks within which the brewer or an assistant must remain for an active hands-on batch to keep running (~`2` seconds grace before auto-sealing). |
+| `sessions.countInTicks` | `60` | `20–200` | Count-in ticks for legacy 1.1 sessions. |
+| `sessions.inputBufferTicks` | `3` | `1–10` | Minimum playout buffer in ticks for legacy 1.1 sessions. |
+| `sessions.maxInputBufferTicks` | `8` | `1–20` | Maximum latency-grown playout buffer for legacy 1.1 sessions. |
+| `sessions.debugLogging` | `false` | boolean | Enables verbose adapter, plan, and session diagnostics in logs. |
+
+### `[reagents]` — Operator Reagent Mappings & Built-In Compatibility
+
+> Added in `1.4.1`. The world's effective `[reagents]` settings are **authoritative for every player** (including single-player) and synced cleanly to connected and late-joining clients without requiring clients to edit any files or install extra resource packs.
+
+| Key | Default | Allowed | Effect |
+| --- | --- | --- | --- |
+| `reagents.mappings` | `[]` | List of mapping strings | Operator-defined mappings feeding the same validated `ProfileSelector` as datapacks: `"<item_or_#tag> = <family>[, <material_or_profile>][, cooling=<0..0.3>][, sensitivity=<0..2.0>][, priority=<int>][, override=<true\|false>]"`. Supports exact items, `#ns:tag` tags, built-in or custom `reaction_families` IDs, and preparation presets (`crystalline`, `fibrous`, `soft`, `brittle`, `liquid`, `none`) or existing reagent profile IDs. |
+| `reagents.enableBuiltInCompat` | `true` | boolean | Enables Immersive Brewing's built-in `compat/<modid>/` reagent profiles, effect policies, and brewing workshop profiles. Setting `false` switches off all built-in compat packs while keeping your own datapacks and `reagents.mappings` active. |
+| `reagents.disabledCompatMods` | `[]` | List of mod IDs | Skips built-in `compat/<modid>/` definitions only for the listed mod IDs (e.g., `["apothecary"]`). |
+
+#### Quick-Start Example: Map a Modded Ingredient in One Line
+To add Mortar grinding and Kettle reaction handling for Alex's Mobs' Bear Fur (`alexsmobs:bear_fur`):
+1. **Exact file:** `<world>/serverconfig/immersive_brewing-server.toml` *(or `defaultconfigs/immersive_brewing-server.toml` to seed newly created worlds)*.
+2. **Exact edit:** Add under `[reagents]`:
+   ```toml
+   [reagents]
+   	mappings = ["alexsmobs:bear_fur = dense_sediment, fibrous"]
+   ```
+3. **Apply:** Save the file. Forge reloads `immersive_brewing-server.toml` live while the server or single-player world is running (run `/reload` if you also added datapack recipes).
+4. **Expected Mortar & Kettle behavior:**
+   - **Apothecary's Mortar:** Accepts `alexsmobs:bear_fur` using the `fibrous` preparation preset (`press`, `grind`, `fold`, endpoint `0.55–0.75`), turning it into a `Prepared Reagent Kit` carrying your earned **Extraction (`E`)** score instead of staying unprofiled (`raw extraction 50`).
+   - **Brewer's Kettle:** When brewing a real registered transformation that uses `alexsmobs:bear_fur` (such as Alex's Mobs' **Knockback Resistance** potion or a base potion), the Kettle runs the `immersive_brewing:dense_sediment` reaction (ideal heat `50%–66%`, broad bottom sweeps lift settled sediment).
+5. **Confirm which mapping won:**
+   ```
+   /immersivebrewing profile alexsmobs:bear_fur
+   ```
+   Expected output confirms `immersive_brewing:serverconfig/mapping_0 (serverconfig:reagents.mappings[0]) via id selector, priority 1000`, preparation `fibrous`, and `reaction: ... -> family immersive_brewing:dense_sediment`.
+
+#### Precedence, Overrides & Chemistry Boundary
+- **Empty settings:** Leaving `mappings = []`, `enableBuiltInCompat = true`, and `disabledCompatMods = []` reproduces default behavior with zero synthetic profiles.
+- **Exact selector precedence:** Config mappings enter the exact same selector resolver (`ProfileSelector`) as datapack `reagent_profiles`:
+  1. `EXPLICIT` (`preparation_profile` named directly on an `immersive_brewing:infusion` recipe step) — **always highest**
+  2. Operators with **`override=true`** in `reagents.mappings` (item ID overrides beat tag overrides, breaking ties by priority then generated ID `immersive_brewing:serverconfig/mapping_<index>`)
+  3. **Recipe** layer (`recipes` selectors in datapacks)
+  4. **Item ID** layer (`items` in datapacks and default `override=false` config mappings — default priority `1000` beats built-in compat `95–100` cleanly inside the ID layer)
+  5. **Tag** layer (`tags` in datapacks and `#tag` config mappings without `override=true`)
+  6. **Namespace** layer (`namespaces` in datapacks)
+- **What wins on overlaps:** An exact item datapack profile beats a non-override `#tag` config mapping (`ID > TAG`), while `override=true` on a config mapping beats datapack recipe/ID/tag/namespace layers (unless a recipe step explicitly pins `preparation_profile`).
+- **Preparation vs. Chemistry:** Mapping an item makes it grindable in the Mortar and defines how its Kettle reaction behaves, **without inventing recipes**. A Kettle step still requires a real transformation registered in the active brewing adapter (see [alternate ingredient walkthrough](examples/1.4.1/alternate_ingredient_guide.md)). Ready-to-copy server config and custom family files live in [`docs/examples/1.4.1/`](examples/1.4.1/custom_family_pack/README.md).
+
+---
+
+## Client Configuration (`immersive_brewing-client.toml`)
+
+### `[controls]` — Input & Tool Behavior
+
+| Key | Default | Allowed | Effect |
+| --- | --- | --- | --- |
+| `controls.toggleStir` | `false` | boolean | Tap the Work key (`Space`) to toggle working a held tool on/off instead of holding it. |
+| `controls.togglePressure` | `false` | boolean | Toggle firm pestle pressure / bottom sweeping instead of holding Left-Click. |
+| `controls.mouseStirring` | `true` | boolean | Held tools follow mouse cursor motion over the work surface (`false` restricts motion to keys + Work key). |
+| `controls.reducedInput` | `false` | boolean | Single-key mode everywhere: converts every hold into a toggle so no action requires holding two inputs simultaneously. |
+| `controls.holdToGrab` | `false` | boolean | Require holding Left-Click to keep a tool in hand (releasing returns it to rest). |
+| `controls.toolSensitivity` | `1.0` | `0.25–3.0` | Scales held tool displacement per mouse/key movement. |
+| `controls.toolDeadZone` | `0.0` | `0.0–0.2` | Minimum mouse movement fraction ignored before moving a held tool (steadies jitter). |
+| `controls.toolSmoothing` | `0.35` | `0.0–0.9` | Visual smoothing lag on tool movement (cosmetic only; never delays server inputs). |
+
+### `[workshop]` — Camera, Guidance, Hands & Poses
+
+| Key | Default | Allowed | Effect |
+| --- | --- | --- | --- |
+| `workshop.cameraStyle` | `AUTO` | `AUTO`, `CLOSE_UP`, `INSTANT`, `EYE` | `CLOSE_UP` glides above the apparatus; `INSTANT` cuts immediately to the close-up; `EYE` keeps normal eye view. `AUTO` resolves to `EYE` if legacy `cameraMode = DIRECT`, `INSTANT` if `reducedMotion = true`, otherwise `CLOSE_UP`. |
+| `workshop.cameraMode` | `FOCUS` | `FOCUS`, `DIRECT` | Legacy pre-1.2.0 option consulted only when `cameraStyle = AUTO` (`DIRECT` preserves eye-level view). |
+| `workshop.cameraSeconds` | `0.35` | `0.2–0.6` | Glide duration in seconds for `CLOSE_UP` transitions. |
+| `workshop.closeUpFov` | `44` | `35–55` | Preferred vertical FOV in degrees for the close-up camera (widens automatically on narrow windows up to `62°`). |
+| `workshop.bodyAnimation` | `FULL` | `FULL`, `REDUCED`, `OFF` | Third-person player body poses via playerAnimator (`REDUCED` uses calmer poses, also enforced when `reducedMotion = true`). |
+| `workshop.guidance` | `AUTO` | `AUTO`, `MINIMAL`, `GUIDED`, `DETAILED` | `MINIMAL`: part labels, refusals, urgent warnings; `GUIDED`: adds next action & first-use hints; `DETAILED`: adds numeric readings & full control list; `AUTO`: `DETAILED` if `numericDisplay = true`, else `GUIDED`. |
+| `workshop.hands` | `ARMS` | `ARMS`, `TOOLS_ONLY` | `ARMS` renders your translucent player arm gripping tools/vessels; `TOOLS_ONLY` draws only the object. |
+| `workshop.armOpacity` | `0.45` | `0.0–1.0` | Alpha opacity of workshop arms (`0.0` hidden to `1.0` opaque). |
+| `workshop.mirrorTools` | `false` | boolean | Mirrors rests and held tools for a left-handed layout (server part targets remain identical). |
+| `workshop.partHints` | `true` | boolean | Shows the short action label next to hovered/selected parts. |
+| `workshop.tutorialStage` | `0` | `0–3` | Tracks first-use demonstrations seen (`0` resets; `3` means tool, burner, and dose all shown). |
+
+### `[display]` — Accessibility, HUD & Visuals
+
+| Key | Default | Allowed | Effect |
+| --- | --- | --- | --- |
+| `display.palette` | `STANDARD` | `STANDARD`, `HIGH_CONTRAST`, `COLORBLIND_SAFE` | Color palette for indicators and UI accents (text/shape cues always remain visible). |
+| `display.largeMarkers` | `false` | boolean | Enlarges apparatus markers and target band indicators. |
+| `display.reducedMotion` | `false` | boolean | Calms liquid/rig motion, disables screen shake, turns `AUTO` camera to `INSTANT`, and calms body poses. |
+| `display.screenShake` | `false` | boolean | Optional subtle shake on boiling over / burner flares (overridden by `reducedMotion`). |
+| `display.particleDensity` | `1.0` | `0.0–1.0` | Multiplier on station particle emission (`0` disables). |
+| `display.animationIntensity` | `1.0` | `0.0–1.0` | Scales apparatus rig animation intensity. |
+| `display.writtenCues` | `true` | boolean | Displays written reaction/texture cues next to stations. |
+| `display.numericDisplay` | `false` | boolean | Shows numeric temperature, circulation, reaction %, texture %, coolant, and exact quality numbers. |
+| `display.showTutorial` | `true` | boolean | Shows first-use demonstrations in working views (and help overlay on migrated 1.1 batches). |
+| `display.stationNotices` | `true` | boolean | Renders readable station notices above the hotbar instead of the vanilla action bar. |
+| `display.noticeSeconds` | `6` | `2–30` | Duration in seconds each station notice stays on screen. |
+| `display.pinnedHudAnchor` | `RIGHT` | `LEFT`, `RIGHT` | Screen edge for the Notebook's pinned recipe checklist HUD. |
+| `display.pinnedHudYOffset` | `0` | `-120–120` | Vertical pixel offset for the pinned checklist HUD. |
+| `display.pinnedHudCompact` | `false` | boolean | Shows compact icon + count rows only in the pinned HUD. |
+| `display.pinnedHudHideWhileScreenOpen` | `true` | boolean | Hides the pinned HUD when another GUI screen is open. |
+| `display.inspectionHints` | `true` | boolean | Shows fallback block inspection status when Jade is not installed. |
+| `display.notebookClassic` | `false` | boolean | Opens the operational workspace screen (`NotebookScreen`) directly on Notebook use instead of the Patchouli book. |
+
+### `[sound]` & `[assistance]`
+
+| Key | Default | Allowed | Effect |
+| --- | --- | --- | --- |
+| `sound.apparatusVolume` | `1.0` | `0.0–1.0` | Volume multiplier for boiling, grinding, swirling, and condensate audio. |
+| `sound.cueVolume` | `1.0` | `0.0–1.0` | Volume multiplier for addition, warning, and completion cues. |
+| `assistance.requestAssist` | `false` | boolean | Requests server-capped heat band widening (and cue slowing in 1.1 batches) when setting out a batch. |
+| `assistance.assistTime` | `1.25` | `1.0–1.5` | Requested timing multiplier (legacy 1.1 sessions only). |
+| `assistance.assistBand` | `1.15` | `1.0–1.25` | Requested Kettle ideal heat-band widening multiplier. |
+
+---
+
+## Common Configuration (`immersive_brewing-common.toml`)
+
+| Key | Default | Allowed | Effect |
+| --- | --- | --- | --- |
+| `integrations.smithing` | `true` | boolean | Enables the **Immersive Smithing** iron paddle recipe (disables crafting fallback when Immersive Smithing is loaded). |
+| `integrations.tanning` | `true` | boolean | Enables the **Immersive Tanning** Strapped Batch Carrier recipe (`#forge:leather`). |
+| `integrations.enchanting` | `true` | boolean | Allows wooden and iron brewing paddles to accept **Unbreaking** and **Mending** at enchanting tables, anvils, and Immersive Enchanting / Immersive Enchantment rituals. |
+
+---
+
+## Preset Snippets
+
+### Artisan Preset (Pure Manual Workshop, Vanilla Stands Intact)
+In `<world>/serverconfig/immersive_brewing-server.toml`:
 ```toml
 [brewing]
 brewingMode = "COEXIST"
@@ -144,19 +232,8 @@ allowAssistedControls = true
 completionExperience = 0
 ```
 
-### Relaxed controls — full scoring with reduced input
-
-Server approval caps, in `<world>/serverconfig/immersive_brewing-server.toml`:
-
-```toml
-[assistance]
-allowAssistedControls = true
-maxAssistTimeMultiplier = 1.5
-maxAssistBandMultiplier = 1.25
-```
-
-Player preferences, in `config/immersive_brewing-client.toml`:
-
+### Relaxed Controls Preset (One-Key Toggles, High Contrast, Band Assistance)
+In `config/immersive_brewing-client.toml`:
 ```toml
 [controls]
 toggleStir = true
@@ -184,9 +261,3 @@ requestAssist = true
 assistTime = 1.5
 assistBand = 1.25
 ```
-
-This preset changes control presentation and requests server-capped band assistance. It does not change the quality
-formula, cap the result grade or add an “assisted” suffix.
-
-There is intentionally no **Workshop production** preset: unattended Kettle production is a deferred roadmap item, not
-a hidden configuration. A hands-on batch needs someone at the apparatus and seals itself when nobody stays near.

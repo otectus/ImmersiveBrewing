@@ -1,34 +1,47 @@
 Immersive Brewing coverage report
-Generated 2026-11-13T02:55:46.578960736Z
+Generated 2026-12-07T12:42:15.276613783Z
 Mode: COEXIST
 Tipped-arrow override active: true
 
 Loaded mods:
   apothecary 1.5.2
+  flywheel 1.0.5
   forge 47.4.23
-  immersive_brewing 1.2.0
+  geckolib 4.8.4
+  immersive_brewing 1.4.1
   jei 15.20.0.135
   minecraft 1.20.1
+  patchouli 1.20.1-85-FORGE
+  playeranimator 1.0.2-rc1+1.20
+  ponder 1.0.91
 
 Adapters:
   immersive_brewing:forge_registry v1 priority 0
 
-Brewing data generation 1: 42 reagent profiles, 10 brew profiles, 2 effect policies
+Brewing data generation 32: 42 reagent profiles, 14 brew profiles, 2 effect policies, 13 reaction families
+  reaction family immersive_brewing:arcane_resonance: preset aligning_glints, posture -1, name "Arcane Resonance"
+  reaction family immersive_brewing:crystalline_bloom: preset dense_sediment, posture 1, name "Crystalline Bloom"
+  reaction family immersive_brewing:viscous_ichor: preset magma_streaks, posture 1, name "Viscous Ichor"
+  reaction family immersive_brewing:volatile_spores: preset floating_motes, posture -1, name "Volatile Spores"
   error: reagent_profiles ib_test:inverted_endpoint: endpoint: low 0.9 is above high 0.2
   error: workshop_profiles ib_test:bad_overwork: work.overwork_starts: must be above the endpoint's high end 0.8
   error: data/ib_test/immersive_brewing/workshop_profiles/unknown_target.json: target: unknown brew profile ib_test:no_such_profile
   warning: data/ib_test/immersive_brewing/reagent_profiles/hide_tie_b.json: selector and priority conflict with ib_test:hide_tie_a; lowest id wins
-Workshop profiles: 23 active (13 preparation, 9 brewing, 1 distillation); reagent and brew profiles without one use the translated fallback
-  brewing immersive_brewing:aligning_glints: aligning_glints via immersive_brewing:brewing/aligning_glints
-  brewing immersive_brewing:dark_whorls: dark_whorls via immersive_brewing:brewing/dark_whorls
-  brewing immersive_brewing:delicate_shimmer: delicate_shimmer via immersive_brewing:brewing/delicate_shimmer
-  brewing immersive_brewing:dense_sediment: dense_sediment via immersive_brewing:brewing/dense_sediment
-  brewing immersive_brewing:floating_motes: floating_motes via immersive_brewing:brewing/floating_motes
-  brewing immersive_brewing:generic: generic via immersive_brewing:brewing/generic
-  brewing immersive_brewing:light_foam: light_foam via immersive_brewing:brewing/light_foam
-  brewing immersive_brewing:magma_streaks: magma_streaks via immersive_brewing:brewing/magma_streaks
-  brewing ib_test:still_water: generic via translated:ib_test:still_water (fallback)
-  brewing immersive_brewing:suspended_bubbles: suspended_bubbles via immersive_brewing:brewing/suspended_bubbles
+Workshop profiles: 27 active (13 preparation, 13 brewing, 1 distillation); reagent and brew profiles without one use the translated fallback
+  brewing immersive_brewing:aligning_glints: immersive_brewing:aligning_glints via immersive_brewing:brewing/aligning_glints
+  brewing immersive_brewing:arcane_resonance: immersive_brewing:arcane_resonance ("Arcane Resonance") via immersive_brewing:brewing/arcane_resonance
+  brewing immersive_brewing:crystalline_bloom: immersive_brewing:crystalline_bloom ("Crystalline Bloom") via immersive_brewing:brewing/crystalline_bloom
+  brewing immersive_brewing:dark_whorls: immersive_brewing:dark_whorls via immersive_brewing:brewing/dark_whorls
+  brewing immersive_brewing:delicate_shimmer: immersive_brewing:delicate_shimmer via immersive_brewing:brewing/delicate_shimmer
+  brewing immersive_brewing:dense_sediment: immersive_brewing:dense_sediment via immersive_brewing:brewing/dense_sediment
+  brewing immersive_brewing:floating_motes: immersive_brewing:floating_motes via immersive_brewing:brewing/floating_motes
+  brewing immersive_brewing:generic: immersive_brewing:generic via immersive_brewing:brewing/generic
+  brewing immersive_brewing:light_foam: immersive_brewing:light_foam via immersive_brewing:brewing/light_foam
+  brewing immersive_brewing:magma_streaks: immersive_brewing:magma_streaks via immersive_brewing:brewing/magma_streaks
+  brewing ib_test:still_water: immersive_brewing:generic via translated:ib_test:still_water (fallback)
+  brewing immersive_brewing:suspended_bubbles: immersive_brewing:suspended_bubbles via immersive_brewing:brewing/suspended_bubbles
+  brewing immersive_brewing:viscous_ichor: immersive_brewing:viscous_ichor ("Viscous Ichor") via immersive_brewing:brewing/viscous_ichor
+  brewing immersive_brewing:volatile_spores: immersive_brewing:volatile_spores ("Volatile Spores") via immersive_brewing:brewing/volatile_spores
 
 Infusion recipes: {SUPPORTED=250, EXCLUDED=3, UNSUPPORTED=2}
 Catalog 6386325222618244596: 1 supported destinations, 1 alternative routes, 0 omitted alternatives; 4 candidate inspections; destination traversal finished
@@ -48,6 +61,30 @@ Optional potion mods (data under compat/, loaded only with its mod):
   morepotions: not installed
   potionsmaster: not installed
   rpg_potions: not installed
+  apotheosis: not installed
+  alexsmobs: not installed
+  alexscaves: not installed
+  irons_spellbooks: not installed
+  brewing_notes: not installed
+  floral_tonics_and_tinctures: not installed
+  ars_nouveau: not installed
+  autumnity: not installed
+  upgrade_aquatic: not installed
+  atmospheric: not installed
+  buzzier_bees: not installed
+  caverns_and_chasms: not installed
+  the_bumblezone: not installed
+  netherdepthsupgrade: not installed
+  l2complements: not installed
+  mythicupgrades: not installed
+  undergarden: not installed
+  eidolon: not installed
+  forbidden_arcanus: not installed
+  malum: not installed
+  sizeshiftingpotions: not installed
+  cyclic: not installed
+  enigmaticlegacy: not installed
+  davespotioneering: not installed
 
 Discovery: 4096 queries (budget reached), 242 transformations, 1 not covered by a plan, 1 excluded by data, 0 loose (not offered)
 Unresolved contextual steps: 1; omitted discovery pairs: unknown (budget reached); arbitrary handlers may remain non-enumerable

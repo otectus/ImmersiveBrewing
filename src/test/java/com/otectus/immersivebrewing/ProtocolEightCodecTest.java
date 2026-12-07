@@ -1,18 +1,34 @@
 package com.otectus.immersivebrewing;
 
+import com.otectus.immersivebrewing.data.BrewProfile;
+import com.otectus.immersivebrewing.data.BrewingDefinitions;
+import com.otectus.immersivebrewing.data.EffectPolicyDefinition;
+import com.otectus.immersivebrewing.data.Exclusions;
+import com.otectus.immersivebrewing.data.ReagentProfile;
+import com.otectus.immersivebrewing.data.Selector;
 import com.otectus.immersivebrewing.interaction.EffectActor;
+import com.otectus.immersivebrewing.minigame.brewing.Disturbance;
+import com.otectus.immersivebrewing.minigame.brewing.KettleSetup;
+import com.otectus.immersivebrewing.minigame.brewing.Signature;
+import com.otectus.immersivebrewing.minigame.preparation.PreparationMode;
 import com.otectus.immersivebrewing.network.ModNetwork;
 import com.otectus.immersivebrewing.network.packet.StationEffectEvent;
+import com.otectus.immersivebrewing.workshop.ReactionFamily;
+import com.otectus.immersivebrewing.workshop.ReactionFamilyDefinition;
 import io.netty.buffer.Unpooled;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** The protocol 8 wire contract: effect actors and protocol version 8. */
+/** The protocol 9 wire contract: effect actors, protocol version 9, custom reaction families and serverconfig provenance. */
 class ProtocolEightCodecTest {
     @Test
     void effectEventsCarryTheirActor() {
@@ -33,8 +49,8 @@ class ProtocolEightCodecTest {
     }
 
     @Test
-    void protocolEightAndEffectActors() {
-        assertEquals("8", ModNetwork.VERSION);
+    void protocolNineAndEffectActors() {
+        assertEquals("9", ModNetwork.VERSION);
         UUID actor = UUID.randomUUID();
         assertEquals(EffectActor.NONE, EffectActor.current(), "an actor leaked outside an action");
         UUID seen = EffectActor.as(actor, EffectActor::current);
@@ -42,5 +58,64 @@ class ProtocolEightCodecTest {
         assertEquals(EffectActor.NONE, EffectActor.current(), "the actor outlived the action");
         UUID nested = EffectActor.as(actor, () -> EffectActor.as(null, EffectActor::current));
         assertEquals(EffectActor.NONE, nested, "a nested tick-driven effect must not borrow an actor");
+    }
+
+    @Test
+    void definitionsRoundTripCustomFamiliesAndOperatorOverrides() {
+        ResourceLocation familyId = new ResourceLocation("example_alchemy", "gentle_eddies");
+        ReactionFamilyDefinition custom = new ReactionFamilyDefinition(
+                familyId,
+                ReactionFamily.SUSPENDED_BUBBLES,
+                ReactionFamily.FLOATING_MOTES,
+                0x4FD0C5,
+                "Gentle Eddies",
+                "Sweep lightly along the surface.",
+                0.42, 0.58, true, 0.24,
+                new ReactionFamilyDefinition.Agitation(0.38, 1.15, 0.10, 0.14, 0.45, -1, 0.72),
+                new ReactionFamilyDefinition.HeatResponse(0.68, 0.55, 0.40),
+                new ReactionFamilyDefinition.Settling(0.32, 4.5),
+                true, false);
+
+        ResourceLocation reagentId = new ResourceLocation("immersive_brewing", "serverconfig/mapping_0");
+        ResourceLocation brewId = new ResourceLocation("immersive_brewing", "serverconfig/brew_0");
+        ReagentProfile reagent = new ReagentProfile(
+                reagentId,
+                1200,
+                new Selector(Set.of(new ResourceLocation("minecraft", "amethyst_shard")), Set.of(), Set.of(), Set.of()),
+                new ReagentProfile.Preparation(PreparationMode.CRYSTALLINE, 240, 0.60, 0.78, 0.70, 0.86),
+                new ReagentProfile.Reaction(brewId, 0.07, 1.1),
+                true,
+                "serverconfig:reagents.mappings[0]");
+        BrewProfile brew = new BrewProfile(
+                brewId,
+                new KettleSetup.Reaction(Signature.LIGHT_FOAM, 0.42, 0.58, 0.20, 0.46, 0.0),
+                null, null, List.of(Disturbance.Kind.values()), 1.0, 0x4FD0C5, "steam");
+        EffectPolicyDefinition policy = new EffectPolicyDefinition(
+                new ResourceLocation("example_alchemy", "policy"), 10,
+                new Selector(Set.of(), Set.of(), Set.of("minecraft"), Set.of()),
+                EffectPolicyDefinition.Mode.DURATION, 0.80, 1.20);
+
+        BrewingDefinitions original = new BrewingDefinitions(
+                17,
+                List.of(reagent),
+                Map.of(brewId, brew),
+                List.of(policy),
+                Exclusions.NONE,
+                Map.of(familyId, custom));
+
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        original.write(buf);
+        BrewingDefinitions decoded = BrewingDefinitions.read(buf);
+        assertEquals(0, buf.readableBytes());
+
+        assertEquals(17, decoded.generation());
+        assertTrue(decoded.hasReactionFamily(familyId));
+        assertEquals(custom, decoded.reactionFamily(familyId));
+        assertFalse(decoded.reactionFamily(familyId).isUnmodifiedBuiltIn());
+        assertEquals(1, decoded.reagentProfiles().size());
+        ReagentProfile syncedReagent = decoded.reagentProfiles().get(0);
+        assertTrue(syncedReagent.operatorOverride());
+        assertEquals("serverconfig:reagents.mappings[0]", syncedReagent.provenance());
+        assertEquals(brewId, syncedReagent.reaction().profile());
     }
 }

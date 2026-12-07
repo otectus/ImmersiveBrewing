@@ -1,11 +1,14 @@
 package com.otectus.immersivebrewing.workshop;
 
+import com.otectus.immersivebrewing.data.BrewingDefinitions;
 import com.otectus.immersivebrewing.minigame.Credit;
 import com.otectus.immersivebrewing.potion.QualityMath;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -59,9 +62,10 @@ public final class KettleProcess {
      * Parameters resolved when the batch began (handoff 13: a job records the resolved profile identity and the
      * parameters it needs, so a later data reload can not rewrite it into a different process).
      */
-    public record Setup(ReactionFamily family, double idealLow, double idealHigh, double workLow, double workHigh, double inertia,
+    public record Setup(ReactionFamilyDefinition familyDef, double idealLow, double idealHigh, double workLow, double workHigh, double inertia,
                         double stepSeconds, double restSeconds, double[] cooling, double[] kick, String profile, int generation) {
         public Setup {
+            if (familyDef == null) familyDef = ReactionFamilyDefinition.GENERIC;
             if (cooling.length != kick.length || cooling.length < 1 || cooling.length > MAX_STEPS) {
                 throw new IllegalArgumentException("kettle setup needs 1.." + MAX_STEPS + " steps");
             }
@@ -76,6 +80,20 @@ public final class KettleProcess {
             kick = kick.clone();
         }
 
+        public Setup(ReactionFamily family, double idealLow, double idealHigh, double workLow, double workHigh, double inertia,
+                     double stepSeconds, double restSeconds, double[] cooling, double[] kick, String profile, int generation) {
+            this(ReactionFamilyDefinition.ofPreset(family), idealLow, idealHigh, workLow, workHigh, inertia, stepSeconds, restSeconds, cooling, kick,
+                    profile, generation);
+        }
+
+        public ReactionFamily family() {
+            return familyDef.preset();
+        }
+
+        public ResourceLocation familyId() {
+            return familyDef.id();
+        }
+
         public int steps() {
             return cooling.length;
         }
@@ -87,7 +105,10 @@ public final class KettleProcess {
 
         public CompoundTag save() {
             CompoundTag t = new CompoundTag();
-            t.putString("family", family.serialized());
+            t.putString("family", familyDef.serializedOrId());
+            if (!familyDef.isUnmodifiedBuiltIn()) {
+                t.put("familySpec", familyDef.saveSpec());
+            }
             t.putDouble("idealLow", idealLow);
             t.putDouble("idealHigh", idealHigh);
             t.putDouble("workLow", workLow);
@@ -109,8 +130,21 @@ public final class KettleProcess {
         }
 
         public static Setup load(CompoundTag t) {
-            ReactionFamily family = ReactionFamily.parse(t.getString("family"));
-            if (family == null) throw new IllegalArgumentException("unknown reaction family " + t.getString("family"));
+            ReactionFamilyDefinition familyDef;
+            if (t.contains("familySpec", Tag.TAG_COMPOUND)) {
+                familyDef = ReactionFamilyDefinition.loadSpec(t.getCompound("familySpec"));
+            } else {
+                String raw = t.getString("family");
+                ReactionFamily builtIn = ReactionFamily.parse(raw);
+                if (builtIn != null) {
+                    familyDef = ReactionFamilyDefinition.ofPreset(builtIn);
+                } else {
+                    ResourceLocation id = ResourceLocation.tryParse(raw);
+                    ReactionFamilyDefinition active = id == null ? null : BrewingDefinitions.server().reactionFamilies().get(id);
+                    if (active == null) throw new IllegalArgumentException("unknown reaction family " + raw);
+                    familyDef = active;
+                }
+            }
             ListTag c = t.getList("cooling", Tag.TAG_DOUBLE);
             ListTag k = t.getList("kick", Tag.TAG_DOUBLE);
             int n = Math.min(MAX_STEPS, Math.min(c.size(), k.size()));
@@ -120,7 +154,7 @@ public final class KettleProcess {
                 cooling[i] = finite(c.getDouble(i), 0, 0.3);
                 kick[i] = finite(k.getDouble(i), 0, 1);
             }
-            return new Setup(family, finite(t.getDouble("idealLow"), 0, 1), finite(t.getDouble("idealHigh"), 0, 1),
+            return new Setup(familyDef, finite(t.getDouble("idealLow"), 0, 1), finite(t.getDouble("idealHigh"), 0, 1),
                     finite(t.getDouble("workLow"), 0, 1), finite(t.getDouble("workHigh"), 0, 1), finite(t.getDouble("inertia"), 0.5, 2),
                     finite(t.getDouble("stepSeconds"), 3, 30), finite(t.getDouble("restSeconds"), 1, 10), cooling, kick,
                     t.getString("profile"), t.getInt("generation"));
@@ -319,10 +353,10 @@ public final class KettleProcess {
             double dissolve = stirPx * 0.02 * (0.3 + 0.7 * tf) + 0.035 * Math.max(0.25, tf) * DT;
             undissolved = Math.max(0, undissolved - dissolve);
         }
-        double mixRate = rules >= 2 ? setup.family().mixRate(circ, temp, undissolved, broad, mixTrouble, reacting, depth)
-                : setup.family().mixRate(circ, temp, undissolved, broad, mixTrouble, reacting);
+        double mixRate = rules >= 2 ? setup.familyDef().mixRate(circ, temp, undissolved, broad, mixTrouble, reacting, depth)
+                : setup.familyDef().mixRate(circ, temp, undissolved, broad, mixTrouble, reacting);
         mixTrouble = Credit.clamp01(mixTrouble + mixRate * DT);
-        heatTrouble = Credit.clamp01(heatTrouble + setup.family().heatRate(temp, heatTrouble) * DT);
+        heatTrouble = Credit.clamp01(heatTrouble + setup.familyDef().heatRate(temp, heatTrouble) * DT);
 
         if (reacting) {
             double rate = tf * (1 - 0.65 * undissolved) / setup.stepSeconds();
@@ -401,10 +435,42 @@ public final class KettleProcess {
         double mixLoss = 0.35 * (1 - incorporation());
         double doseLoss = 0.25 * (1 - dosing());
         double worst = Math.max(heatLoss, Math.max(mixLoss, doseLoss));
-        if (worst < 0.02) return "tip.immersive_brewing.workshop.kettle.clean." + setup.family().serialized();
+        if (worst < 0.02) {
+            return setup.familyDef().isUnmodifiedBuiltIn()
+                    ? "tip.immersive_brewing.workshop.kettle.clean." + setup.family().serialized()
+                    : "tip.immersive_brewing.workshop.kettle.clean.custom";
+        }
         if (worst == heatLoss) return thermalOver >= thermalUnder ? "tip.immersive_brewing.workshop.kettle.too_hot" : "tip.immersive_brewing.workshop.kettle.too_cool";
-        if (worst == mixLoss) return "tip.immersive_brewing.workshop.kettle.trouble." + setup.family().serialized() + legacyWording();
+        if (worst == mixLoss) {
+            return setup.familyDef().isUnmodifiedBuiltIn()
+                    ? "tip.immersive_brewing.workshop.kettle.trouble." + setup.family().serialized() + legacyWording()
+                    : "tip.immersive_brewing.workshop.kettle.trouble.custom";
+        }
         return "tip.immersive_brewing.workshop.kettle.dose_cold";
+    }
+
+    public List<String> tipArgs() {
+        String key = tipKey();
+        if ("tip.immersive_brewing.workshop.kettle.clean.custom".equals(key)) {
+            return List.of(WorkshopText.encodeFallbackArg(setup.familyDef().titleKey(), setup.familyDef().titleFallback()));
+        }
+        if ("tip.immersive_brewing.workshop.kettle.trouble.custom".equals(key)) {
+            return List.of(
+                    WorkshopText.encodeFallbackArg(setup.familyDef().titleKey(), setup.familyDef().titleFallback()),
+                    WorkshopText.encodeFallbackArg(setup.familyDef().cueKey(), setup.familyDef().cueFallback()));
+        }
+        return List.of();
+    }
+
+    public Component tipComponent() {
+        List<String> args = tipArgs();
+        if (args.isEmpty()) return Component.translatable(tipKey());
+        Object[] resolved = new Object[args.size()];
+        for (int i = 0; i < args.size(); i++) {
+            Component decoded = WorkshopText.decodeArg(args.get(i));
+            resolved[i] = decoded != null ? decoded : Component.literal(args.get(i));
+        }
+        return Component.translatable(tipKey(), resolved);
     }
 
     // ---- readings ----
@@ -469,7 +535,7 @@ public final class KettleProcess {
             case REACTING -> {
                 if (temp < 0.2) yield base + "too_cold";
                 if (temp > setup.workHigh()) yield base + "too_hot";
-                if (mixTrouble > 0.35 || heatTrouble > 0.35) yield setup.family().troubleKey() + legacyWording();
+                if (mixTrouble > 0.35 || heatTrouble > 0.35) yield setup.familyDef().cueKey() + legacyWording();
                 if (undissolved > 0.3) yield base + "dissolve";
                 if (temp < setup.idealLow()) yield base + "warmer";
                 yield base + "reacting";
@@ -478,7 +544,7 @@ public final class KettleProcess {
             case RESTING -> {
                 if (burner > 2 || temp > setup.restMax()) yield base + "ease_heat";
                 if (circ > CALM) yield base + "stop_stirring";
-                if (trouble() > SETTLED) yield setup.family().troubleKey() + legacyWording();
+                if (trouble() > SETTLED) yield setup.familyDef().cueKey() + legacyWording();
                 yield base + "resting";
             }
             case READY -> base + "ready";
@@ -490,7 +556,7 @@ public final class KettleProcess {
      * never advertise a depth the rules do not read).
      */
     private String legacyWording() {
-        return rules < 2 && setup.family() == ReactionFamily.DENSE_SEDIMENT ? ".broad" : "";
+        return rules < 2 && setup.familyDef().isUnmodifiedBuiltIn() && setup.family() == ReactionFamily.DENSE_SEDIMENT ? ".broad" : "";
     }
 
     // ---- participants (handoff 16: the brewer and helpers who did productive work) ----
@@ -611,7 +677,13 @@ public final class KettleProcess {
 
     public void writeSnapshot(CompoundTag t) {
         t.putByte("stage", (byte) stage().ordinal());
-        t.putByte("family", (byte) setup.family().ordinal());
+        t.putByte("family", (byte) setup.familyDef().visualPreset().ordinal());
+        t.putString("familyId", setup.familyId().toString());
+        t.putByte("posture", (byte) setup.familyDef().posture());
+        t.putByte("comfort", (byte) Math.round(setup.familyDef().comfortableSpeed()));
+        if (setup.familyDef().accentColor() != null) t.putInt("accent", setup.familyDef().accentColor());
+        t.putString("familyNameKey", setup.familyDef().titleKey());
+        t.putString("familyName", setup.familyDef().titleFallback());
         t.putByte("burner", (byte) burner);
         t.putByte("flame", q(flame));
         t.putByte("temp", q(temp));
@@ -635,7 +707,12 @@ public final class KettleProcess {
         }
         t.putByteArray("portions", states);
         t.putByteArray("slots", at);
-        t.putString("cue", cueKey());
+        String cue = cueKey();
+        t.putString("cue", cue);
+        if ((cue.equals(setup.familyDef().cueKey()) || cue.equals(setup.familyDef().cueKey() + legacyWording()))
+                && !setup.familyDef().isUnmodifiedBuiltIn()) {
+            t.putString("cueFallback", setup.familyDef().cueFallback());
+        }
         t.putByte("rules", (byte) rules);
         t.putByte("mix", q(mixTrouble));
     }

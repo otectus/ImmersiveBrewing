@@ -1,6 +1,9 @@
 package com.otectus.immersivebrewing.workshop;
 
+import com.otectus.immersivebrewing.ImmersiveBrewing;
 import com.otectus.immersivebrewing.minigame.brewing.Signature;
+import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Locale;
 
@@ -155,5 +158,65 @@ public enum ReactionFamily {
     /** The translation key of the visible trouble this family shows, for cues and text equivalents. */
     public String troubleKey() {
         return "cue.immersive_brewing.trouble." + serialized();
+    }
+
+    public ResourceLocation id() {
+        return ImmersiveBrewing.id(serialized());
+    }
+
+    public int signatureOrdinal() {
+        return ordinal() == 0 ? 0 : ordinal() + 2;
+    }
+
+    public double defaultRestSeconds() {
+        return this == DENSE_SEDIMENT ? 4.0 : 3.0;
+    }
+
+    public double comfortableSpeed() {
+        return switch (this) {
+            case LIGHT_FOAM, DELICATE_SHIMMER, SUSPENDED_BUBBLES, FLOATING_MOTES -> 10.0;
+            case MAGMA_STREAKS -> 14.0;
+            default -> 16.0;
+        };
+    }
+
+    public double comfortableCirculation() {
+        return comfortableSpeed() / KettleProcess.REF_SPEED_PX;
+    }
+
+    public double defaultHeatOnset() {
+        return switch (this) {
+            case LIGHT_FOAM -> 0.68;
+            case DELICATE_SHIMMER, SUSPENDED_BUBBLES -> 0.62;
+            case MAGMA_STREAKS -> 0.88;
+            case DENSE_SEDIMENT -> 0.85;
+            default -> 0.80;
+        };
+    }
+
+    public double defaultHeatGrowth() {
+        return switch (this) {
+            case LIGHT_FOAM -> 0.9;
+            case DELICATE_SHIMMER -> 1.2;
+            case SUSPENDED_BUBBLES -> 0.6;
+            default -> 0.5;
+        };
+    }
+
+    public double defaultHeatDecay() {
+        return 0.35;
+    }
+
+    @Nullable
+    public static ResourceLocation resolveId(@Nullable String raw) {
+        if (raw == null) return null;
+        String trimmed = raw.trim();
+        if (trimmed.isEmpty()) return null;
+        return trimmed.indexOf(':') < 0 ? ImmersiveBrewing.id(trimmed) : ResourceLocation.tryParse(trimmed);
+    }
+
+    public static ReactionFamily byOrdinalClamped(int ordinal) {
+        ReactionFamily[] all = values();
+        return all[Math.max(0, Math.min(all.length - 1, ordinal))];
     }
 }

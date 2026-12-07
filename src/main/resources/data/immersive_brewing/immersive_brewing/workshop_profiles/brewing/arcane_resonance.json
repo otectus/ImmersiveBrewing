@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "kind": "brewing",
+  "target": "immersive_brewing:arcane_resonance",
+  "reaction": "immersive_brewing:arcane_resonance",
+  "temperature": {
+    "inertia": 1.0
+  },
+  "treatment": {
+    "step_seconds": 9.0
+  },
+  "presentation": "immersive_brewing:brewing/arcane_resonance"
+}

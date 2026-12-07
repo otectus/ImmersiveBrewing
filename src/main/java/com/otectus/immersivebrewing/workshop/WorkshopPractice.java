@@ -67,10 +67,16 @@ public final class WorkshopPractice {
                         .min(java.util.Comparator.comparingInt(p -> p.steps().size())).orElse(null);
                 if (plan == null) yield null;
                 OpenPracticeS2C practice = forPlan(plan, 3);
-                if (profile != null && defs.hasBrewProfile(profile)) {
-                    var brewing = WorkshopProfiles.brewing(profile, defs);
-                    practice.practice().put("setup", BrewersKettleBlockEntity.kettleSetup(plan, brewing.value(), defs, 1.0).save());
-                    practice.practice().putString("source", brewing.source());
+                if (profile != null) {
+                    if (defs.hasBrewProfile(profile)) {
+                        var brewing = WorkshopProfiles.brewing(profile, defs);
+                        practice.practice().put("setup", BrewersKettleBlockEntity.kettleSetup(plan, brewing.value(), defs, 1.0).save());
+                        practice.practice().putString("source", brewing.source());
+                    } else if (defs.hasReactionFamily(profile)) {
+                        var spec = WorkshopProfiles.forFamily(defs.reactionFamily(profile));
+                        practice.practice().put("setup", BrewersKettleBlockEntity.kettleSetup(plan, spec, defs, 1.0).save());
+                        practice.practice().putString("source", "reaction_family:" + spec.familyId());
+                    }
                 }
                 yield practice;
             }

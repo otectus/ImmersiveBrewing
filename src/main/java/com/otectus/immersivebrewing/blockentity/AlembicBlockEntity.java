@@ -340,7 +340,7 @@ public class AlembicBlockEntity extends StationBlockEntity {
         RecipeManager recipes = level.getRecipeManager();
         BrewingDefinitions defs = definitions();
         return recipes.getAllRecipesFor(ModRecipeTypes.DISTILLATION.get()).stream()
-                .filter(r -> !defs.exclusions().excludesRecipe(r.getId()) && r.input().matches(stack))
+                .filter(r -> !defs.exclusions().excludesRecipe(r.getId()) && compatEnabled(r.getId()) && r.input().matches(stack))
                 .min(Comparator.comparing(r -> r.getId().toString())).orElse(null);
     }
 
@@ -349,8 +349,13 @@ public class AlembicBlockEntity extends StationBlockEntity {
         if (level == null) return null;
         BrewingDefinitions defs = definitions();
         return level.getRecipeManager().getAllRecipesFor(ModRecipeTypes.RECLAMATION.get()).stream()
-                .filter(r -> !defs.exclusions().excludesRecipe(r.getId()) && r.input().matches(stack))
+                .filter(r -> !defs.exclusions().excludesRecipe(r.getId()) && compatEnabled(r.getId()) && r.input().matches(stack))
                 .min(Comparator.comparing(r -> r.getId().toString())).orElse(null);
+    }
+
+    private static boolean compatEnabled(ResourceLocation id) {
+        String mod = com.otectus.immersivebrewing.integration.PotionMods.compatModOf(id);
+        return mod == null || ServerConfig.isCompatEnabled(mod);
     }
 
     private int fuelAvailable() {

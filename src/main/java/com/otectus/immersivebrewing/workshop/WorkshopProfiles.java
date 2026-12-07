@@ -96,24 +96,43 @@ public final class WorkshopProfiles {
 
     // ---- brewing ----
 
-    public static Resolved<WorkshopProfile.Brewing> brewing(ResourceLocation brewProfile, BrewingDefinitions defs) {
+    public record BrewingSpec(ReactionFamilyDefinition familyDef, double idealLow, double idealHigh, double workLow,
+                              double workHigh, double inertia, double stepSeconds, double restSeconds) {
+        public ReactionFamily family() {
+            return familyDef.preset();
+        }
+
+        public ResourceLocation familyId() {
+            return familyDef.id();
+        }
+    }
+
+    public static Resolved<BrewingSpec> brewing(ResourceLocation brewProfile, BrewingDefinitions defs) {
         WorkshopProfile best = null;
         for (WorkshopProfile p : active) {
             if (p.kind() != WorkshopProfile.Kind.BREWING || p.brewing() == null || !brewProfile.equals(p.target())) continue;
             if (best == null || p.priority() > best.priority()) best = p;
         }
-        if (best != null) return new Resolved<>(best.brewing(), best.id().toString(), false);
+        if (best != null) return new Resolved<>(best.brewing().resolve(defs), best.id().toString(), false);
         BrewProfile old = defs.brewProfile(brewProfile);
         return new Resolved<>(translate(old), "translated:" + old.id(), true);
     }
 
+    /** Builds a direct practice/brewing spec from a loaded reaction family (used by {@code /immersivebrewing practice}). */
+    public static BrewingSpec forFamily(ReactionFamilyDefinition family) {
+        double low = Math.max(0.2, Math.min(0.85, family.idealLow()));
+        double high = Math.max(low + 0.06, Math.min(0.95, family.idealHigh()));
+        return new BrewingSpec(family, low, high, Math.max(0.18, low - 0.12), Math.min(0.95, high + 0.14),
+                1.0, 9.0, family.defaultRestSeconds());
+    }
+
     /** The fallback for a brew profile: the infusion's signature as the family and its heat band as the ideal band. */
-    public static WorkshopProfile.Brewing translate(BrewProfile old) {
+    public static BrewingSpec translate(BrewProfile old) {
         ReactionFamily family = ReactionFamily.of(old.infuse().signature());
         double low = Math.max(0.2, Math.min(0.85, old.infuse().heatLow()));
         double high = Math.max(low + 0.06, Math.min(0.92, old.infuse().heatHigh()));
-        return new WorkshopProfile.Brewing(family, low, high, Math.max(0.2, low - 0.12), Math.min(0.95, high + 0.14), old.inertia(), 9.0,
-                family == ReactionFamily.DENSE_SEDIMENT ? 4.0 : 3.0);
+        return new BrewingSpec(ReactionFamilyDefinition.ofPreset(family), low, high, Math.max(0.2, low - 0.12),
+                Math.min(0.95, high + 0.14), old.inertia(), 9.0, family.defaultRestSeconds());
     }
 
     /**

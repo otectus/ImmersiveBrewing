@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "preset": "aligning_glints",
+  "visual_preset": "aligning_glints",
+  "accent": "#8C64FF",
+  "display_name": "Arcane Resonance",
+  "cue": "Aetheric rings chime on surface folds; ease back once dissolved.",
+  "temperature": {
+    "ideal": [
+      0.42,
+      0.56
+    ]
+  },
+  "dose_kick": 0.34,
+  "agitation": {
+    "calm_ceiling": 0.52,
+    "overstir_gain": 0.9,
+    "minimum_circulation": 0.16,
+    "still_gain": 0.12,
+    "incorporation_rate": 0.72,
+    "posture": "surface",
+    "posture_weight": 0.7
+  },
+  "heat_response": {
+    "onset": 0.72,
+    "growth": 0.7,
+    "decay": 0.35
+  },
+  "settling": {
+    "rest_decay": 0.36,
+    "rest_seconds": 3.5
+  }
+}

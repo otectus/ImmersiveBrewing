@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "station": "kettle",
+  "material": "paste",
+  "liquid": {
+    "clarity": 0.42,
+    "foam": "#DFB8C4",
+    "tint": "#8C2845"
+  },
+  "effects": {
+    "bubbles": 0.4,
+    "steam": 0.65
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "preset": "suspended_bubbles",
+  "visual_preset": "floating_motes",
+  "accent": "#5AB89C",
+  "display_name": "Gentle Eddies",
+  "cue": "Soft slow eddies lift best near the surface with calm heat.",
+  "temperature": {
+    "ideal": [0.44, 0.58]
+  },
+  "dose_kick": 0.16,
+  "agitation": {
+    "calm_ceiling": 0.44,
+    "overstir_gain": 1.15,
+    "minimum_circulation": 0.08,
+    "still_gain": 0.12,
+    "incorporation_rate": 0.72,
+    "posture": "surface",
+    "posture_weight": 0.60
+  },
+  "heat_response": {
+    "onset": 0.66,
+    "growth": 0.45,
+    "decay": 0.35
+  },
+  "settling": {
+    "rest_decay": 0.42,
+    "rest_seconds": 3.5
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "conditions": [
+    {
+      "type": "forge:mod_loaded",
+      "modid": "deeperdarker"
+    }
+  ],
+  "priority": 100,
+  "selector": {
+    "items": [
+      "deeperdarker:soul_dust"
+    ]
+  },
+  "preparation": {
+    "mode": "soft",
+    "duration_ticks": 180,
+    "endpoint": [
+      0.52,
+      0.72
+    ],
+    "pressure_limit": 0.55,
+    "overwork_threshold": 0.84
+  },
+  "reaction": {
+    "profile": "immersive_brewing:dark_whorls",
+    "addition_cooling": 0.05,
+    "foam_sensitivity": 1.0
+  }
+}

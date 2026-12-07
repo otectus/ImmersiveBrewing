@@ -313,10 +313,10 @@ OUTLINE = {
         W('paddle_posture', "Surface and bottom work, effort, and the keyboard's equivalent."),
     ]),
     'brewing/reactions': ('brewing', 'minecraft:fermented_spider_eye', 3, 'Reaction Families', [
-        T("Every route belongs to one of nine reaction families. The family decides which mistakes trouble the batch and "
-          "what the surface shows, so the liquid tells you what it needs. The cards below describe each, with the cue to "
-          "watch and the treatment that helps.$(br2)These are readings of the real process: the family never adds a second "
-          "score."),
+        T("Every route belongs to a reaction family (built from nine core patterns, or custom server families defined "
+          "in datapacks). The family decides which mistakes trouble the batch and what the surface shows, so the liquid tells "
+          "you what it needs. The cards below describe the core nine, with the cue to watch and the treatment that helps.$(br2)"
+          "These are readings of the real process: the family never adds a second score."),
         C('reaction_card', family='generic'),
         C('reaction_card', family='light_foam'),
         C('reaction_card', family='dense_sediment'),
@@ -520,9 +520,9 @@ OUTLINE = {
     ]),
     'world/mods': ('world', 'minecraft:enchanted_book', 2, 'Other Mods', [
         T("Other mods' potions brew at the Kettle when their recipes are registered with the brewing registry; each route "
-          "is replayed through it before it is offered. Optional support for Apothecary, Potions Potions And More Potions, "
-          "PotionsMaster and RPG Potions loads only with them.$(br2)The sister mods add small things: Immersive Smithing "
-          "forges the iron paddle, Immersive Tanning straps the carrier, Immersive Enchanting enchants paddles."),
+          "is replayed through it before it is offered. Optional built-in support loads for installed Forge potion mods, and "
+          "servers can map any extra reagent in config without extra client files.$(br2)The sister mods add small things: "
+          "Immersive Smithing forges the iron paddle, Immersive Tanning straps the carrier, Immersive Enchanting enchants paddles."),
         C('server_card', topic='mods'),
         W('optional_integrations', "Optional mod content, shown only when it is installed."),
     ]),

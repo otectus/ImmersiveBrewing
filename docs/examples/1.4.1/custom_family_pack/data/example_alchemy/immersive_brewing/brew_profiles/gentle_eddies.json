@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "infuse": {
+    "signature": "floating_motes",
+    "heat_band": [0.44, 0.58],
+    "circulation_band": [0.10, 0.38],
+    "initial_trouble": 0.06
+  },
+  "bloom": {
+    "signature": "bloom_simmer",
+    "heat_band": [0.46, 0.60],
+    "circulation_band": [0.06, 0.36]
+  },
+  "disturbances": ["cold_draft", "burner_flare"],
+  "inertia": 1.0,
+  "presentation": {
+    "accent": "#5AB89C",
+    "particle": "mote"
+  }
+}

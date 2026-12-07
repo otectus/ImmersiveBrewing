@@ -4,8 +4,8 @@
   python3 tools/generate_textures.py            # --check (default): verify every texture exists and matches
   python3 tools/generate_textures.py --write    # write every texture into src/main/resources
   python3 tools/generate_textures.py --preview sheet.png   # contact sheet at 8x for review
-  python3 tools/generate_textures.py --project-icon --write  # enlarge the independent 64px and 32px masters
-  python3 tools/generate_textures.py --project-icon --check  # verify all nearest-neighbor icon variants
+  python3 tools/generate_textures.py --project-icon --write  # enlarge the 32px icon master to 512px
+  python3 tools/generate_textures.py --project-icon --check  # verify authored project icons and 32->512 variant
 
 Pixels are compared, not file bytes, so a re-save by an image tool does not count as a difference.
 """
@@ -29,33 +29,31 @@ def main():
     group.add_argument('--check', action='store_true')
     group.add_argument('--preview')
     parser.add_argument('--project-icon', action='store_true',
-                        help='use the independent 64x64 and 32x32 project icon masters and their nearest-neighbor enlargements')
+                        help='verify the authored project icons and derive project-icon-32-512.png from project-icon-32.png')
     args = parser.parse_args()
     output_root = RES
     label = 'textures'
     if args.project_icon:
         if args.preview:
             parser.error('--preview is only available for block and item textures')
-        source_path = ROOT / 'project-icon-64.png'
-        try:
-            with Image.open(source_path) as source:
-                if source.size != (64, 64):
-                    parser.error('project-icon-64.png must be exactly 64x64 pixels')
-                icon = source.convert('RGBA')
-        except OSError as exc:
-            parser.error(f'cannot read {source_path.name}: {exc}')
-        small_source_path = ROOT / 'project-icon-32.png'
-        try:
-            with Image.open(small_source_path) as source:
-                if source.size != (32, 32):
-                    parser.error('project-icon-32.png must be exactly 32x32 pixels')
-                small_icon = source.convert('RGBA')
-        except OSError as exc:
-            parser.error(f'cannot read {small_source_path.name}: {exc}')
+        small_icon = None
+        for icon_name, expected_size in (
+                ('project-icon.png', (512, 512)),
+                ('project-icon-128.png', (128, 128)),
+                ('project-icon-64.png', (64, 64)),
+                ('project-icon-32.png', (32, 32)),
+        ):
+            icon_path = ROOT / icon_name
+            try:
+                with Image.open(icon_path) as source:
+                    if source.size != expected_size:
+                        parser.error(f'{icon_name} must be exactly {expected_size[0]}x{expected_size[1]} pixels')
+                    if icon_name == 'project-icon-32.png':
+                        small_icon = source.convert('RGBA')
+            except OSError as exc:
+                parser.error(f'cannot read {icon_name}: {exc}')
         textures = {
             'project-icon-32-512.png': small_icon.resize((512, 512), Image.Resampling.NEAREST),
-            'project-icon-128.png': icon.resize((128, 128), Image.Resampling.NEAREST),
-            'project-icon.png': icon.resize((512, 512), Image.Resampling.NEAREST),
         }
         output_root = ROOT
         label = 'project icons'
