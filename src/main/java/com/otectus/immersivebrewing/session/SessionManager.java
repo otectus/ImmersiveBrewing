@@ -419,6 +419,14 @@ public final class SessionManager {
         else seal(s, station, player, reason);
     }
 
+    public static boolean sealStation(StationBlockEntity station, String reason) {
+        if (station.getLevel() == null || station.getLevel().getServer() == null) return false;
+        ActiveSession s = BY_STATION.get(GlobalPos.of(station.getLevel().dimension(), station.getBlockPos()));
+        if (s == null) return false;
+        seal(s, station, playerOf(station.getLevel().getServer(), s), reason);
+        return true;
+    }
+
     public static void sealAll(MinecraftServer server, String reason) {
         for (ActiveSession s : new ArrayList<>(BY_PLAYER.values())) {
             ServerPlayer player = playerOf(server, s);

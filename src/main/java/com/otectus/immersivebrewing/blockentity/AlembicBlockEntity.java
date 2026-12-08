@@ -468,6 +468,82 @@ public class AlembicBlockEntity extends StationBlockEntity {
         return tag;
     }
 
+    @Override
+    public void onInventoryChanged(int slot) {
+        super.onInventoryChanged(slot);
+        if (isOutput(slot) && level != null && !level.isClientSide) revalidateRecovery();
+    }
+
+    @Nullable
+    private String purificationRecoveryProblem(JobLedger l) {
+        CompoundTag snap = l.snapshot();
+        int groups = snap.getInt("groups");
+        int groupSize = snap.getInt("groupSize");
+        int yield = snap.getInt("yield");
+        if (groups < 1 || groupSize < 1 || yield < 1 || yield >= groupSize || l.inputs().size() != groups * groupSize) {
+            return "recovery.immersive_brewing.state_unreadable";
+        }
+        for (ItemStack stack : l.inputs()) {
+            if (stack.isEmpty()) return "recovery.immersive_brewing.missing_item";
+        }
+        ResourceLocation containerId = ResourceLocation.tryParse(snap.getString("container"));
+        net.minecraft.world.item.Item container = containerId != null && net.minecraftforge.registries.ForgeRegistries.ITEMS.containsKey(containerId)
+                ? net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(containerId) : null;
+        if (container == null || container == Items.AIR) return "recovery.immersive_brewing.missing_item";
+        int sacrificed = groups * (groupSize - yield);
+        int containerSlots = sacrificed <= 0 ? 0 : (sacrificed + container.getMaxStackSize() - 1) / container.getMaxStackSize();
+        int required = yield * groups + containerSlots;
+        if (freeOutputs() < required) return "recovery.immersive_brewing.no_room";
+        return null;
+    }
+
+    @Override
+    public void revalidateRecovery() {
+        if (ledger == null || ledger.unknownSchema() != null || ledger.state() != JobState.RECOVERY) return;
+        String reason = ledger.recoveryReason();
+        if (ledger.operation() == Operation.PURIFY) {
+            if (ledger.physical()) {
+                if (liveProcess() == null) return;
+            } else {
+                try {
+                    SimHandles.create(SessionKind.DISTILLATION, ledger.params(), ledger.simState());
+                } catch (IllegalArgumentException e) {
+                    if (!"recovery.immersive_brewing.state_unreadable".equals(reason)) {
+                        ledger.hold("recovery.immersive_brewing.state_unreadable");
+                        changed();
+                        markWorkshopDirty(true);
+                    }
+                    return;
+                }
+            }
+            String problem = purificationRecoveryProblem(ledger);
+            if (problem == null) {
+                if ("recovery.immersive_brewing.no_room".equals(reason) || "recovery.immersive_brewing.missing_item".equals(reason)) {
+                    ledger.clearRecovery();
+                    ledger.setState(JobState.SEALED);
+                    changed();
+                    markWorkshopDirty(true);
+                }
+            } else if (!problem.equals(reason)
+                    && ("recovery.immersive_brewing.no_room".equals(reason) || "recovery.immersive_brewing.missing_item".equals(reason))) {
+                ledger.hold(problem);
+                changed();
+                markWorkshopDirty(true);
+            }
+        } else if (ledger.operation() == Operation.RECLAIM && "recovery.immersive_brewing.missing_item".equals(reason)) {
+            ItemStack result = LedgerCodec.loadStack(ledger.snapshot().getCompound("result"));
+            ResourceLocation containerId = ResourceLocation.tryParse(ledger.snapshot().getString("container"));
+            net.minecraft.world.item.Item container = containerId != null && net.minecraftforge.registries.ForgeRegistries.ITEMS.containsKey(containerId)
+                    ? net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(containerId) : null;
+            if (!result.isEmpty() && container != null && container != Items.AIR) {
+                ledger.clearRecovery();
+                ledger.setState(JobState.SEALED);
+                changed();
+                markWorkshopDirty(true);
+            }
+        }
+    }
+
     public void resume(ServerPlayer player) {
         if (ledger != null && ledger.physical()) {
             WorkshopResult r = unsealPhysical(player);
@@ -476,8 +552,13 @@ public class AlembicBlockEntity extends StationBlockEntity {
             openWorkingView(player);
             return;
         }
+        revalidateRecovery();
         if (ledger == null || ledger.state() != JobState.SEALED || ledger.operation() != Operation.PURIFY) {
             notice(player, Component.translatable("notice.immersive_brewing.nothing_to_resume"), true);
+            return;
+        }
+        if ("recovery.immersive_brewing.no_room".equals(purificationRecoveryProblem(ledger))) {
+            notice(player, Component.translatable("alembic.immersive_brewing.output_full"), true);
             return;
         }
         if (SessionManager.stationBusy(this) || SessionManager.playerBusy(player)) {
@@ -512,10 +593,12 @@ public class AlembicBlockEntity extends StationBlockEntity {
         int cap = snap.getInt("cap");
         int qualityIn = snap.getInt("qualityIn");
         ResourceLocation containerId = ResourceLocation.tryParse(snap.getString("container"));
-        net.minecraft.world.item.Item container = containerId == null ? null : net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(containerId);
-        if (container == null || freeOutputs() < yield * groups + 1 || ledger.inputs().size() != groups * groupSize) {
+        net.minecraft.world.item.Item container = containerId != null && net.minecraftforge.registries.ForgeRegistries.ITEMS.containsKey(containerId)
+                ? net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(containerId) : null;
+        String problem = purificationRecoveryProblem(ledger);
+        if (problem != null || container == null || container == Items.AIR) {
             ledger.setSimState(sim.saveState());
-            ledger.hold(container == null ? "recovery.immersive_brewing.missing_item" : "recovery.immersive_brewing.no_room");
+            ledger.hold(problem != null ? problem : "recovery.immersive_brewing.missing_item");
             changed();
             return null;
         }
@@ -650,7 +733,12 @@ public class AlembicBlockEntity extends StationBlockEntity {
     @Override
     @Nullable
     protected String physicalResumeProblem() {
-        return liveProcess() == null ? "recovery.immersive_brewing.process_unreadable" : null;
+        AlembicProcess p = liveProcess();
+        if (p == null) return "recovery.immersive_brewing.process_unreadable";
+        if (p.finished() && ledger != null && "recovery.immersive_brewing.no_room".equals(purificationRecoveryProblem(ledger))) {
+            return "alembic.immersive_brewing.output_full";
+        }
+        return null;
     }
 
     @Override
@@ -678,11 +766,13 @@ public class AlembicBlockEntity extends StationBlockEntity {
         int cap = snap.getInt("cap");
         int qualityIn = snap.getInt("qualityIn");
         ResourceLocation containerId = ResourceLocation.tryParse(snap.getString("container"));
-        net.minecraft.world.item.Item container = containerId == null ? null : net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(containerId);
-        if (container == null || freeOutputs() < yield * groups + 1 || l.inputs().size() != groups * groupSize) {
+        net.minecraft.world.item.Item container = containerId != null && net.minecraftforge.registries.ForgeRegistries.ITEMS.containsKey(containerId)
+                ? net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(containerId) : null;
+        String problem = purificationRecoveryProblem(l);
+        if (problem != null || container == null || container == Items.AIR) {
             flushProcess();
             leases.clear();
-            l.hold(container == null ? "recovery.immersive_brewing.missing_item" : "recovery.immersive_brewing.no_room");
+            l.hold(problem != null ? problem : "recovery.immersive_brewing.missing_item");
             changed();
             markWorkshopDirty(true);
             return;
@@ -1064,12 +1154,12 @@ public class AlembicBlockEntity extends StationBlockEntity {
 
         @Override
         public boolean isFluidValid(int tank, @org.jetbrains.annotations.NotNull FluidStack stack) {
-            return isWater(stack);
+            return ServerConfig.get(ServerConfig.ALLOW_AUTOMATION_INPUTS) && isWater(stack);
         }
 
         @Override
         public int fill(FluidStack resource, FluidAction action) {
-            if (resource.isEmpty() || !isWater(resource)) return 0;
+            if (!ServerConfig.get(ServerConfig.ALLOW_AUTOMATION_INPUTS) || resource.isEmpty() || !isWater(resource)) return 0;
             int accepted = Math.min(resource.getAmount(), coolantRoom());
             if (accepted > 0 && action.execute()) {
                 coolantMb += accepted;
@@ -1081,12 +1171,13 @@ public class AlembicBlockEntity extends StationBlockEntity {
 
         @Override
         public @org.jetbrains.annotations.NotNull FluidStack drain(FluidStack resource, FluidAction action) {
-            if (resource.isEmpty() || !isWater(resource)) return FluidStack.EMPTY;
+            if (!ServerConfig.get(ServerConfig.ALLOW_AUTOMATION_OUTPUTS) || resource.isEmpty() || !isWater(resource)) return FluidStack.EMPTY;
             return drain(resource.getAmount(), action);
         }
 
         @Override
         public @org.jetbrains.annotations.NotNull FluidStack drain(int maxDrain, FluidAction action) {
+            if (!ServerConfig.get(ServerConfig.ALLOW_AUTOMATION_OUTPUTS)) return FluidStack.EMPTY;
             int drained = Math.min(Math.max(0, maxDrain), coolantMb);
             if (drained <= 0) return FluidStack.EMPTY;
             if (action.execute()) {
@@ -1203,6 +1294,7 @@ public class AlembicBlockEntity extends StationBlockEntity {
     @Override
     public void serverTick() {
         super.serverTick();
+        if (ledger != null && ledger.state() == JobState.RECOVERY && level != null && level.getGameTime() % 20 == 0) revalidateRecovery();
         if (ledger == null || ledger.operation() != Operation.RECLAIM || ledger.state() != JobState.RUNNING) return;
         long[] progress = ledger.simState();
         long done = progress.length > 0 ? progress[0] + 1 : 1;
@@ -1225,8 +1317,9 @@ public class AlembicBlockEntity extends StationBlockEntity {
         int groups = l.snapshot().getInt("groups");
         ItemStack result = LedgerCodec.loadStack(l.snapshot().getCompound("result"));
         ResourceLocation containerId = ResourceLocation.tryParse(l.snapshot().getString("container"));
-        net.minecraft.world.item.Item container = containerId == null ? null : net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(containerId);
-        if (result.isEmpty() || container == null) {
+        net.minecraft.world.item.Item container = containerId != null && net.minecraftforge.registries.ForgeRegistries.ITEMS.containsKey(containerId)
+                ? net.minecraftforge.registries.ForgeRegistries.ITEMS.getValue(containerId) : null;
+        if (result.isEmpty() || container == null || container == Items.AIR) {
             l.hold("recovery.immersive_brewing.missing_item");
             changed();
             return;

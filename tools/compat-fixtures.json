@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "description": "The one fixture and dependency-policy manifest (docs/RELEASING.md). Accepted ranges live only in gradle.properties; this file names the exact artifacts tests use (hash, embedded version, loader, game version, role), the policy every packaged dependency row must follow, and the loader's own range implementation. tools/dependency_contract.py enforces it.",
+  "description": "The one fixture and dependency-policy manifest (docs/COMPATIBILITY.md). Accepted ranges live only in gradle.properties; this file names the exact artifacts tests use (hash, embedded version, loader, game version, role), the policy every packaged dependency row must follow, and the loader's own range implementation. tools/dependency_contract.py enforces it.",
   "platform": {
     "minecraft": "1.20.1",
     "loader": "forge",

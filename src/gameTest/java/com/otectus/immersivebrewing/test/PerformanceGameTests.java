@@ -28,7 +28,7 @@ import java.util.UUID;
  * working views open. Over 200 server ticks the workshop work per tick (station steps, leases, snapshot encoding and
  * intent validation) is timed, the snapshots sent to tracking players are counted and sized, and no entity may appear.
  * Runs in its own batch so the timing is not shared with other tests; the measurement is written to the log for
- * docs/TESTING.md and the implementation report. A budget, not a promise about any particular machine.
+ * MODMAP.md and the implementation report. A budget, not a promise about any particular machine.
  */
 @GameTestHolder(ImmersiveBrewing.MOD_ID)
 @PrefixGameTestTemplate(false)

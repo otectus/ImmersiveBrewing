@@ -205,6 +205,63 @@ public final class AutomationGameTests {
         boolean inputs = com.otectus.immersivebrewing.config.ServerConfig.get(com.otectus.immersivebrewing.config.ServerConfig.ALLOW_AUTOMATION_INPUTS);
         h.assertTrue(up.isItemValid(RACK, TestSupport.water()) == inputs, "isItemValid follows allowAutomationInputs");
         h.assertTrue(SessionManager.at(h.getLevel(), kettle.getBlockPos()) == null && kettle.ledger() == null, "idle kettle");
+
+        // Fluid pipes & cached BatchCarrierItem handlers must honor allowAutomationInputs/allowAutomationOutputs dynamically.
+        BlockPos alembicPos = new BlockPos(5, 1, 5);
+        h.setBlock(alembicPos, ModBlocks.ALEMBIC.get());
+        AlembicBlockEntity alembic = (AlembicBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(alembicPos));
+        IFluidHandler kettleFluid = kettle.getCapability(ForgeCapabilities.FLUID_HANDLER, Direction.UP).orElseThrow(IllegalStateException::new);
+        IFluidHandler alembicFluid = alembic.getCapability(ForgeCapabilities.FLUID_HANDLER, Direction.NORTH).orElseThrow(IllegalStateException::new);
+        for (int i = 0; i < 6; i++) kettle.inventory().setStackInSlot(RACK + i, new ItemStack(Items.GLASS_BOTTLE));
+
+        ItemStack carrier = new ItemStack(ModItems.BATCH_CARRIER.get());
+        IItemHandler carrierCap = carrier.getCapability(ForgeCapabilities.ITEM_HANDLER).orElseThrow(IllegalStateException::new);
+
+        boolean origIn = com.otectus.immersivebrewing.config.ServerConfig.ALLOW_AUTOMATION_INPUTS.get();
+        boolean origOut = com.otectus.immersivebrewing.config.ServerConfig.ALLOW_AUTOMATION_OUTPUTS.get();
+        try {
+            com.otectus.immersivebrewing.config.ServerConfig.ALLOW_AUTOMATION_INPUTS.set(false);
+            com.otectus.immersivebrewing.config.ServerConfig.ALLOW_AUTOMATION_OUTPUTS.set(false);
+
+            h.assertTrue(kettleFluid.fill(new FluidStack(Fluids.WATER, 1000), IFluidHandler.FluidAction.EXECUTE) == 0,
+                    "kettle fluid pipe blocked when allowAutomationInputs=false");
+            h.assertTrue(alembicFluid.fill(new FluidStack(Fluids.WATER, 1000), IFluidHandler.FluidAction.EXECUTE) == 0,
+                    "alembic fluid pipe blocked when allowAutomationInputs=false");
+            h.assertTrue(carrierCap.insertItem(0, TestSupport.water(), false).getCount() == 1,
+                    "cached carrier handler blocks insert when allowAutomationInputs=false");
+
+            // Manual right-click with stacked water buckets still works when automation inputs are off.
+            FakePlayer player = TestSupport.player(h, "BucketStackUser");
+            ItemStack stackedBuckets = new ItemStack(Items.WATER_BUCKET, 2);
+            ItemStack leftInHand = TestSupport.use(player, kettle, stackedBuckets);
+            h.assertTrue(leftInHand.is(Items.WATER_BUCKET) && leftInHand.getCount() == 1,
+                    "manual stacked water bucket leaves 1 full bucket: " + leftInHand);
+            h.assertTrue(player.getInventory().countItem(Items.BUCKET) == 1,
+                    "manual stacked water bucket returns 1 empty bucket to player inventory");
+            h.assertTrue(TestSupport.count(kettle, RACK, 6, Items.POTION) == 4 && TestSupport.count(kettle, RACK, 6, Items.GLASS_BOTTLE) == 2,
+                    "manual bucket filled 4 of 6 empty bottles");
+
+            // Allow automation inputs & fill Alembic coolant, then verify drain obeys allowAutomationOutputs.
+            com.otectus.immersivebrewing.config.ServerConfig.ALLOW_AUTOMATION_INPUTS.set(true);
+            h.assertTrue(alembicFluid.fill(new FluidStack(Fluids.WATER, 1000), IFluidHandler.FluidAction.EXECUTE) == 1000,
+                    "alembic fluid fill succeeds when allowAutomationInputs=true");
+            h.assertTrue(alembicFluid.drain(1000, IFluidHandler.FluidAction.EXECUTE).isEmpty(),
+                    "alembic fluid drain blocked when allowAutomationOutputs=false");
+
+            h.assertTrue(carrierCap.insertItem(0, TestSupport.water(), false).isEmpty(),
+                    "cached carrier handler accepts insert when allowAutomationInputs=true");
+            h.assertTrue(carrierCap.extractItem(0, 1, false).isEmpty(),
+                    "cached carrier handler blocks extract when allowAutomationOutputs=false");
+
+            com.otectus.immersivebrewing.config.ServerConfig.ALLOW_AUTOMATION_OUTPUTS.set(true);
+            h.assertTrue(alembicFluid.drain(1000, IFluidHandler.FluidAction.EXECUTE).getAmount() == 1000,
+                    "alembic fluid drain succeeds when allowAutomationOutputs=true");
+            h.assertTrue(carrierCap.extractItem(0, 1, false).is(Items.POTION),
+                    "cached carrier handler extracts when allowAutomationOutputs=true");
+        } finally {
+            com.otectus.immersivebrewing.config.ServerConfig.ALLOW_AUTOMATION_INPUTS.set(origIn);
+            com.otectus.immersivebrewing.config.ServerConfig.ALLOW_AUTOMATION_OUTPUTS.set(origOut);
+        }
         h.succeed();
     }
 

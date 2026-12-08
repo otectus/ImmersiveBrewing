@@ -688,22 +688,42 @@ public final class ClientWorkshop {
         }
         float alpha = target.available() ? 0.85F : 0.45F;
         var buffers = mc.renderBuffers().bufferSource();
-        int tint = palette == ClientConfig.Palette.HIGH_CONTRAST
-                ? (target.available() ? com.otectus.immersivebrewing.client.presentation.BrewingPalette.BRASS_4 : com.otectus.immersivebrewing.client.presentation.BrewingPalette.SLATE_3)
-                : (target.available() ? com.otectus.immersivebrewing.client.presentation.BrewingPalette.BRASS_3 : com.otectus.immersivebrewing.client.presentation.BrewingPalette.SLATE_2);
-        double motion = PresentationPolicy.current().decorativeMotion();
-        float pulse = 0.24F + 0.08F * (float) (Math.sin(mc.level.getGameTime() * 0.2) * motion);
-        int fillArgb = com.otectus.immersivebrewing.client.presentation.BrewingPalette.withAlpha(tint, pulse);
-        com.otectus.immersivebrewing.client.render.RenderBits.uvPrism(pose, buffers,
-                com.otectus.immersivebrewing.client.render.RenderBits.translucent(),
-                com.otectus.immersivebrewing.client.render.ApparatusBits.common(),
-                (float) box.minX, (float) box.minY, (float) box.minZ,
-                (float) box.maxX, (float) box.maxY, (float) box.maxZ,
-                0, 16, 8, 24, 32, 32, fillArgb,
-                com.otectus.immersivebrewing.client.presentation.BrewingPalette.FULL_BRIGHT);
+        // The optional wash: faint, steady, and never under a shader pack (which draws translucent geometry from this stage
+        // as an opaque box). It is flushed here, inside this stage, rather than left in the shared buffer for whoever
+        // draws next.
+        if (ClientConfig.get(ClientConfig.PART_FILL) && !com.otectus.immersivebrewing.client.compat.ShaderCompat.shaderPackInUse()) {
+            int tint = palette == ClientConfig.Palette.HIGH_CONTRAST
+                    ? (target.available() ? com.otectus.immersivebrewing.client.presentation.BrewingPalette.BRASS_4 : com.otectus.immersivebrewing.client.presentation.BrewingPalette.SLATE_3)
+                    : (target.available() ? com.otectus.immersivebrewing.client.presentation.BrewingPalette.BRASS_3 : com.otectus.immersivebrewing.client.presentation.BrewingPalette.SLATE_2);
+            int fillArgb = com.otectus.immersivebrewing.client.presentation.BrewingPalette.withAlpha(tint, 0.12F);
+            RenderType fill = com.otectus.immersivebrewing.client.render.RenderBits.translucent();
+            com.otectus.immersivebrewing.client.render.RenderBits.uvPrism(pose, buffers, fill,
+                    com.otectus.immersivebrewing.client.render.ApparatusBits.common(),
+                    (float) box.minX, (float) box.minY, (float) box.minZ,
+                    (float) box.maxX, (float) box.maxY, (float) box.maxZ,
+                    0, 16, 8, 24, 32, 32, fillArgb,
+                    com.otectus.immersivebrewing.client.presentation.BrewingPalette.FULL_BRIGHT);
+            buffers.endBatch(fill);
+        }
+        var line = buffers.getBuffer(RenderType.lines());
         if (PresentationPolicy.current().markerThickness() > 1) {
-            LevelRenderer.renderLineBox(pose, buffers.getBuffer(RenderType.lines()), box, r, g, b, alpha);
-            LevelRenderer.renderLineBox(pose, buffers.getBuffer(RenderType.lines()), box.inflate(0.006), r, g, b, alpha);
+            LevelRenderer.renderLineBox(pose, line, box, r, g, b, alpha);
+            LevelRenderer.renderLineBox(pose, line, box.inflate(0.006), r, g, b, alpha);
+        } else {
+            // Quiet corner brackets identify the selected part without a cage or a wash across the liquid, tool or bottle.
+            double[] lo = {box.minX, box.minY, box.minZ}, hi = {box.maxX, box.maxY, box.maxZ};
+            for (int corner = 0; corner < 8; corner++) for (int axis = 0; axis < 3; axis++) {
+                double[] from = new double[3];
+                for (int n = 0; n < 3; n++) from[n] = (corner & 1 << n) == 0 ? lo[n] : hi[n];
+                double[] to = from.clone();
+                double sign = (corner & 1 << axis) == 0 ? 1 : -1;
+                to[axis] += sign * Math.min(0.09, (hi[axis] - lo[axis]) * 0.24);
+                float nx = axis == 0 ? (float) sign : 0, ny = axis == 1 ? (float) sign : 0, nz = axis == 2 ? (float) sign : 0;
+                line.vertex(pose.last().pose(), (float) from[0], (float) from[1], (float) from[2]).color(r, g, b, alpha)
+                        .normal(pose.last().normal(), nx, ny, nz).endVertex();
+                line.vertex(pose.last().pose(), (float) to[0], (float) to[1], (float) to[2]).color(r, g, b, alpha)
+                        .normal(pose.last().normal(), nx, ny, nz).endVertex();
+            }
         }
         buffers.endBatch(RenderType.lines());
     }

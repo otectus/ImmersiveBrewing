@@ -33,8 +33,8 @@ com.otectus.immersivebrewing.client.compat.jei       9 files
 com.otectus.immersivebrewing.client.compat.ponder    9 files
 com.otectus.immersivebrewing.client.guide            19 files
 com.otectus.immersivebrewing.client.journal          1 file
-com.otectus.immersivebrewing.client.particle         1 file
-com.otectus.immersivebrewing.client.presentation     12 files
+com.otectus.immersivebrewing.client.particle         2 files
+com.otectus.immersivebrewing.client.presentation     13 files
 com.otectus.immersivebrewing.client.presentation.anim 4 files
 com.otectus.immersivebrewing.client.presentation.geo 4 files
 com.otectus.immersivebrewing.client.render           9 files
@@ -45,10 +45,11 @@ com.otectus.immersivebrewing.client.workshop         10 files
 com.otectus.immersivebrewing.command                 1 file
 com.otectus.immersivebrewing.compat.jade             1 file
 com.otectus.immersivebrewing.config                  4 files
-com.otectus.immersivebrewing.data                    9 files
+com.otectus.immersivebrewing.data                    10 files
 com.otectus.immersivebrewing.event                   6 files
 com.otectus.immersivebrewing.guide                   2 files
 com.otectus.immersivebrewing.integration             1 file
+com.otectus.immersivebrewing.integration.curios      1 file
 com.otectus.immersivebrewing.integration.smithing    1 file
 com.otectus.immersivebrewing.interaction             7 files
 com.otectus.immersivebrewing.item                    8 files
@@ -57,15 +58,16 @@ com.otectus.immersivebrewing.minigame                4 files
 com.otectus.immersivebrewing.minigame.brewing        11 files
 com.otectus.immersivebrewing.minigame.distillation   4 files
 com.otectus.immersivebrewing.minigame.preparation    5 files
-com.otectus.immersivebrewing.mixin                   7 files
+com.otectus.immersivebrewing.mixin                   8 files
+com.otectus.immersivebrewing.mixin.compat            1 file
 com.otectus.immersivebrewing.network                 1 file
 com.otectus.immersivebrewing.network.packet          33 files
 com.otectus.immersivebrewing.potion                  6 files
 com.otectus.immersivebrewing.recipe                  16 files
 com.otectus.immersivebrewing.recipe.adapter          3 files
-com.otectus.immersivebrewing.registry                9 files
+com.otectus.immersivebrewing.registry                10 files
 com.otectus.immersivebrewing.session                 5 files
-com.otectus.immersivebrewing.workshop                19 files
+com.otectus.immersivebrewing.workshop                21 files
 ```
 
 ## Registered content (47 entries)
@@ -163,11 +165,11 @@ _No datagen providers detected — assets and data JSON are hand-written._
 | blockstates | 4 |
 | block models | 8 |
 | item models | 12 |
-| block textures | 26 |
+| block textures | 25 |
 | item textures | 8 |
 | recipes | 11 |
 | block loot tables | 4 |
-| block tags | 0 |
+| block tags | 2 |
 | item tags | 4 |
 | biome modifiers | 0 |
 | lang files | en_us.json, es_es.json, pt_br.json, ru_ru.json, zh_cn.json |
@@ -185,18 +187,28 @@ Run `check_mod.py` for a full consistency check (missing models, lang keys, text
 
 ## Current focus
 
-1.4.0 removes all Diegesis integration (ADR-8, `docs/reports/1.4.0-diegesis-removal.md`):
+1.4.2 (Protocol `9`, unchanged) is a fix release (`CHANGELOG.md`):
+- Part highlight: `ClientWorkshop.renderOutlines` draws corner brackets (full outlines with `largeMarkers`) through `RenderType.lines()` and flushes each batch inside `AFTER_TRANSLUCENT_BLOCKS`; the optional `workshop.partFill` tint is skipped while `client/compat/ShaderCompat` (reflection on Iris's `IrisApi`) reports an active shader pack.
+- Opaque apparatus geometry uses `RenderBits.opaque()` (`Sheets.cutoutBlockSheet()`, a fixed buffer; lit by the entity shader, so no baked face shading); surface quads (`RenderBits.uvTop`, `WorkshopRenderBits.translucentSheetTop`) replace the meniscus and depth-cue boxes.
+- `WorkshopParts`: Kettle burner/fuel/lid and Alembic mode volumes re-aligned with the 1.4.0 models (ids unchanged).
+
+1.4.1 (Protocol `9`) adds operator `[reagents]` config mappings, first-class custom reaction families, extended potion-mod compatibility across 30+ mods, and Curios Batch Carrier integration:
+- `ReactionFamilyDefinition` (`data/<ns>/immersive_brewing/reaction_families/*.json`): datapack reaction curves, bounded heat/agitation/settling tuning, cues, and client fallbacks synced over `DefinitionsSyncS2C`. Active Kettle jobs snapshot non-default or modified families into `familySpec`.
+- `ConfigReagentMappings` (`serverconfig/immersive_brewing-server.toml` `[reagents]`): operator `mappings`, `enableBuiltInCompat`, and per-mod `disabledCompatMods` (filtering reagent profiles, effect policies, workshop profiles, and built-in `compat/<modid>/` Kettle/Alembic recipes).
+- `integration.curios.CuriosCarrierCompat`: reflection bridge supporting equipped Curios Batch Carriers in `BatchCarrierItem`, `BatchStaging` (`CURIOS_CARRIER`), `BatchActionC2S`, and `KettlePlanScreen`, alongside offhand carrier staging (`OFFHAND_CARRIER`).
+- Mixins (`src/main/resources/immersive_brewing.mixins.json`, 8 total): 7 core mixins (`PotionItemMixin`, `ThrownPotionMixin`, `AreaEffectCloudMixin`, `ArrowMixin`, `BrewingStandBlockEntityMixin`, `ItemInHandRendererMixin`, `CameraMixin`) + 1 optional compat mixin (`compat.AreaEffectCloud3DMixin` gated by `ImmersiveBrewingMixinPlugin` when EnhancedVisuals/compatible classes apply).
+
+1.4.0 removed all Diegesis integration (`CHANGELOG.md`):
 - Deleted `integration/diegesis/*`, `client/workshop/host/*`, `WorkshopHostC2S`, `StationSceneOptions`, `assets/immersive_brewing/diegesis/stations/*.json`, `ClientConfig`'s `cinematicHost`, `WorkshopCamera.Flight`, and the `Diegesis*`/`HostBoundary`/`LibraryIntegration` test suites.
 - `WorkshopCamera` (`WorkshopCamera.framing`, `settled()`, `arriving()`) and `WorkshopScreen` present every working view (`CLOSE_UP`, `EYE`, `INSTANT`) on client without detecting or interacting with Diegesis.
 - Moved `SeeThroughItems` into `client/render/`; renamed `META-INF/licenses/Diegesis-MIT.txt` -> `META-INF/licenses/THIRD-PARTY-MIT.txt` (MIT notice for `CameraMixin` and `SeeThroughItems`).
-- Bumped `ModNetwork.VERSION` to `"8"`; removed Diegesis fixtures/canary tooling (`tools/check_linkage.py`, `tools/dependency_canary.py`, `.github/workflows/dependency-canary.yml`); kept `tools/dependency_contract.py` for Patchouli/GeckoLib/Ponder/playerAnimator/sister-mod contracts.
-- Old 1.3.2 handoffs moved into `docs/handoffs/`.
+- Removed Diegesis fixtures/canary tooling (`tools/check_linkage.py`, `tools/dependency_canary.py`, `.github/workflows/dependency-canary.yml`); kept `tools/dependency_contract.py` for Patchouli/GeckoLib/Ponder/playerAnimator/sister-mod contracts.
 
-Earlier history (`docs/reports/`):
-- 1.3.2 (`docs/reports/1.3.2-diegesis-beta19.md`, `docs/handoffs/`): kept `WorkshopPresence.viewReach()` (`maxStationDistance + 1.5`), planner bounds (`maxBatchServings`), `KettlePlanScreen.update`, and `prepareGameTestWorld`.
-- 1.3.1 (`docs/reports/1.3.1-dependency-compatibility.md`): `tools/compat-fixtures.json`, `tools/dependency_contract.py`, `tools/contract/MavenRangeOracle.java`, null-safe `ClientConfig`/`ServerConfig`/`CommonConfig.get`, `immersive_enchantment` `[1.3,)`, and `tools/run_dependency_matrix.py`.
-- 1.3.0 (`docs/reports/1.3.0-presentation-libraries.md`): ADR-7 presentation libraries (GeckoLib, playerAnimator, Patchouli, Ponder; Diegesis later removed in 1.4.0).
-- 1.2.0 (`docs/reports/1.2.0-close-up-workshop.md`): close-up workshop + hands-on workshop (`docs/handoffs/`).
+Earlier history (`CHANGELOG.md` & `docs/COMPATIBILITY.md`):
+- 1.3.2: kept `WorkshopPresence.viewReach()` (`maxStationDistance + 1.5`), planner bounds (`maxBatchServings`), `KettlePlanScreen.update`, and `prepareGameTestWorld`.
+- 1.3.1: `tools/compat-fixtures.json`, `tools/dependency_contract.py`, `tools/contract/MavenRangeOracle.java`, null-safe `ClientConfig`/`ServerConfig`/`CommonConfig.get`, `immersive_enchantment` `[1.3,)`, and `tools/run_dependency_matrix.py`.
+- 1.3.0: ADR-7 presentation libraries (GeckoLib, playerAnimator, Patchouli, Ponder; Diegesis later removed in 1.4.0).
+- 1.2.0: close-up workshop + hands-on workshop.
 
 ## Hands-on workshop map (1.2)
 
@@ -272,7 +284,7 @@ Earlier history (`docs/reports/`):
   changes in that section stopped reaching clients (`WorkshopRegressionGameTests.buildingAnUpdatePacketNeverMarksTheChunk`).
 
 - Quality never edits canonical potion contents; it lives in the `immersive_brewing` stack compound and is resolved
-  where effects apply (five verified mixins, `docs/ARCHITECTURE.md` ADR-1).
+  where effects apply (core & optional mixins, `docs/COMPATIBILITY.md`).
 - One logical step per server tick (50 ms); clients send input frames only (ADR-2).
 - Every material has one owner: job ledgers move reserved stacks out of public slots; breaking packages the ledger
   whole, even during the count-in (ADR-3).
@@ -304,12 +316,10 @@ Earlier history (`docs/reports/`):
 
 - Ponder 1.0.91's network channel refuses a connection when only one side has Ponder (its absent check never matches on
   Forge 47), so the "optional client library" must also be on the server whenever clients have it (README note).
-- First-person drinking animation follows the item's own 32 ticks even when quality changes the use time (cosmetic).
 - Effect-quality handlers are consulted on drink and splash paths only; other mods' items stay metadata-only in
   lingering clouds and on arrows (API v1 limitation, documented).
 - Apothecary's plans follow its config defaults: a changed ingredient leaves that plan unsupported (the new step is a
   contextual query). With More Potions too, a magma block on Awkward is Fire, so Apothecary's Burning plan is
-  unsupported (a stand behaves the same). Its six recipes that need Iron's Spellbooks (Mana Regeneration and Mana
-  Exhaustion) have no plans.
+  unsupported (a stand behaves the same).
 - Under a tiling window manager the client smoke test needs `tools/run_smoke_matrix.sh` to size its window; a plain
   `runClient -PsmokeTest` uses whatever size the compositor gives.

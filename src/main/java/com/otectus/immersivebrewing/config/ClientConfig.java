@@ -98,6 +98,7 @@ public final class ClientConfig {
     public static final ForgeConfigSpec.DoubleValue TOOL_SMOOTHING;
     public static final ForgeConfigSpec.BooleanValue MIRROR_TOOLS;
     public static final ForgeConfigSpec.BooleanValue PART_HINTS;
+    public static final ForgeConfigSpec.BooleanValue PART_FILL;
     public static final ForgeConfigSpec.IntValue TUTORIAL_STAGE;
 
     static {
@@ -148,6 +149,8 @@ public final class ClientConfig {
         MIRROR_TOOLS = b.comment("Left-handed presentation: rests and held tools are drawn mirrored. The parts you act on stay the same.")
                 .define("mirrorTools", false);
         PART_HINTS = b.comment("Show the short action label beside the part under the cursor or the selected part.").define("partHints", true);
+        PART_FILL = b.comment("Also tint the hovered or selected part with a faint wash besides its outline. Skipped automatically while an",
+                "Iris/Oculus shader pack is active (shader packs draw it as a solid box).").define("partFill", false);
         TUTORIAL_STAGE = b.comment("First-use demonstrations seen so far (0 = none; 3 = tool, burner and dose all shown).")
                 .defineInRange("tutorialStage", 0, 0, 3);
         b.pop();

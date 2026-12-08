@@ -13,7 +13,7 @@ import java.util.Arrays;
  * <p>Heat has two-stage inertia: the burner B follows the draft target and the liquid H follows the burner,
  * {@code H_next = clamp(H + heat_response x (B - H) x dt - cooling, 0, 1)}, so a high draft held too long overshoots
  * (spec 8.1 asks for inertia that "can overshoot"; the single-stage form it gives as an initial model can not, see
- * docs/ARCHITECTURE.md). Circulation follows the stir command, {@code V_next = clamp(V + stir_response x (cmd - V) x dt)},
+ * MODMAP.md). Circulation follows the stir command, {@code V_next = clamp(V + stir_response x (cmd - V) x dt)},
  * and coasts back toward rest when released. Each phase's {@link Signature} turns circulation into visible trouble.
  *
  * <p>Score: {@code C = round(100 x (0.40 thermal + 0.35 circulation + 0.25 dosing))}. Thermal and circulation are

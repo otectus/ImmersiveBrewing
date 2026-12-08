@@ -1,7 +1,8 @@
 package com.otectus.immersivebrewing.item;
 
+import com.otectus.immersivebrewing.config.ServerConfig;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.items.IItemHandlerModifiable;
+import net.minecraftforge.items.IItemHandler;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
@@ -10,11 +11,15 @@ import java.util.List;
  * The narrow item handler of a Batch Carrier stack: six slots, potion containers only, item stack limits respected,
  * every change written straight back to the carrier's NBT. Simulation never writes.
  */
-public final class CarrierItemHandler implements IItemHandlerModifiable {
+public final class CarrierItemHandler implements IItemHandler {
     private final ItemStack carrier;
 
     public CarrierItemHandler(ItemStack carrier) {
         this.carrier = carrier;
+    }
+
+    private boolean accessible() {
+        return !carrier.isEmpty() && carrier.getItem() instanceof BatchCarrierItem;
     }
 
     @Override
@@ -24,22 +29,16 @@ public final class CarrierItemHandler implements IItemHandlerModifiable {
 
     @Override
     public @NotNull ItemStack getStackInSlot(int slot) {
-        if (slot < 0 || slot >= CarrierContents.SLOTS) return ItemStack.EMPTY;
+        if (slot < 0 || slot >= CarrierContents.SLOTS || !accessible()) return ItemStack.EMPTY;
         return CarrierContents.read(carrier).get(slot);
     }
 
     @Override
-    public void setStackInSlot(int slot, @NotNull ItemStack stack) {
-        if (slot < 0 || slot >= CarrierContents.SLOTS) return;
-        if (!stack.isEmpty() && !isItemValid(slot, stack)) return;
-        List<ItemStack> contents = CarrierContents.read(carrier);
-        contents.set(slot, stack.copyWithCount(Math.min(stack.getCount(), stack.getMaxStackSize())));
-        CarrierContents.write(carrier, contents);
-    }
-
-    @Override
     public @NotNull ItemStack insertItem(int slot, @NotNull ItemStack stack, boolean simulate) {
-        if (stack.isEmpty() || slot < 0 || slot >= CarrierContents.SLOTS || !isItemValid(slot, stack)) return stack;
+        if (!accessible() || !ServerConfig.get(ServerConfig.ALLOW_AUTOMATION_INPUTS)
+                || stack.isEmpty() || slot < 0 || slot >= CarrierContents.SLOTS || !isItemValid(slot, stack)) {
+            return stack;
+        }
         List<ItemStack> contents = CarrierContents.read(carrier);
         ItemStack existing = contents.get(slot);
         int limit = Math.min(getSlotLimit(slot), stack.getMaxStackSize());
@@ -58,7 +57,10 @@ public final class CarrierItemHandler implements IItemHandlerModifiable {
 
     @Override
     public @NotNull ItemStack extractItem(int slot, int amount, boolean simulate) {
-        if (amount <= 0 || slot < 0 || slot >= CarrierContents.SLOTS) return ItemStack.EMPTY;
+        if (!accessible() || !ServerConfig.get(ServerConfig.ALLOW_AUTOMATION_OUTPUTS)
+                || amount <= 0 || slot < 0 || slot >= CarrierContents.SLOTS) {
+            return ItemStack.EMPTY;
+        }
         List<ItemStack> contents = CarrierContents.read(carrier);
         ItemStack existing = contents.get(slot);
         if (existing.isEmpty()) return ItemStack.EMPTY;
@@ -77,6 +79,6 @@ public final class CarrierItemHandler implements IItemHandlerModifiable {
 
     @Override
     public boolean isItemValid(int slot, @NotNull ItemStack stack) {
-        return CarrierContents.accepts(stack);
+        return accessible() && ServerConfig.get(ServerConfig.ALLOW_AUTOMATION_INPUTS) && CarrierContents.accepts(stack);
     }
 }

@@ -51,6 +51,11 @@ import java.util.UUID;
  * Recovery Batch and drops the unrelated inventory once.
  */
 public abstract class StationBlockEntity extends BlockEntity implements MenuProvider {
+    /** Server-transient registry of loaded stations for operator diagnostics/commands. */
+    private static final java.util.Set<StationBlockEntity> LOADED_SERVER_STATIONS =
+            java.util.Collections.synchronizedSet(java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>()));
+    private boolean registeredServerStation;
+
     /** Visual sync while a session runs: every half second. */
     private static final int VISUAL_SYNC_TICKS = 10;
 
@@ -443,6 +448,10 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
     /** Advances the physical process exactly once per server tick, seals an unattended batch, expires leases, syncs. */
     private void workshopTick() {
         if (level == null || level.isClientSide) return;
+        if (!registeredServerStation) {
+            LOADED_SERVER_STATIONS.add(this);
+            registeredServerStation = true;
+        }
         boolean measured = ledger != null && ledger.physical() || snapshotDirty || !leases.all().isEmpty();
         long started = measured ? System.nanoTime() : 0;
         workshopStep();
@@ -510,6 +519,50 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
 
     /** A lease lapsed on its own (its holder went quiet): reset the tool it covered. */
     protected void onLeasesLapsed() {}
+
+    /** All loaded stations on {@code server} currently running a hands-on physical batch. */
+    public static java.util.List<StationBlockEntity> activePhysicalStations(net.minecraft.server.MinecraftServer server) {
+        java.util.List<StationBlockEntity> snapshot;
+        synchronized (LOADED_SERVER_STATIONS) {
+            snapshot = new java.util.ArrayList<>(LOADED_SERVER_STATIONS);
+        }
+        java.util.List<StationBlockEntity> out = new java.util.ArrayList<>();
+        for (StationBlockEntity s : snapshot) {
+            if (s == null || s.isRemoved() || s.level == null || s.level.isClientSide) continue;
+            if (s.level.getServer() != server) continue;
+            if (!s.level.isLoaded(s.worldPosition) || s.level.getBlockEntity(s.worldPosition) != s) continue;
+            if (s.ledger != null && s.ledger.physical() && s.ledger.state() == JobState.RUNNING) out.add(s);
+        }
+        out.sort(java.util.Comparator
+                .<StationBlockEntity, String>comparing(s -> s.level.dimension().location().toString())
+                .thenComparingInt(s -> s.worldPosition.getX())
+                .thenComparingInt(s -> s.worldPosition.getY())
+                .thenComparingInt(s -> s.worldPosition.getZ()));
+        return out;
+    }
+
+    /** Whether {@code playerId} is the brewer, productive assistant, lease holder, or active viewer of this running physical job. */
+    public boolean involvesPlayer(UUID playerId) {
+        if (playerId == null || ledger == null || !ledger.physical() || ledger.state() != JobState.RUNNING) return false;
+        if (playerId.equals(ledger.brewerId()) || workshopParticipants().contains(playerId)) return true;
+        for (var lease : leases.all().values()) {
+            if (playerId.equals(lease.holder())) return true;
+        }
+        if (level != null) {
+            var presence = com.otectus.immersivebrewing.interaction.WorkshopPresence.of(playerId);
+            if (presence != null && presence.dimension() == level.dimension() && presence.pos().equals(worldPosition)) return true;
+        }
+        return false;
+    }
+
+    public int heldLeaseCount() {
+        long now = level == null ? 0 : level.getGameTime();
+        int count = 0;
+        for (var lease : leases.all().values()) {
+            if (lease.expires() >= now) count++;
+        }
+        return count;
+    }
 
     /** Releases every lease a player holds here (leaving, logout, death, damage). */
     public void releaseLeases(UUID player) {
@@ -686,8 +739,17 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
 
     @Override
     public void setRemoved() {
+        LOADED_SERVER_STATIONS.remove(this);
+        registeredServerStation = false;
         if (level != null && level.isClientSide) clientRemoved.accept(this);
         super.setRemoved();
+    }
+
+    @Override
+    public void onChunkUnloaded() {
+        LOADED_SERVER_STATIONS.remove(this);
+        registeredServerStation = false;
+        super.onChunkUnloaded();
     }
 
     public void clientTick() {
@@ -941,6 +1003,10 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
     @Override
     public void onLoad() {
         super.onLoad();
+        if (level != null && !level.isClientSide) {
+            LOADED_SERVER_STATIONS.add(this);
+            registeredServerStation = true;
+        }
         if (level != null && !level.isClientSide && ledger != null && ledger.state() == JobState.RESERVED && ledger.operation().interactive()) {
             // A reservation that never started: release it, restoring ordinary inventory (spec 20.4 server restart).
             cancelReservation();

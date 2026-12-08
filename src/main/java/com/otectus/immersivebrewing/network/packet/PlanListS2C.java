@@ -27,10 +27,43 @@ import java.util.function.Supplier;
 public record PlanListS2C(BlockPos pos, ItemStack input, int servings, @Nullable Component problem, List<Entry> entries,
                           int generation, int request, int page, int total, boolean incomplete, int omitted, String query) {
     public static final int MAX_ENTRIES = 256;
+    public static final int MAX_STEPS = 8;
+    public static final int MAX_COSTS = 8;
+    public static final int MAX_REMAINDERS = 32;
     /** A deliberate favorite/JEI/staging selection must not be replaced by a remembered search on opening. */
     public static final int SELECTED_ROUTE = -1;
     public PlanListS2C(BlockPos pos, ItemStack input, int servings, Component problem, List<Entry> entries) {
         this(pos,input,servings,problem,entries,0,0,0,entries.size(),false,0,"");
+    }
+
+    /**
+     * Collapses display-only remainder lines when non-stackable remainders exceed {@link #MAX_REMAINDERS}
+     * (e.g., 6 servings across 6 steps), capping merged counts at 64 so {@link FriendlyByteBuf#writeItem}
+     * never overflows its signed byte count.
+     */
+    public static List<ItemStack> boundDisplayRemainders(List<ItemStack> remainders) {
+        List<ItemStack> copies = new ArrayList<>();
+        for (ItemStack r : remainders) {
+            if (!r.isEmpty()) copies.add(r.copy());
+        }
+        if (copies.size() <= MAX_REMAINDERS) return List.copyOf(copies);
+        List<ItemStack> merged = new ArrayList<>();
+        for (ItemStack stack : copies) {
+            int left = stack.getCount();
+            for (ItemStack existing : merged) {
+                if (left <= 0) break;
+                if (!ItemStack.isSameItemSameTags(existing, stack) || existing.getCount() >= 64) continue;
+                int move = Math.min(left, 64 - existing.getCount());
+                existing.grow(move);
+                left -= move;
+            }
+            while (left > 0 && merged.size() < MAX_REMAINDERS) {
+                int move = Math.min(left, 64);
+                merged.add(stack.copyWithCount(move));
+                left -= move;
+            }
+        }
+        return List.copyOf(merged);
     }
 
     public record Step(Item reagent, KettlePhase phase, KettleSetup.Role role, ItemStack after) {}
@@ -42,6 +75,12 @@ public record PlanListS2C(BlockPos pos, ItemStack input, int servings, @Nullable
                         List<ItemStack> remainders, boolean available, @Nullable Component missing, boolean contextual, int tier,
                         int seconds, boolean qualityAffectsEffects, int servingLimit, int expectedExtraction,
                         int finishingSeconds, boolean finishReady) {
+        public Entry {
+            steps = steps.size() <= MAX_STEPS ? List.copyOf(steps) : List.copyOf(steps.subList(0, MAX_STEPS));
+            costs = costs.size() <= MAX_COSTS ? List.copyOf(costs) : List.copyOf(costs.subList(0, MAX_COSTS));
+            remainders = boundDisplayRemainders(remainders);
+        }
+
         public Entry(PlanKey key, ItemStack output, List<Step> steps, List<Cost> costs, int fuelNeeded, int fuelAvailable,
                      List<ItemStack> remainders, boolean available, Component missing, boolean contextual, int tier,
                      int seconds, boolean qualityAffectsEffects, int servingLimit, int expectedExtraction) {
@@ -63,15 +102,19 @@ public record PlanListS2C(BlockPos pos, ItemStack input, int servings, @Nullable
             Entry e = entries.get(i);
             e.key().write(buf);
             buf.writeItem(e.output());
-            buf.writeByte(e.steps().size());
-            for (Step s : e.steps()) {
+            int stepCount = Math.min(MAX_STEPS, e.steps().size());
+            buf.writeByte(stepCount);
+            for (int sIdx = 0; sIdx < stepCount; sIdx++) {
+                Step s = e.steps().get(sIdx);
                 buf.writeId(BuiltInRegistries.ITEM, s.reagent());
                 buf.writeEnum(s.phase());
                 buf.writeEnum(s.role());
                 buf.writeItem(s.after());
             }
-            buf.writeByte(e.costs().size());
-            for (Cost c : e.costs()) {
+            int costCount = Math.min(MAX_COSTS, e.costs().size());
+            buf.writeByte(costCount);
+            for (int cIdx = 0; cIdx < costCount; cIdx++) {
+                Cost c = e.costs().get(cIdx);
                 buf.writeId(BuiltInRegistries.ITEM, c.item());
                 buf.writeVarInt(c.needed());
                 buf.writeVarInt(c.loaded());
@@ -80,8 +123,9 @@ public record PlanListS2C(BlockPos pos, ItemStack input, int servings, @Nullable
             }
             buf.writeVarInt(e.fuelNeeded());
             buf.writeVarInt(e.fuelAvailable());
-            buf.writeByte(e.remainders().size());
-            for (ItemStack r : e.remainders()) buf.writeItem(r);
+            int remCount = Math.min(MAX_REMAINDERS, e.remainders().size());
+            buf.writeByte(remCount);
+            for (int rIdx = 0; rIdx < remCount; rIdx++) buf.writeItem(e.remainders().get(rIdx));
             buf.writeBoolean(e.available());
             buf.writeBoolean(e.missing() != null);
             if (e.missing() != null) buf.writeComponent(e.missing());

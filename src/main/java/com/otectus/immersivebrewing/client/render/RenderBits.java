@@ -10,7 +10,6 @@ import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.InventoryMenu;
-import net.minecraft.world.inventory.InventoryMenu;
 import org.joml.Matrix4f;
 
 /** Small rendering helpers shared by the station renderers: tinted horizontal surfaces and facing rotation. */
@@ -27,7 +26,7 @@ public final class RenderBits {
     private static final float[] VESSEL_X = {-.55F,.55F,1,1,.55F,-.55F,-1,-1};
     private static final float[] VESSEL_Z = {-1,-1,-.55F,.55F,1,1,.55F,-.55F};
     public enum MaterialKind {
-        NEUTRAL("apparatus_neutral"), WOOD("apparatus_wood"), COPPER("alembic_copper"), IRON("kettle_iron"),
+        NEUTRAL("apparatus_neutral"), WOOD("apparatus_wood"), COPPER("apparatus_common"), IRON("apparatus_common"),
         STEEL("apparatus_steel"), STONE("mortar_stone"), PESTLE("mortar_pestle"), CERAMIC("apparatus_ceramic"), PAPER("apparatus_paper");
         private final ResourceLocation texture;
         MaterialKind(String name) { texture = new ResourceLocation("immersive_brewing", "block/" + name); }
@@ -45,6 +44,16 @@ public final class RenderBits {
     /** Dynamic block-atlas geometry belongs to the entity target: Fabulous clears the chunk target after BERs. */
     public static RenderType translucent() {
         return RenderType.translucentMovingBlock();
+    }
+
+    /**
+     * Opaque apparatus geometry: the block atlas's entity cutout sheet. Unlike the chunk {@code cutout()} layer it is one of
+     * the level's fixed buffers, so a station's opaque boxes collect into one batch instead of flushing a draw every time
+     * a renderer switches to a translucent piece and back. The entity shader lights it from its normals, so no face
+     * shading is baked into its vertex colours.
+     */
+    public static RenderType opaque() {
+        return net.minecraft.client.renderer.Sheets.cutoutBlockSheet();
     }
 
     public static TextureAtlasSprite water() {
@@ -99,14 +108,14 @@ public final class RenderBits {
 
     public static void prism(PoseStack pose, MultiBufferSource buffers, MaterialKind material, float x0, float y0, float z0, float x1, float y1, float z1,
                              int argb, int light) {
-        VertexConsumer vc = buffers.getBuffer(RenderType.cutout());
+        VertexConsumer vc = buffers.getBuffer(opaque());
         TextureAtlasSprite sprite = material.sprite();
-        drawPrism(pose,vc,sprite,x0,y0,z0,x1,y1,z1,argb,light);
+        drawPrism(pose,vc,sprite,x0,y0,z0,x1,y1,z1,argb,light,true);
     }
 
     public static void translucentPrism(PoseStack pose,MultiBufferSource buffers,TextureAtlasSprite sprite,
                                         float x0,float y0,float z0,float x1,float y1,float z1,int argb,int light) {
-        drawPrism(pose,buffers.getBuffer(translucent()),sprite,x0,y0,z0,x1,y1,z1,argb,light);
+        drawPrism(pose,buffers.getBuffer(translucent()),sprite,x0,y0,z0,x1,y1,z1,argb,light,false);
     }
 
     /** Explicit pixel-region textured box mapping texel rect (u0..u1, v0..v1) on a sheet of (sheetW x sheetH). */
@@ -114,21 +123,32 @@ public final class RenderBits {
                                float x0, float y0, float z0, float x1, float y1, float z1,
                                float u0, float v0, float u1, float v1, int sheetW, int sheetH, int argb, int light) {
         VertexConsumer vc = buffers.getBuffer(type);
+        boolean lit = type == opaque();
         float su0 = sprite.getU(u0 * 16F / sheetW), su1 = sprite.getU(u1 * 16F / sheetW);
         float sv0 = sprite.getV(v0 * 16F / sheetH), sv1 = sprite.getV(v1 * 16F / sheetH);
-        uvFaceQuad(pose, vc, argb, light, 0, 1, 0,  x0, y1, z0, x0, y1, z1, x1, y1, z1, x1, y1, z0, su0, sv0, su1, sv1);
-        uvFaceQuad(pose, vc, argb, light, 0, -1, 0, x0, y0, z1, x0, y0, z0, x1, y0, z0, x1, y0, z1, su0, sv0, su1, sv1);
-        uvFaceQuad(pose, vc, argb, light, 0, 0, -1, x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0, su0, sv0, su1, sv1);
-        uvFaceQuad(pose, vc, argb, light, 0, 0, 1,  x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1, su0, sv0, su1, sv1);
-        uvFaceQuad(pose, vc, argb, light, -1, 0, 0, x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0, su0, sv0, su1, sv1);
-        uvFaceQuad(pose, vc, argb, light, 1, 0, 0,  x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1, su0, sv0, su1, sv1);
+        uvFaceQuad(pose, vc, argb, light, 0, 1, 0,  x0, y1, z0, x0, y1, z1, x1, y1, z1, x1, y1, z0, su0, sv0, su1, sv1, lit);
+        uvFaceQuad(pose, vc, argb, light, 0, -1, 0, x0, y0, z1, x0, y0, z0, x1, y0, z0, x1, y0, z1, su0, sv0, su1, sv1, lit);
+        uvFaceQuad(pose, vc, argb, light, 0, 0, -1, x1, y0, z0, x0, y0, z0, x0, y1, z0, x1, y1, z0, su0, sv0, su1, sv1, lit);
+        uvFaceQuad(pose, vc, argb, light, 0, 0, 1,  x0, y0, z1, x1, y0, z1, x1, y1, z1, x0, y1, z1, su0, sv0, su1, sv1, lit);
+        uvFaceQuad(pose, vc, argb, light, -1, 0, 0, x0, y0, z0, x0, y0, z1, x0, y1, z1, x0, y1, z0, su0, sv0, su1, sv1, lit);
+        uvFaceQuad(pose, vc, argb, light, 1, 0, 0,  x1, y0, z1, x1, y0, z0, x1, y1, z0, x1, y1, z1, su0, sv0, su1, sv1, lit);
+    }
+
+    /** The top face only of {@link #uvPrism}: a horizontal quad at height y (a meniscus, a cue on a surface). */
+    public static void uvTop(PoseStack pose, MultiBufferSource buffers, RenderType type, TextureAtlasSprite sprite,
+                             float x0, float z0, float x1, float z1, float y,
+                             float u0, float v0, float u1, float v1, int sheetW, int sheetH, int argb, int light) {
+        VertexConsumer vc = buffers.getBuffer(type);
+        float su0 = sprite.getU(u0 * 16F / sheetW), su1 = sprite.getU(u1 * 16F / sheetW);
+        float sv0 = sprite.getV(v0 * 16F / sheetH), sv1 = sprite.getV(v1 * 16F / sheetH);
+        uvFaceQuad(pose, vc, argb, light, 0, 1, 0, x0, y, z0, x0, y, z1, x1, y, z1, x1, y, z0, su0, sv0, su1, sv1, type == opaque());
     }
 
     private static void uvFaceQuad(PoseStack pose, VertexConsumer vc, int color, int light, float nx, float ny, float nz,
                                    float ax, float ay, float az, float bx, float by, float bz,
                                    float cx, float cy, float cz, float dx, float dy, float dz,
-                                   float u0, float v0, float u1, float v1) {
-        float shade = ny > 0 ? 1F : ny < 0 ? 0.5F : nx != 0 ? 0.6F : 0.8F;
+                                   float u0, float v0, float u1, float v1, boolean lit) {
+        float shade = lit ? 1F : ny > 0 ? 1F : ny < 0 ? 0.5F : nx != 0 ? 0.6F : 0.8F;
         float r = (color >> 16 & 255) / 255F * shade;
         float g = (color >> 8 & 255) / 255F * shade;
         float b = (color & 255) / 255F * shade;
@@ -169,13 +189,13 @@ public final class RenderBits {
     }
 
     private static void drawPrism(PoseStack pose,VertexConsumer vc,TextureAtlasSprite sprite,
-                                   float x0,float y0,float z0,float x1,float y1,float z1,int argb,int light) {
-        faceQuad(pose,vc,sprite,argb,light,0,1,0, x0,y1,z0, x0,y1,z1, x1,y1,z1, x1,y1,z0);
-        faceQuad(pose,vc,sprite,argb,light,0,-1,0, x0,y0,z1, x0,y0,z0, x1,y0,z0, x1,y0,z1);
-        faceQuad(pose,vc,sprite,argb,light,0,0,-1, x1,y0,z0, x0,y0,z0, x0,y1,z0, x1,y1,z0);
-        faceQuad(pose,vc,sprite,argb,light,0,0,1, x0,y0,z1, x1,y0,z1, x1,y1,z1, x0,y1,z1);
-        faceQuad(pose,vc,sprite,argb,light,-1,0,0, x0,y0,z0, x0,y0,z1, x0,y1,z1, x0,y1,z0);
-        faceQuad(pose,vc,sprite,argb,light,1,0,0, x1,y0,z1, x1,y0,z0, x1,y1,z0, x1,y1,z1);
+                                   float x0,float y0,float z0,float x1,float y1,float z1,int argb,int light,boolean lit) {
+        faceQuad(pose,vc,sprite,argb,light,0,1,0, x0,y1,z0, x0,y1,z1, x1,y1,z1, x1,y1,z0, lit);
+        faceQuad(pose,vc,sprite,argb,light,0,-1,0, x0,y0,z1, x0,y0,z0, x1,y0,z0, x1,y0,z1, lit);
+        faceQuad(pose,vc,sprite,argb,light,0,0,-1, x1,y0,z0, x0,y0,z0, x0,y1,z0, x1,y1,z0, lit);
+        faceQuad(pose,vc,sprite,argb,light,0,0,1, x0,y0,z1, x1,y0,z1, x1,y1,z1, x0,y1,z1, lit);
+        faceQuad(pose,vc,sprite,argb,light,-1,0,0, x0,y0,z0, x0,y0,z1, x0,y1,z1, x0,y1,z0, lit);
+        faceQuad(pose,vc,sprite,argb,light,1,0,0, x1,y0,z1, x1,y0,z0, x1,y1,z0, x1,y1,z1, lit);
     }
 
     private static float origin(float coordinate, float span) {
@@ -186,6 +206,12 @@ public final class RenderBits {
     private static void faceQuad(PoseStack pose, VertexConsumer vc, TextureAtlasSprite sprite, int color, int light,
                                  float nx, float ny, float nz, float ax,float ay,float az,float bx,float by,float bz,
                                  float cx,float cy,float cz,float dx,float dy,float dz) {
+        faceQuad(pose,vc,sprite,color,light,nx,ny,nz,ax,ay,az,bx,by,bz,cx,cy,cz,dx,dy,dz,false);
+    }
+
+    private static void faceQuad(PoseStack pose, VertexConsumer vc, TextureAtlasSprite sprite, int color, int light,
+                                 float nx, float ny, float nz, float ax,float ay,float az,float bx,float by,float bz,
+                                 float cx,float cy,float cz,float dx,float dy,float dz, boolean lit) {
         float minX=Math.min(Math.min(ax,bx),Math.min(cx,dx)),maxX=Math.max(Math.max(ax,bx),Math.max(cx,dx));
         float minY=Math.min(Math.min(ay,by),Math.min(cy,dy)),maxY=Math.max(Math.max(ay,by),Math.max(cy,dy));
         float minZ=Math.min(Math.min(az,bz),Math.min(cz,dz)),maxZ=Math.max(Math.max(az,bz),Math.max(cz,dz));
@@ -194,7 +220,7 @@ public final class RenderBits {
         float spanU=Math.min(16,maxU-minU),spanV=Math.min(16,maxV-minV);
         float startU=origin(minU,spanU),startV=origin(minV,spanV);
         float scaleU=spanU/Math.max(.00001F,maxU-minU),scaleV=spanV/Math.max(.00001F,maxV-minV);
-        float shade=ny>0?1:ny<0?.5F:nx!=0?.6F:.8F;
+        float shade=lit?1:ny>0?1:ny<0?.5F:nx!=0?.6F:.8F;
         uvVertex(pose,vc,sprite,color,light,nx,ny,nz,ax,ay,az,minU,minV,startU,startV,scaleU,scaleV,shade);
         uvVertex(pose,vc,sprite,color,light,nx,ny,nz,bx,by,bz,minU,minV,startU,startV,scaleU,scaleV,shade);
         uvVertex(pose,vc,sprite,color,light,nx,ny,nz,cx,cy,cz,minU,minV,startU,startV,scaleU,scaleV,shade);

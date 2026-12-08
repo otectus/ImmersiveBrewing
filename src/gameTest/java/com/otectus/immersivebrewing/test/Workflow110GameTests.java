@@ -6,8 +6,13 @@ import com.otectus.immersivebrewing.batch.Operation;
 import com.otectus.immersivebrewing.blockentity.BatchStaging;
 import com.otectus.immersivebrewing.blockentity.BrewersKettleBlockEntity;
 import com.otectus.immersivebrewing.data.BrewingDefinitions;
+import com.otectus.immersivebrewing.integration.curios.CuriosCarrierCompat;
 import com.otectus.immersivebrewing.item.CarrierContents;
 import com.otectus.immersivebrewing.item.KitData;
+import com.otectus.immersivebrewing.network.packet.BatchActionC2S;
+import com.otectus.immersivebrewing.network.packet.BatchPreviewS2C;
+import com.otectus.immersivebrewing.network.packet.PlanListS2C;
+import com.otectus.immersivebrewing.network.packet.StationActionC2S;
 import com.otectus.immersivebrewing.potion.BrewingMetadata;
 import com.otectus.immersivebrewing.recipe.BrewPlan;
 import com.otectus.immersivebrewing.recipe.InfusionRecipe;
@@ -16,13 +21,17 @@ import com.otectus.immersivebrewing.recipe.PlanKey;
 import com.otectus.immersivebrewing.recipe.QuickFinishing;
 import com.otectus.immersivebrewing.registry.ModItems;
 import com.otectus.immersivebrewing.registry.ModRecipeTypes;
-import com.otectus.immersivebrewing.network.packet.StationActionC2S;
 import com.otectus.immersivebrewing.session.SessionManager;
+import io.netty.buffer.Unpooled;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
@@ -40,6 +49,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Predicate;
 
+import static com.otectus.immersivebrewing.blockentity.BrewersKettleBlockEntity.BYPRODUCT;
 import static com.otectus.immersivebrewing.blockentity.BrewersKettleBlockEntity.FUEL;
 import static com.otectus.immersivebrewing.blockentity.BrewersKettleBlockEntity.PADDLE;
 import static com.otectus.immersivebrewing.blockentity.BrewersKettleBlockEntity.RACK;
@@ -498,6 +508,196 @@ public final class Workflow110GameTests {
 
     private static String save(ItemStack stack) {
         return stack.save(new CompoundTag()).toString();
+    }
+
+    @GameTest(template = "empty")
+    public static void over32NonStackableRemaindersEncodeSafelyWithoutThrowing(GameTestHelper h) {
+        BrewPlan plan = catalogPlan(h, TestSupport.water(), p -> samePotion(p.output(), Items.POTION, Potions.SWIFTNESS));
+        List<ItemStack> thirtySix = new ArrayList<>();
+        for (int i = 0; i < 36; i++) thirtySix.add(new ItemStack(Items.WOODEN_SWORD));
+
+        PlanListS2C.Entry entry = new PlanListS2C.Entry(
+                plan.key(), plan.output(), List.of(), List.of(), 2, 1,
+                thirtySix, true, null, false, 1, 10, false, 6, 50, 0, false);
+        PlanListS2C listPkt = new PlanListS2C(BlockPos.ZERO, TestSupport.water(), 6, null, List.of(entry));
+        FriendlyByteBuf listBuf = new FriendlyByteBuf(Unpooled.buffer());
+        listPkt.encode(listBuf);
+        PlanListS2C decodedList = PlanListS2C.decode(listBuf);
+        h.assertTrue(listBuf.readableBytes() == 0, "PlanListS2C consumed cleanly");
+        h.assertTrue(decodedList.entries().get(0).remainders().size() == 1
+                && decodedList.entries().get(0).remainders().get(0).getCount() == 36,
+                "36 identical display remainders merged into bounded stack: " + decodedList.entries().get(0).remainders());
+        listBuf.release();
+
+        BatchPreviewS2C previewPkt = new BatchPreviewS2C(BlockPos.ZERO, plan.key().toString(), 42L, null, 50, 10, thirtySix);
+        FriendlyByteBuf prevBuf = new FriendlyByteBuf(Unpooled.buffer());
+        previewPkt.encode(prevBuf);
+        BatchPreviewS2C decodedPreview = BatchPreviewS2C.decode(prevBuf);
+        h.assertTrue(prevBuf.readableBytes() == 0, "BatchPreviewS2C consumed cleanly");
+        h.assertTrue(decodedPreview.remainders().size() == 1 && decodedPreview.remainders().get(0).getCount() == 36,
+                "BatchPreviewS2C merged 36 display remainders safely");
+        prevBuf.release();
+
+        // Even with 40 distinct unstackable items, encode/decode bounds cleanly to <= 32 instead of crashing.
+        List<ItemStack> fortyDistinct = new ArrayList<>();
+        for (int i = 0; i < 40; i++) {
+            ItemStack sword = new ItemStack(Items.WOODEN_SWORD);
+            sword.setDamageValue(i);
+            fortyDistinct.add(sword);
+        }
+        BatchPreviewS2C bounded = new BatchPreviewS2C(BlockPos.ZERO, plan.key().toString(), 43L, null, 50, 10, fortyDistinct);
+        FriendlyByteBuf boundBuf = new FriendlyByteBuf(Unpooled.buffer());
+        bounded.encode(boundBuf);
+        BatchPreviewS2C decodedBounded = BatchPreviewS2C.decode(boundBuf);
+        h.assertTrue(boundBuf.readableBytes() == 0 && decodedBounded.remainders().size() == PlanListS2C.MAX_REMAINDERS,
+                "distinct >32 remainders capped safely to MAX_REMAINDERS");
+        boundBuf.release();
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void batchStagingSupportsOffhandAndCuriosCarriersAndDisplayTagGrouping(GameTestHelper h) {
+        BrewersKettleBlockEntity kettle = TestSupport.kettle(h);
+        FakePlayer player = TestSupport.player(h, "CarrierStager");
+        BrewPlan plan = catalogPlan(h, TestSupport.water(), p -> samePotion(p.output(), Items.POTION, Potions.SWIFTNESS));
+
+        // 1. Offhand Batch Carrier + bottle grouping across cosmetic BrewingMetadata differences (different label/brewer).
+        ItemStack waterAlpha = TestSupport.water();
+        BrewingMetadata.write(waterAlpha, new BrewingMetadata(50, 50, 50, 0x1111L, 0, UUID.randomUUID(), "Alice", null, "Alpha", null));
+        ItemStack waterBeta = TestSupport.water();
+        BrewingMetadata.write(waterBeta, new BrewingMetadata(50, 50, 50, 0x1111L, 0, UUID.randomUUID(), "Bob", null, "Beta", null));
+        ItemStack offhandCarrier = new ItemStack(ModItems.BATCH_CARRIER.get());
+        List<ItemStack> offSlots = CarrierContents.read(offhandCarrier);
+        offSlots.set(0, waterAlpha.copy());
+        offSlots.set(1, waterBeta.copy());
+        CarrierContents.write(offhandCarrier, offSlots);
+        player.setItemInHand(InteractionHand.OFF_HAND, offhandCarrier);
+        player.getInventory().setItem(0, new ItemStack(Items.NETHER_WART, 1));
+        player.getInventory().setItem(1, new ItemStack(Items.SUGAR, 1));
+        player.getInventory().setItem(2, new ItemStack(Items.BLAZE_POWDER, 1));
+        player.getInventory().setItem(3, new ItemStack(ModItems.WOODEN_BREWING_PADDLE.get()));
+
+        long revOff = BatchStaging.revision(kettle, player);
+        BatchStaging.Preview prevOff = BatchStaging.preview(kettle, player, plan, 2, BatchStaging.Kits.RAW, BatchStaging.OFFHAND_CARRIER);
+        h.assertTrue(prevOff.ready(), "offhand carrier preview ready across cosmetic metadata differences: " + prevOff.problem());
+        BatchStaging.Preview prepOff = BatchStaging.prepare(kettle, player, plan, 2, BatchStaging.Kits.RAW, BatchStaging.OFFHAND_CARRIER, revOff);
+        h.assertTrue(prepOff.ready() && CarrierContents.isEmpty(player.getOffhandItem()) && TestSupport.count(kettle, RACK, 6, Items.POTION) == 2,
+                "offhand carrier staged 2 compatible bottles");
+
+        // Verify BatchActionC2S round-trips OFFHAND_CARRIER and CURIOS_CARRIER.
+        FriendlyByteBuf b1 = new FriendlyByteBuf(Unpooled.buffer());
+        new BatchActionC2S(kettle.getBlockPos(), BatchActionC2S.Action.PREPARE, plan.key().toString(), 2,
+                BatchStaging.Kits.RAW, BatchStaging.OFFHAND_CARRIER, revOff).encode(b1);
+        h.assertTrue(BatchActionC2S.decode(b1).carrier() == BatchStaging.OFFHAND_CARRIER, "BatchActionC2S keeps OFFHAND_CARRIER");
+        b1.release();
+
+        // 2. Curios-equipped Batch Carrier via CuriosCarrierCompat.testOverride.
+        for (int i = 0; i < kettle.inventory().getSlots(); i++) kettle.inventory().setStackInSlot(i, ItemStack.EMPTY);
+        player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+        player.getInventory().setItem(0, new ItemStack(Items.NETHER_WART, 1));
+        player.getInventory().setItem(1, new ItemStack(Items.SUGAR, 1));
+        player.getInventory().setItem(2, new ItemStack(Items.BLAZE_POWDER, 1));
+        player.getInventory().setItem(3, new ItemStack(ModItems.WOODEN_BREWING_PADDLE.get()));
+        ItemStack[] curioSlot = { new ItemStack(ModItems.BATCH_CARRIER.get()) };
+        List<ItemStack> curioContents = CarrierContents.read(curioSlot[0]);
+        curioContents.set(0, TestSupport.water());
+        curioContents.set(1, TestSupport.water());
+        CarrierContents.write(curioSlot[0], curioContents);
+        try {
+            CuriosCarrierCompat.testOverride = p -> p == player
+                    ? new CuriosCarrierCompat.EquippedCarrier(curioSlot[0].copy(), updated -> curioSlot[0] = updated.copy())
+                    : null;
+            long revCurio = BatchStaging.revision(kettle, player);
+            BatchStaging.Preview prepCurio = BatchStaging.prepare(kettle, player, plan, 2, BatchStaging.Kits.RAW, BatchStaging.CURIOS_CARRIER, revCurio);
+            h.assertTrue(prepCurio.ready() && CarrierContents.isEmpty(curioSlot[0]) && TestSupport.count(kettle, RACK, 6, Items.POTION) == 2,
+                    "Curios carrier staged 2 bottles and committed back to slot");
+        } finally {
+            CuriosCarrierCompat.testOverride = null;
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void kettlePhysicalFinishStatusRecoveryAndSessionCommandsWork(GameTestHelper h) {
+        BrewersKettleBlockEntity kettle = TestSupport.kettle(h);
+        ItemStack gradedSwift = PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.SWIFTNESS);
+        BrewingMetadata.write(gradedSwift, new BrewingMetadata(90, 90, 90, 0xBEEFL, 0, UUID.randomUUID(), "Brewer", null, null, null));
+        kettle.inventory().setStackInSlot(RACK, gradedSwift);
+        kettle.inventory().setStackInSlot(TRAY, new ItemStack(Items.GUNPOWDER));
+        kettle.inventory().setStackInSlot(FUEL, new ItemStack(Items.BLAZE_POWDER));
+
+        BrewPlan finishPlan = catalogPlan(h, gradedSwift, p -> samePotion(p.output(), Items.SPLASH_POTION, Potions.SWIFTNESS) && QuickFinishing.eligible(p));
+        FakePlayer player = TestSupport.player(h, "Finisher");
+        TestSupport.openKettle(player, kettle);
+        kettle.startFinishing(player, finishPlan.key());
+        h.assertTrue(kettle.ledger() != null && kettle.ledger().physical() && kettle.ledger().operation() == Operation.FINISH,
+                "physical finishing batch running");
+        Component st = com.otectus.immersivebrewing.blockentity.StationView.load(kettle.getUpdateTag().getCompound("View")).status();
+        h.assertTrue(st.getContents() instanceof TranslatableContents tc
+                        && "status.immersive_brewing.kettle.finishing_physical".equals(tc.getKey()),
+                "physical finishing status uses finishing_physical instead of legacy 0%: " + st);
+
+        // /immersivebrewing session list shows running hands-on physical batch; session seal <pos> and <player> seal it cleanly.
+        List<String> listChat = new ArrayList<>();
+        net.minecraft.commands.CommandSource capture = new net.minecraft.commands.CommandSource() {
+            @Override public void sendSystemMessage(Component msg) { listChat.add(msg.getString()); }
+            @Override public boolean acceptsSuccess() { return true; }
+            @Override public boolean acceptsFailure() { return true; }
+            @Override public boolean shouldInformAdmins() { return false; }
+        };
+        var src = new net.minecraft.commands.CommandSourceStack(
+                capture, net.minecraft.world.phys.Vec3.atCenterOf(h.absolutePos(STATION)), net.minecraft.world.phys.Vec2.ZERO,
+                h.getLevel(), 2, "Op", Component.literal("Op"), h.getLevel().getServer(), null);
+        int listed = h.getLevel().getServer().getCommands().performPrefixedCommand(src, "immersivebrewing session list");
+        h.assertTrue(listed > 0 && listChat.stream().anyMatch(line -> line.contains("[hands-on]")),
+                "session list includes running hands-on batch: " + listChat);
+
+        String posArg = kettle.getBlockPos().getX() + " " + kettle.getBlockPos().getY() + " " + kettle.getBlockPos().getZ();
+        int sealedByPos = h.getLevel().getServer().getCommands().performPrefixedCommand(src, "immersivebrewing session seal " + posArg);
+        h.assertTrue(sealedByPos > 0 && kettle.ledger().state() == JobState.SEALED,
+                "session seal <pos> sealed physical batch cleanly");
+
+        // Unseal, confirm session seal <name> AND session seal @s both seal running physical batch, then resume to test output_blocked recovery.
+        h.assertTrue(kettle.unsealPhysical(player).accepted(), "reopened physical batch");
+        int sealedByPlayer = h.getLevel().getServer().getCommands().performPrefixedCommand(src,
+                "immersivebrewing session seal " + player.getGameProfile().getName());
+        h.assertTrue(sealedByPlayer > 0 && kettle.ledger().state() == JobState.SEALED,
+                "session seal <player> sealed physical batch cleanly");
+        h.assertTrue(kettle.unsealPhysical(player).accepted(), "reopened physical batch for @s check");
+        int sealedBySelf = h.getLevel().getServer().getCommands().performPrefixedCommand(src.withEntity(player),
+                "immersivebrewing session seal @s");
+        h.assertTrue(sealedBySelf > 0 && kettle.ledger().state() == JobState.SEALED,
+                "session seal @s sealed physical batch cleanly");
+
+        // Block target RACK slot 0, dose & close the fitting so completion hits recovery.immersive_brewing.output_blocked.
+        h.assertTrue(kettle.unsealPhysical(player).accepted(), "reopened for completion");
+        kettle.openWorkingView(player);
+        var hand = TestSupport.hand(player, kettle);
+        h.assertTrue(hand.act(com.otectus.immersivebrewing.workshop.WorkshopParts.K_CUP,
+                com.otectus.immersivebrewing.workshop.WorkshopAction.DOSE, 0).accepted(), "dosed finishing cup");
+        h.assertTrue(hand.act(com.otectus.immersivebrewing.workshop.WorkshopParts.K_LID,
+                com.otectus.immersivebrewing.workshop.WorkshopAction.SET_CONTROL, 1).accepted(), "closed finishing fitting");
+        kettle.inventory().setStackInSlot(RACK, TestSupport.water());
+        kettle.inventory().setStackInSlot(BYPRODUCT, new ItemStack(Items.GLASS_BOTTLE));
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(
+                kettle.ledger() != null && kettle.ledger().state() == JobState.RECOVERY
+                        && "recovery.immersive_brewing.output_blocked".equals(kettle.ledger().recoveryReason()),
+                "finishing with blocked rack slot enters output_blocked recovery")).thenExecute(() -> {
+            // Even with byproduct cleared, occupied target RACK slot must keep recovery active!
+            kettle.inventory().setStackInSlot(BYPRODUCT, ItemStack.EMPTY);
+            kettle.revalidateRecovery();
+            h.assertTrue(kettle.ledger().state() == JobState.RECOVERY,
+                    "occupied target RACK slot keeps finish in output_blocked recovery");
+            // Clear target RACK slot -> revalidateRecovery transitions cleanly to SEALED.
+            kettle.inventory().setStackInSlot(RACK, ItemStack.EMPTY);
+            h.assertTrue(kettle.ledger().state() == JobState.SEALED && kettle.ledger().recoveryReason() == null,
+                    "clearing both byproduct and target RACK slots exits output_blocked recovery");
+            h.assertTrue(kettle.unsealPhysical(player).accepted(), "reopened to commit finish");
+        }).thenWaitUntil(() -> h.assertTrue(kettle.ledger() == null, "finishing committed")).thenExecute(() -> {
+            ItemStack finished = kettle.inventory().getStackInSlot(RACK);
+            h.assertTrue(finished.is(Items.SPLASH_POTION) && PotionUtils.getPotion(finished) == Potions.SWIFTNESS,
+                    "splash Swiftness finished cleanly");
+        }).thenSucceed();
     }
 
     private Workflow110GameTests() {}

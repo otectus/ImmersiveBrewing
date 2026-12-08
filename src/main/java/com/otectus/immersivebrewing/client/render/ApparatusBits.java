@@ -36,6 +36,8 @@ public final class ApparatusBits {
     public static final float PX = 1F / 16F;
     private static final int COMMON_SHEET = 32;
     private static final float LIQUID_FILL_TICKS = 4F;
+    /** Lift (model pixels) of a surface quad over the face it lies on, enough to keep it clear of depth fighting. */
+    private static final double MENISCUS_LIFT = 0.05;
     private static final ResourceLocation COMMON = new ResourceLocation("immersive_brewing", "block/apparatus_common");
     private static final ResourceLocation GLASS = new ResourceLocation("immersive_brewing", "block/alembic_glass");
     private static final ResourceLocation PLAIN = new ResourceLocation("immersive_brewing", "block/apparatus_neutral");
@@ -106,10 +108,11 @@ public final class ApparatusBits {
         TextureAtlasSprite sprite = common();
         WorkshopRenderBits.translucentSheetBox(pose, buffers, sprite, x0, y0, z0, x1, topY, z1,
                 0, 16, 8, 24, COMMON_SHEET, COMMON_SHEET, argb, light);
-        double meniscusBottom = Math.max(y0, topY - 0.12);
+        // The meniscus is a single lighter quad just over the surface: a second box sharing the liquid's side planes
+        // would z-fight with it as a flickering band.
         int meniscusColor = BrewingPalette.withAlpha(BrewingPalette.mix(argb, BrewingPalette.WHITE, 0.28F),
                 Math.min(255, ((argb >>> 24) & 0xFF) + 32));
-        WorkshopRenderBits.translucentSheetBox(pose, buffers, sprite, x0, meniscusBottom, z0, x1, topY + 0.01, z1,
+        WorkshopRenderBits.translucentSheetTop(pose, buffers, sprite, x0, z0, x1, z1, topY + MENISCUS_LIFT,
                 0, 16, 8, 24, COMMON_SHEET, COMMON_SHEET, meniscusColor, light);
     }
 
@@ -124,8 +127,12 @@ public final class ApparatusBits {
         WorkshopRenderBits.sheetBox(pose, buffers, sprite, x - 0.9, y + 1.25, z - 0.9, x + 0.9, y + 1.4, z + 0.9,
                 16, 0, 24, 8, COMMON_SHEET, COMMON_SHEET, BrewingPalette.WHITE, light);
         if (filled && fillFraction > 0.01F) {
-            liquidFill(pose, buffers, x - 0.78, y + 0.35, z - 0.78, x + 0.78, y + 1.38, z + 0.78,
-                    fillFraction, BrewingPalette.withAlpha(fillRgb, 0.92F), light);
+            // The cup is drawn solid, so its contents show as the surface inside the rim (a box inside the body would be
+            // hidden by it); a fuller cup shows a wider surface.
+            double r = 0.5 + 0.28 * Mth.clamp(fillFraction, 0F, 1F);
+            int surface = BrewingPalette.withAlpha(fillRgb, 0.92F);
+            WorkshopRenderBits.translucentSheetTop(pose, buffers, sprite, x - r, z - r, x + r, z + r, y + 1.4 + MENISCUS_LIFT,
+                    0, 16, 8, 24, COMMON_SHEET, COMMON_SHEET, surface, light);
         }
     }
 

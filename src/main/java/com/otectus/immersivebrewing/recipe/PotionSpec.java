@@ -75,13 +75,9 @@ public record PotionSpec(Item item, @Nullable Potion potion, Match match, boolea
         if (match == Match.ITEM) return true;
         if (PotionUtils.getPotion(stack) != (potion != null ? potion : Potions.EMPTY)) return false;
         if (match == Match.POTION) return true;
-        CompoundTag tag = PotionContentsService.canonicalTag(stack);
-        if (tag != null && tag.contains("display")) {
-            tag = tag.copy();
-            tag.remove("display");
-        }
+        CompoundTag tag = PotionContentsService.canonicalTagWithoutDisplay(stack);
         CompoundTag expected = stack(null).getTag();
-        return Objects.equals(tag == null || tag.isEmpty() ? null : tag, expected);
+        return Objects.equals(tag, expected);
     }
 
     /** Whether an actual output satisfies this expected-output spec, given the step's input. */
@@ -89,7 +85,13 @@ public record PotionSpec(Item item, @Nullable Potion potion, Match match, boolea
         if (output.isEmpty() || output.getItem() != item) return false;
         if (match == Match.ITEM) return true;
         Potion expected = samePotion ? PotionUtils.getPotion(input) : (potion != null ? potion : Potions.EMPTY);
-        return PotionUtils.getPotion(output) == expected;
+        if (PotionUtils.getPotion(output) != expected) return false;
+        if (match == Match.POTION) return true;
+        if (!PotionContentsService.isCanonical(output)) return false;
+        if (samePotion) {
+            return Objects.equals(PotionContentsService.canonicalTagWithoutDisplay(output), PotionContentsService.canonicalTagWithoutDisplay(input));
+        }
+        return Objects.equals(PotionContentsService.canonicalTagWithoutDisplay(output), stack(null).getTag());
     }
 
     public void write(FriendlyByteBuf buf) {

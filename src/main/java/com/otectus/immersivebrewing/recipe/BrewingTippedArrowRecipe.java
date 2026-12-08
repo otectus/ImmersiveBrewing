@@ -14,7 +14,7 @@ import net.minecraft.world.item.crafting.TippedArrowRecipe;
  * Vanilla's tipped-arrow recipe, unchanged, plus the lingering potion's brewing metadata copied onto the arrows
  * (spec 12.2). Vanilla's {@code assemble} builds a fresh stack from the potion id and custom effects only, which would
  * drop the metadata. This mod's data overrides {@code minecraft:tipped_arrow} with this serializer; a startup check
- * reports when another pack replaced the override (docs/ARCHITECTURE.md, ADR-1).
+ * reports when another pack replaced the override (docs/COMPATIBILITY.md).
  */
 public class BrewingTippedArrowRecipe extends TippedArrowRecipe {
     public BrewingTippedArrowRecipe(ResourceLocation id, CraftingBookCategory category) {

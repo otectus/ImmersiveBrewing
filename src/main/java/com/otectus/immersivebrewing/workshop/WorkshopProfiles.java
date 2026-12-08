@@ -58,24 +58,37 @@ public final class WorkshopProfiles {
      */
     @Nullable
     public static Resolved<WorkshopProfile.Preparation> preparation(Item item, @Nullable ReagentProfile reagent) {
+        if (reagent == null || reagent.preparation() == null) return null;
         ResourceLocation itemId = ForgeRegistries.ITEMS.getKey(item);
         WorkshopProfile best = null;
         for (WorkshopProfile p : active) {
             if (p.kind() != WorkshopProfile.Kind.PREPARATION || p.preparation() == null) continue;
-            if (reagent != null && reagent.id().equals(p.sourceProfile())) {
+            if (reagent.id().equals(p.sourceProfile())) {
                 if (best == null || best.sourceProfile() == null || p.priority() > best.priority()) best = p;
             }
         }
         if (best == null && itemId != null) {
             List<WorkshopProfile> candidates = new ArrayList<>();
-            for (WorkshopProfile p : active) if (p.kind() == WorkshopProfile.Kind.PREPARATION && p.preparation() != null && !p.selector().isEmpty()) candidates.add(p);
+            for (WorkshopProfile p : active) {
+                if (p.kind() == WorkshopProfile.Kind.PREPARATION && p.preparation() != null && !p.selector().isEmpty()
+                        && (p.sourceProfile() == null || p.sourceProfile().equals(reagent.id()))) {
+                    candidates.add(p);
+                }
+            }
             ProfileSelector.Choice<WorkshopProfile> choice = ProfileSelector.choose(candidates, WorkshopProfile::id, WorkshopProfile::selector,
                     WorkshopProfile::priority, itemId, tag -> item.builtInRegistryHolder().is(TagKey.create(Registries.ITEM, tag)), null);
             if (choice != null) best = choice.value();
         }
         if (best != null) return new Resolved<>(best.preparation(), best.id().toString(), false);
-        if (reagent == null || reagent.preparation() == null) return null;
         return new Resolved<>(translate(reagent.preparation()), "translated:" + reagent.id(), true);
+    }
+
+    @Nullable
+    public static WorkshopProfile preparationById(ResourceLocation id) {
+        for (WorkshopProfile p : active) {
+            if (p.kind() == WorkshopProfile.Kind.PREPARATION && p.preparation() != null && p.id().equals(id)) return p;
+        }
+        return null;
     }
 
     /** The fallback for a reagent profile without a workshop profile: the same family, endpoint and overwork start. */
@@ -118,6 +131,16 @@ public final class WorkshopProfiles {
         return new Resolved<>(translate(old), "translated:" + old.id(), true);
     }
 
+    @Nullable
+    public static Resolved<BrewingSpec> brewingById(ResourceLocation id, BrewingDefinitions defs) {
+        for (WorkshopProfile p : active) {
+            if (p.kind() == WorkshopProfile.Kind.BREWING && p.brewing() != null && p.id().equals(id)) {
+                return new Resolved<>(p.brewing().resolve(defs), p.id().toString(), false);
+            }
+        }
+        return null;
+    }
+
     /** Builds a direct practice/brewing spec from a loaded reaction family (used by {@code /immersivebrewing practice}). */
     public static BrewingSpec forFamily(ReactionFamilyDefinition family) {
         double low = Math.max(0.2, Math.min(0.85, family.idealLow()));
@@ -156,6 +179,16 @@ public final class WorkshopProfiles {
         if (best != null) return new Resolved<>(best.distillation(), best.id().toString(), false);
         return new Resolved<>(new WorkshopProfile.Distillation(AlembicProcess.HEADS_END, AlembicProcess.TAILS_START, AlembicProcess.RUN_SECONDS),
                 "default", true);
+    }
+
+    @Nullable
+    public static WorkshopProfile distillationById(ResourceLocation id) {
+        for (WorkshopProfile p : active) {
+            if (p.kind() == WorkshopProfile.Kind.DISTILLATION && p.distillation() != null && (p.id().equals(id) || id.equals(p.target()))) {
+                return p;
+            }
+        }
+        return null;
     }
 
     private WorkshopProfiles() {}

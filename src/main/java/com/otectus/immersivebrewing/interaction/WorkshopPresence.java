@@ -157,6 +157,10 @@ public final class WorkshopPresence {
         return present != null && !present.hasDisconnected() && !present.isRemoved() ? present : null;
     }
 
+    public static Map<UUID, Presence> all() {
+        return Map.copyOf(BY_PLAYER);
+    }
+
     public static int count() {
         return BY_PLAYER.size();
     }

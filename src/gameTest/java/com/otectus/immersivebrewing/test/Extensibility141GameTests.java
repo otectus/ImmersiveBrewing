@@ -796,5 +796,95 @@ public final class Extensibility141GameTests {
         h.succeed();
     }
 
+    @GameTest(template = "empty", batch = "ext_141_config_precedence")
+    public static void preparationNoneOverrideAndPracticeFallbacksAndSplitCompatProfilesWork(GameTestHelper h) {
+        try {
+            ServerConfig.setTestReagentsOverride(List.of(
+                    "minecraft:sugar = volatile_spores, none, override=true",
+                    "#minecraft:coals = dense_sediment, brittle"
+            ), true, List.of("brewing_notes", "apothecary"));
+            BrewingDataLoader.applyServerConfig();
+            BrewingDefinitions defs = BrewingDefinitions.server();
+
+            // 1. preparation = none with override=true must make WorkshopProfiles.preparation return null & profile print "not prepared by hand".
+            ProfileSelector.Choice<ReagentProfile> sugar = defs.reagentProfile(Items.SUGAR, null, null);
+            h.assertTrue(sugar != null && sugar.value().preparation() == null, "sugar overridden to preparation=none");
+            h.assertTrue(WorkshopProfiles.preparation(Items.SUGAR, sugar.value()) == null,
+                    "WorkshopProfiles.preparation returns null when reagent.preparation() == null");
+
+            List<String> profileChat = new ArrayList<>();
+            net.minecraft.commands.CommandSource capture = new net.minecraft.commands.CommandSource() {
+                @Override public void sendSystemMessage(net.minecraft.network.chat.Component msg) { profileChat.add(msg.getString()); }
+                @Override public boolean acceptsSuccess() { return true; }
+                @Override public boolean acceptsFailure() { return true; }
+                @Override public boolean shouldInformAdmins() { return false; }
+            };
+            net.minecraft.commands.CommandSourceStack src = new net.minecraft.commands.CommandSourceStack(
+                    capture, Vec3.atCenterOf(h.absolutePos(STATION)), net.minecraft.world.phys.Vec2.ZERO,
+                    h.getLevel(), 2, "Tester", net.minecraft.network.chat.Component.literal("Tester"), h.getLevel().getServer(), null);
+            h.getLevel().getServer().getCommands().performPrefixedCommand(src, "immersivebrewing profile minecraft:sugar");
+            h.assertTrue(profileChat.stream().anyMatch(line -> line.contains("not prepared by hand")),
+                    "profile command must print 'not prepared by hand', got: " + profileChat);
+
+            // 2. WorkshopPractice rejects invalid explicit profiles / preparation=none, and resolves tag-only mappings to real tag items.
+            h.assertTrue(com.otectus.immersivebrewing.workshop.WorkshopPractice.defaultFor(
+                    h.getLevel().getServer(), com.otectus.immersivebrewing.session.SessionKind.PREPARATION, ImmersiveBrewing.id("does_not_exist")) == null,
+                    "unknown explicit preparation profile returns null");
+            h.assertTrue(com.otectus.immersivebrewing.workshop.WorkshopPractice.defaultFor(
+                    h.getLevel().getServer(), com.otectus.immersivebrewing.session.SessionKind.DISTILLATION, ImmersiveBrewing.id("does_not_exist")) == null,
+                    "unknown explicit distillation profile returns null");
+            h.assertTrue(com.otectus.immersivebrewing.workshop.WorkshopPractice.defaultFor(
+                    h.getLevel().getServer(), com.otectus.immersivebrewing.session.SessionKind.PREPARATION, ImmersiveBrewing.id("serverconfig/mapping_0")) == null,
+                    "explicit preparation=none profile returns null");
+            var coalPractice = com.otectus.immersivebrewing.workshop.WorkshopPractice.defaultFor(
+                    h.getLevel().getServer(), com.otectus.immersivebrewing.session.SessionKind.PREPARATION, ImmersiveBrewing.id("serverconfig/mapping_1"));
+            h.assertTrue(coalPractice != null, "tag-only mapping builds practice");
+            ItemStack displayReagent = com.otectus.immersivebrewing.batch.LedgerCodec.loadStack(coalPractice.practice().getCompound("reagent"));
+            h.assertTrue(displayReagent.is(net.minecraft.tags.ItemTags.COALS) && !displayReagent.is(Items.SUGAR),
+                    "tag-only practice uses a real #minecraft:coals item, not Sugar: " + displayReagent);
+
+            // 3. Previously forge:or shared profiles are now split into independent per-mod compat/<mod>/<item>.json resources.
+            List<String[]> splitPairs = List.of(
+                    new String[] { "brewing_notes", "cyclic", "chorus_fruit" },
+                    new String[] { "brewing_notes", "sizeshiftingpotions", "red_mushroom" },
+                    new String[] { "floral_tonics_and_tinctures", "eidolon", "nautilus_shell" },
+                    new String[] { "apothecary", "morepotions", "magma_block" }
+            );
+            var rm = h.getLevel().getServer().getResourceManager();
+            for (String[] pair : splitPairs) {
+                for (int idx = 0; idx < 2; idx++) {
+                    String mod = pair[idx];
+                    String itemSlug = pair[2];
+                    ResourceLocation profId = ImmersiveBrewing.id("compat/" + mod + "/" + itemSlug);
+                    ResourceLocation fileLoc = ImmersiveBrewing.id("immersive_brewing/reagent_profiles/compat/" + mod + "/" + itemSlug + ".json");
+                    var res = rm.getResource(fileLoc);
+                    h.assertTrue(res.isPresent(), "missing split compat profile resource " + fileLoc);
+                    try (var reader = res.get().openAsReader()) {
+                        var obj = JsonParser.parseReader(reader).getAsJsonObject();
+                        var conds = obj.getAsJsonArray("conditions");
+                        h.assertTrue(conds.size() == 1 && "forge:mod_loaded".equals(conds.get(0).getAsJsonObject().get("type").getAsString())
+                                && mod.equals(conds.get(0).getAsJsonObject().get("modid").getAsString()),
+                                "split profile must condition only on " + mod + ": " + obj);
+                        ReagentProfile parsed = ReagentProfile.parse(profId, obj, new ArrayList<>());
+                        h.assertTrue(!parsed.selector().ids().isEmpty(), "parsed split profile has item selector");
+                    } catch (Exception ex) {
+                        throw new RuntimeException(ex);
+                    }
+                    h.assertTrue(mod.equals(com.otectus.immersivebrewing.integration.PotionMods.compatModOf(profId)),
+                            "compatModOf maps " + profId + " -> " + mod);
+                }
+                h.assertTrue(!ServerConfig.isCompatEnabled(pair[0]) || !"brewing_notes".equals(pair[0]) && !"apothecary".equals(pair[0]),
+                        "disabledCompatMods blocks " + pair[0]);
+                h.assertTrue(ServerConfig.isCompatEnabled(pair[1]),
+                        "disabling " + pair[0] + " leaves sibling " + pair[1] + " enabled");
+            }
+            h.assertTrue(rm.getResource(ImmersiveBrewing.id("immersive_brewing/reagent_profiles/compat/shared/magma_block.json")).isEmpty(),
+                    "legacy shared magma_block resource must not exist");
+        } finally {
+            restoreAll(h.getLevel());
+        }
+        h.succeed();
+    }
+
     private Extensibility141GameTests() {}
 }

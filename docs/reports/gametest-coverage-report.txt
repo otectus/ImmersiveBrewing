@@ -1,5 +1,5 @@
 Immersive Brewing coverage report
-Generated 2026-12-07T14:32:54.324653871Z
+Generated 2026-12-08T02:54:34.625168832Z
 Mode: COEXIST
 Tipped-arrow override active: true
 
@@ -7,7 +7,7 @@ Loaded mods:
   flywheel 1.0.5
   forge 47.4.23
   geckolib 4.8.4
-  immersive_brewing 1.4.1
+  immersive_brewing 1.4.2
   jei 15.20.0.135
   minecraft 1.20.1
   patchouli 1.20.1-85-FORGE
@@ -17,7 +17,7 @@ Loaded mods:
 Adapters:
   immersive_brewing:forge_registry v1 priority 0
 
-Brewing data generation 43: 19 reagent profiles, 14 brew profiles, 1 effect policies, 13 reaction families
+Brewing data generation 46: 19 reagent profiles, 14 brew profiles, 1 effect policies, 13 reaction families
   reaction family immersive_brewing:arcane_resonance: preset aligning_glints, posture -1, name "Arcane Resonance"
   reaction family immersive_brewing:crystalline_bloom: preset dense_sediment, posture 1, name "Crystalline Bloom"
   reaction family immersive_brewing:viscous_ichor: preset magma_streaks, posture 1, name "Viscous Ichor"

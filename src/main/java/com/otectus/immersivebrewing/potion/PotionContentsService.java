@@ -195,6 +195,33 @@ public final class PotionContentsService {
         return copy.isEmpty() ? null : copy;
     }
 
+    /** Canonical tag ignoring cosmetic {@code display} overrides (for canonical {@link com.otectus.immersivebrewing.recipe.PotionSpec} checks). */
+    @Nullable
+    public static CompoundTag canonicalTagWithoutDisplay(ItemStack stack) {
+        CompoundTag tag = canonicalTag(stack);
+        if (tag != null && tag.contains("display")) {
+            tag = tag.copy();
+            tag.remove("display");
+        }
+        return tag == null || tag.isEmpty() ? null : tag;
+    }
+
+    /** True when the stack carries only its registered {@link Potion} tag (and optional cosmetic {@code display} / mod metadata). */
+    public static boolean isCanonical(ItemStack stack) {
+        if (stack.isEmpty()) return false;
+        CompoundTag actual = canonicalTagWithoutDisplay(stack);
+        Potion p = PotionUtils.getPotion(stack);
+        ItemStack clean = new ItemStack(stack.getItem());
+        if (p != net.minecraft.world.item.alchemy.Potions.EMPTY) PotionUtils.setPotion(clean, p);
+        CompoundTag expected = clean.getTag();
+        if (expected != null && expected.isEmpty()) expected = null;
+        if (Objects.equals(actual, expected)) return true;
+        if (p == net.minecraft.world.item.alchemy.Potions.EMPTY && actual != null && actual.size() == 1 && actual.contains("Potion")) {
+            return true;
+        }
+        return false;
+    }
+
     /**
      * A stable 64-bit fingerprint of item id plus canonical tag (keys sorted by NBT's string form), independent of this
      * mod's labels and bookkeeping and of stack size. Stable across restarts, so ledgers may persist it.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The dependency contract of a packaged Immersive Brewing jar (docs/RELEASING.md).
+"""The dependency contract of a packaged Immersive Brewing jar (docs/COMPATIBILITY.md).
 
 Accepted ranges live in gradle.properties; tools/compat-fixtures.json is the one fixture and policy manifest. This module
 checks that the two agree with what a jar actually declares, using Forge's own range semantics: membership questions go
@@ -129,15 +129,35 @@ def maven_path(coordinates: str) -> str:
     return f'{group.replace(".", "/")}/{artifact}/{version}/{artifact}-{version}{classifier}.jar'
 
 
-def gradle_cached(coordinates: str) -> Path | None:
+def gradle_cached(coordinates: str, sha256: str | None = None) -> Path | None:
     """The file Gradle cached for these coordinates (modules-2 layout), if any."""
-    group, artifact, version = coordinates.split(':')[:3]
-    home = Path(os.environ.get('GRADLE_USER_HOME', Path.home() / '.gradle'))
-    base = home / 'caches/modules-2/files-2.1' / group / artifact / version
-    name = f'{artifact}-{version}.jar'
-    for candidate in sorted(base.glob(f'*/{name}')) if base.is_dir() else []:
-        return candidate
-    return None
+    parts = coordinates.split(':')
+    if len(parts) not in (3, 4):
+        return None
+    group, artifact, version = parts[:3]
+    classifier = f'-{parts[3]}' if len(parts) == 4 else ''
+    name = f'{artifact}-{version}{classifier}.jar'
+    homes: list[Path] = []
+    if os.environ.get('GRADLE_USER_HOME'):
+        homes.append(Path(os.environ['GRADLE_USER_HOME']))
+    default_home = Path.home() / '.gradle'
+    if default_home not in homes:
+        homes.append(default_home)
+    first_match: Path | None = None
+    for home in homes:
+        base = home / 'caches/modules-2/files-2.1' / group / artifact / version
+        if not base.is_dir():
+            continue
+        for candidate in sorted(base.glob(f'*/{name}')):
+            if not candidate.is_file():
+                continue
+            if sha256 is None:
+                return candidate
+            if sha256_file(candidate) == sha256:
+                return candidate
+            if first_match is None:
+                first_match = candidate
+    return first_match
 
 
 def download(url: str, target: Path, sha256: str) -> Path:
@@ -177,18 +197,32 @@ class RangeOracle:
         self._cache: dict[tuple, str] = {}
 
     def _locate(self) -> list[Path]:
-        """IB_RANGE_ORACLE_CLASSPATH (set by Gradle), else Gradle's cache, else a verified download; every jar hash-checked."""
+        """IB_RANGE_ORACLE_CLASSPATH (set by Gradle), else Gradle's cache, else local cache / verified download; every jar hash-checked."""
         given = [Path(p) for p in os.environ.get('IB_RANGE_ORACLE_CLASSPATH', '').split(os.pathsep) if p]
         found = []
         for artifact in self.expected:
-            name = artifact['coordinates'].split(':')[1]
-            path = next((p for p in given if p.name.startswith(name + '-')), None) or gradle_cached(artifact['coordinates'])
+            coords = artifact['coordinates']
+            sha = artifact['sha256']
+            name = coords.split(':')[1]
+            url = artifact['url']
+            cached = CACHE / 'range-oracle' / url.rsplit('/', 1)[1]
+            path = next((p for p in given if p.is_file() and p.name.startswith(name + '-')), None)
             if path is None:
-                url = artifact['url']
-                path = download(url, CACHE / 'range-oracle' / url.rsplit('/', 1)[1], artifact['sha256'])
+                path = gradle_cached(coords, sha)
+            if path is None and cached.is_file() and sha256_file(cached) == sha:
+                path = cached
+            if path is None:
+                try:
+                    path = download(url, cached, sha)
+                except ContractError as e:
+                    raise ContractError(
+                        f'cannot locate range oracle jar {coords} (expected SHA-256 {sha}): {e}. '
+                        f'Set IB_RANGE_ORACLE_CLASSPATH, populate ~/.gradle/caches/modules-2/files-2.1, '
+                        f'or place the jar at {cached}'
+                    ) from e
             actual = sha256_file(path)
-            if actual != artifact['sha256']:
-                raise ContractError(f'range oracle jar {path} has SHA-256 {actual}; {artifact["coordinates"]} is {artifact["sha256"]}')
+            if actual != sha:
+                raise ContractError(f'range oracle jar {path} has SHA-256 {actual}; {coords} is {sha}')
             found.append(path)
         return found
 

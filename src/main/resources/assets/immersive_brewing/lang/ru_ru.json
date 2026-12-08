@@ -758,6 +758,8 @@
   "staging.immersive_brewing.carrier": "Переноска: нет",
   "staging.immersive_brewing.carrier_missing": "Выбранной переноски больше нет в этой ячейке.",
   "staging.immersive_brewing.carrier_selected": "Переноска: ячейка %s",
+  "staging.immersive_brewing.carrier_offhand": "Переноска: вторая рука",
+  "staging.immersive_brewing.carrier_curios": "Переноска: Curios",
   "staging.immersive_brewing.changed": "Инвентарь изменился. Проверьте обновлённый расчёт и повторите.",
   "staging.immersive_brewing.collect": "Забрать партию",
   "staging.immersive_brewing.collected": "Предметы перенесены в инвентарь.",

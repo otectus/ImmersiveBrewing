@@ -207,5 +207,38 @@ public final class CarrierGameTests {
         h.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void twentyFourBitLabelColorSurvivesShortDataSyncAndCyclesCleanly(GameTestHelper h) {
+        int[] presetColors = {0x8B5A2B, 0xA33B32, 0xC07A24, 0xD2B84B, 0x3B7A57, 0x315A91, 0x684A91, 0xE0E0E0};
+        FakePlayer player = TestSupport.player(h, "ColorSync");
+        ItemStack held = carrier();
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, held);
+        var menu = new com.otectus.immersivebrewing.menu.BatchCarrierMenu(1, player.getInventory(), net.minecraft.world.InteractionHand.MAIN_HAND);
+        player.containerMenu = menu;
+        try {
+            for (int rgb : presetColors) {
+                boolean applied = new com.otectus.immersivebrewing.network.packet.CarrierSettingsC2S(
+                        com.otectus.immersivebrewing.network.packet.CarrierSettingsC2S.Action.SET_COLOR, rgb | 0xFF000000, "").apply(player);
+                h.assertTrue(applied, "SET_COLOR applied for 0x" + Integer.toHexString(rgb));
+                menu.broadcastChanges();
+                for (int i = 0; i < menu.containerDataCount(); i++) {
+                    menu.setData(i, (short) menu.containerData(i));
+                }
+                h.assertTrue(menu.labelColor() == rgb, "24-bit label color survived signed 16-bit sync: expected 0x"
+                        + Integer.toHexString(rgb) + ", got 0x" + Integer.toHexString(menu.labelColor()));
+            }
+            new com.otectus.immersivebrewing.network.packet.CarrierSettingsC2S(
+                    com.otectus.immersivebrewing.network.packet.CarrierSettingsC2S.Action.SET_COLOR, 0xFF123456, "").apply(player);
+            menu.broadcastChanges();
+            for (int i = 0; i < menu.containerDataCount(); i++) {
+                menu.setData(i, (short) menu.containerData(i));
+            }
+            h.assertTrue(menu.labelColor() == 0x123456, "arbitrary 24-bit color masked to 0xFFFFFF and preserved");
+        } finally {
+            player.containerMenu = player.inventoryMenu;
+        }
+        h.succeed();
+    }
+
     private CarrierGameTests() {}
 }

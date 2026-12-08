@@ -1,5 +1,5 @@
 name: Dependency matrix
-# The production matrix for one candidate jar (tools/run_dependency_matrix.py; docs/RELEASING.md). Runs for
+# The production matrix for one candidate jar (tools/run_dependency_matrix.py; docs/COMPATIBILITY.md). Runs for
 # dependency or integration changes, on demand, and from release.yml before a release. A case that did not run is NOT RUN,
 # never PASS. Dedicated-server cases need the repository variable IB_ACCEPT_MINECRAFT_EULA=true (running a Minecraft server
 # accepts the Minecraft EULA; nothing here does that on its own). Client and two-client cases need a display and run on the

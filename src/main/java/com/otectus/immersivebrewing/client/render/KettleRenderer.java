@@ -378,11 +378,12 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
         int rim = BrewingPalette.withAlpha(RenderBits.darken(rgb, 0.55F), Math.min(230, alpha + 30));
         float x0 = KettleSurface.x0(), x1 = KettleSurface.x1(), z0 = KettleSurface.z0(), z1 = KettleSurface.z1();
         TextureAtlasSprite white = ApparatusBits.common();
-        float top = y + 0.015F;
-        WorkshopRenderBits.translucentSheetBox(pose, buffers, white, x0, top - 0.01, z0, x1, top, z0 + 0.35, 0, 16, 8, 24, 32, 32, rim, light);
-        WorkshopRenderBits.translucentSheetBox(pose, buffers, white, x0, top - 0.01, z1 - 0.35, x1, top, z1, 0, 16, 8, 24, 32, 32, rim, light);
-        WorkshopRenderBits.translucentSheetBox(pose, buffers, white, x0, top - 0.01, z0 + 0.35, x0 + 0.35, top, z1 - 0.35, 0, 16, 8, 24, 32, 32, rim, light);
-        WorkshopRenderBits.translucentSheetBox(pose, buffers, white, x1 - 0.35, top - 0.01, z0 + 0.35, x1, top, z1 - 0.35, 0, 16, 8, 24, 32, 32, rim, light);
+        // Single top quads lifted clear of the liquid surface: hair-thin boxes on the surface fought it for depth.
+        float top = y + 0.05F;
+        WorkshopRenderBits.translucentSheetTop(pose, buffers, white, x0, z0, x1, z0 + 0.35, top, 0, 16, 8, 24, 32, 32, rim, light);
+        WorkshopRenderBits.translucentSheetTop(pose, buffers, white, x0, z1 - 0.35, x1, z1, top, 0, 16, 8, 24, 32, 32, rim, light);
+        WorkshopRenderBits.translucentSheetTop(pose, buffers, white, x0, z0 + 0.35, x0 + 0.35, z1 - 0.35, top, 0, 16, 8, 24, 32, 32, rim, light);
+        WorkshopRenderBits.translucentSheetTop(pose, buffers, white, x1 - 0.35, z0 + 0.35, x1, z1 - 0.35, top, 0, 16, 8, 24, 32, 32, rim, light);
     }
 
     /** Fading wet line on the inner wall when liquid level drops after pouring or bottling. */

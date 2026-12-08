@@ -32,6 +32,7 @@ public record BrewingDefinitions(int generation, List<ReagentProfile> reagentPro
 
     private static volatile BrewingDefinitions server = EMPTY;
     private static volatile BrewingDefinitions client = EMPTY;
+    public static volatile Runnable clientChanged = () -> {};
 
     public BrewingDefinitions(int generation, List<ReagentProfile> reagentProfiles, Map<ResourceLocation, BrewProfile> brewProfiles,
                               List<EffectPolicyDefinition> effectPolicies, Exclusions exclusions) {
@@ -66,11 +67,13 @@ public record BrewingDefinitions(int generation, List<ReagentProfile> reagentPro
 
     public static void activateClient(BrewingDefinitions defs) {
         client = defs;
+        clientChanged.run();
     }
 
     /** Resets the client copy on disconnect, so a later single-player world never sees a server's data. */
     public static void resetClient() {
         client = EMPTY;
+        clientChanged.run();
     }
 
     /**

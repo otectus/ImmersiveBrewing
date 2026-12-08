@@ -11,14 +11,16 @@ import java.util.List;
 import java.util.function.Supplier;
 
 public record BatchPreviewS2C(BlockPos pos,String plan,long revision,Component problem,int extraction,int paddleUses,List<ItemStack> remainders) {
-    private static final int MAX_REMAINDERS=32;
+    private static final int MAX_REMAINDERS=PlanListS2C.MAX_REMAINDERS;
     public BatchPreviewS2C {
-        if(remainders.size()>MAX_REMAINDERS)throw new IllegalArgumentException("batch remainder count");
-        remainders=remainders.stream().map(ItemStack::copy).toList();
+        remainders = PlanListS2C.boundDisplayRemainders(remainders);
     }
     public void encode(FriendlyByteBuf b) {
         b.writeBlockPos(pos); b.writeUtf(plan,2048); b.writeLong(revision); b.writeBoolean(problem!=null); if(problem!=null)b.writeComponent(problem);
-        b.writeVarInt(extraction); b.writeVarInt(paddleUses); b.writeVarInt(remainders.size()); for(ItemStack stack:remainders)b.writeItem(stack);
+        b.writeVarInt(extraction); b.writeVarInt(paddleUses);
+        int count = Math.min(MAX_REMAINDERS, remainders.size());
+        b.writeVarInt(count);
+        for(int i=0;i<count;i++) b.writeItem(remainders.get(i));
     }
     public static BatchPreviewS2C decode(FriendlyByteBuf b) {
         BlockPos pos=b.readBlockPos(); String plan=b.readUtf(2048); long revision=b.readLong(); Component problem=b.readBoolean()?b.readComponent():null;

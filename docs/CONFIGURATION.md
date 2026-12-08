@@ -105,8 +105,8 @@ Live checks evaluated continuously:
 | Key | Default | Allowed | Effect |
 | --- | --- | --- | --- |
 | `reagents.mappings` | `[]` | List of mapping strings | Operator-defined mappings feeding the same validated `ProfileSelector` as datapacks: `"<item_or_#tag> = <family>[, <material_or_profile>][, cooling=<0..0.3>][, sensitivity=<0..2.0>][, priority=<int>][, override=<true\|false>]"`. Supports exact items, `#ns:tag` tags, built-in or custom `reaction_families` IDs, and preparation presets (`crystalline`, `fibrous`, `soft`, `brittle`, `liquid`, `none`) or existing reagent profile IDs. |
-| `reagents.enableBuiltInCompat` | `true` | boolean | Enables Immersive Brewing's built-in `compat/<modid>/` reagent profiles, effect policies, and brewing workshop profiles. Setting `false` switches off all built-in compat packs while keeping your own datapacks and `reagents.mappings` active. |
-| `reagents.disabledCompatMods` | `[]` | List of mod IDs | Skips built-in `compat/<modid>/` definitions only for the listed mod IDs (e.g., `["apothecary"]`). |
+| `reagents.enableBuiltInCompat` | `true` | boolean | Enables Immersive Brewing's built-in `compat/<modid>/` reagent profiles, effect policies, brewing workshop profiles, Kettle infusion plans, and Alembic purification/reclamation recipes. Setting `false` switches off all built-in compat definitions and recipes while keeping your own datapacks and `reagents.mappings` active. |
+| `reagents.disabledCompatMods` | `[]` | List of mod IDs | Skips built-in `compat/<modid>/` definitions and Kettle/Alembic compat recipes only for the listed mod IDs (e.g., `["apothecary"]`). |
 
 #### Quick-Start Example: Map a Modded Ingredient in One Line
 To add Mortar grinding and Kettle reaction handling for Alex's Mobs' Bear Fur (`alexsmobs:bear_fur`):
@@ -169,6 +169,7 @@ To add Mortar grinding and Kettle reaction handling for Alex's Mobs' Bear Fur (`
 | `workshop.armOpacity` | `0.45` | `0.0–1.0` | Alpha opacity of workshop arms (`0.0` hidden to `1.0` opaque). |
 | `workshop.mirrorTools` | `false` | boolean | Mirrors rests and held tools for a left-handed layout (server part targets remain identical). |
 | `workshop.partHints` | `true` | boolean | Shows the short action label next to hovered/selected parts. |
+| `workshop.partFill` | `false` | boolean | Adds a faint tint inside the hovered/selected part's outline (1.4.2+). Skipped automatically while an Iris/Oculus shader pack is active. |
 | `workshop.tutorialStage` | `0` | `0–3` | Tracks first-use demonstrations seen (`0` resets; `3` means tool, burner, and dose all shown). |
 
 ### `[display]` — Accessibility, HUD & Visuals

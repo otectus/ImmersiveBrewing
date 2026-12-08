@@ -1,4 +1,4 @@
-"""Regression and mutation tests for tools/dependency_contract.py (docs/RELEASING.md).
+"""Regression and mutation tests for tools/dependency_contract.py (docs/COMPATIBILITY.md).
 
 Every mutation must be caught with its own problem code. Run: python3 -m unittest discover -s tools/tests -v
 (Gradle's testDependencyContract task runs it with the loader's range implementation on the class path.)
@@ -264,6 +264,27 @@ class InventoryAndReleaseTest(ContractTestBase):
         record = contract.release_record(jar, results, self.props, self.manifest, self.oracle)
         self.assertEqual(['client'], record['resultsForOtherBytes'])
         self.assertFalse(record['approved'], 'a result for other bytes certifies nothing')
+
+    def test_range_oracle_locates_from_gradle_cache_and_reports_clear_offline_error(self):
+        import os
+        from unittest import mock
+
+        with mock.patch.dict(os.environ, {'IB_RANGE_ORACLE_CLASSPATH': ''}):
+            with mock.patch.object(contract, 'download', side_effect=AssertionError('must not download when cached')):
+                oracle = contract.RangeOracle(self.manifest)
+                self.assertEqual(2, len(oracle.classpath))
+                for p in oracle.classpath:
+                    self.assertTrue(p.is_file())
+
+        with mock.patch.dict(os.environ, {'IB_RANGE_ORACLE_CLASSPATH': '', 'GRADLE_USER_HOME': str(self.dir / 'empty_gradle')}), \
+             mock.patch.object(contract, 'CACHE', self.dir / 'empty_cache'), \
+             mock.patch('pathlib.Path.home', return_value=self.dir / 'empty_home'), \
+             mock.patch.object(contract, 'download', side_effect=contract.ContractError('offline')):
+            with self.assertRaises(contract.ContractError) as ctx:
+                contract.RangeOracle(self.manifest)
+            msg = str(ctx.exception)
+            self.assertIn('IB_RANGE_ORACLE_CLASSPATH', msg)
+            self.assertIn('.gradle/caches/modules-2/files-2.1', msg)
 
 
 if __name__ == '__main__':

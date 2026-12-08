@@ -758,6 +758,8 @@
   "staging.immersive_brewing.carrier": "携带箱：无",
   "staging.immersive_brewing.carrier_missing": "所选携带箱已不在该物品栏槽位。",
   "staging.immersive_brewing.carrier_selected": "携带箱：槽位 %s",
+  "staging.immersive_brewing.carrier_offhand": "携带箱：副手",
+  "staging.immersive_brewing.carrier_curios": "携带箱：饰品栏",
   "staging.immersive_brewing.changed": "物品栏已改变。请查看更新后的预览并重试。",
   "staging.immersive_brewing.collect": "收取批次",
   "staging.immersive_brewing.collected": "物品已转移至你的物品栏。",

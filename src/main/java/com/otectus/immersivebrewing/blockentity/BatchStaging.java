@@ -1,12 +1,16 @@
 package com.otectus.immersivebrewing.blockentity;
 
 import com.otectus.immersivebrewing.config.ServerConfig;
+import com.otectus.immersivebrewing.integration.curios.CuriosCarrierCompat;
 import com.otectus.immersivebrewing.item.*;
 import com.otectus.immersivebrewing.potion.PotionContentsService;
 import com.otectus.immersivebrewing.recipe.BrewPlan;
 import com.otectus.immersivebrewing.registry.ModTags;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import java.util.*;
 import java.util.function.Predicate;
@@ -14,24 +18,31 @@ import java.util.function.Predicate;
 /** Copy/validate/commit transaction shared by the plan screen and JEI. No external inventory or capability is mutated
  * during preview; the single server-thread commit runs only against an unchanged inventory fingerprint. */
 public final class BatchStaging {
+    public static final int NO_CARRIER = -1;
+    public static final int OFFHAND_CARRIER = Inventory.SLOT_OFFHAND;
+    public static final int CURIOS_CARRIER = -2;
+
     public enum Kits { RAW, PRESERVE_BEST, SELECTED }
     public record Preview(long revision, Component problem, int extraction, int paddleUses, List<ItemStack> remainders) {
         public Preview { remainders=remainders.stream().map(ItemStack::copy).toList(); }
         public boolean ready() { return problem==null; }
     }
     private record Source(ItemStack stack, boolean station, boolean carrier) {}
-    private record Draft(List<ItemStack> station, List<ItemStack> player, List<ItemStack> carrier, Preview preview) {}
+    private record Draft(List<ItemStack> station, List<ItemStack> player, ItemStack offhand, List<ItemStack> carrier, Preview preview) {}
     public static long revision(BrewersKettleBlockEntity kettle, ServerPlayer player) {
         long h=17;
-        for(int i=0;i<kettle.inventory().getSlots();i++) h=31*h+kettle.inventory().getStackInSlot(i).save(new net.minecraft.nbt.CompoundTag()).hashCode();
-        for(int i=0;i<36;i++) h=31*h+player.getInventory().getItem(i).save(new net.minecraft.nbt.CompoundTag()).hashCode();
+        for(int i=0;i<kettle.inventory().getSlots();i++) h=31*h+kettle.inventory().getStackInSlot(i).save(new CompoundTag()).hashCode();
+        for(int i=0;i<36;i++) h=31*h+player.getInventory().getItem(i).save(new CompoundTag()).hashCode();
+        h=31*h+player.getOffhandItem().save(new CompoundTag()).hashCode();
+        CuriosCarrierCompat.EquippedCarrier curio = CuriosCarrierCompat.findEquippedCarrier(player);
+        h=31*h+(curio == null ? 0 : curio.stack().save(new CompoundTag()).hashCode());
         return 31*h+kettle.fuelCharges();
     }
     public static Preview preview(BrewersKettleBlockEntity kettle,ServerPlayer player,BrewPlan plan,int count,Kits mode,int carrier) {
         return draft(kettle,player,plan,count,mode,carrier).preview();
     }
     public static boolean canPrepare(BrewersKettleBlockEntity kettle,ServerPlayer player,BrewPlan plan,int count) {
-        return preview(kettle,player,plan,count,Kits.RAW,-1).ready();
+        return preview(kettle,player,plan,count,Kits.RAW,NO_CARRIER).ready();
     }
     public static Preview prepare(BrewersKettleBlockEntity kettle,ServerPlayer player,BrewPlan plan,int count,Kits mode,int carrier,long expected) {
         Draft draft=draft(kettle,player,plan,count,mode,carrier);
@@ -41,10 +52,10 @@ public final class BatchStaging {
         return draft.preview();
     }
     private static Draft fail(long revision,String key,Object... args) {
-        return new Draft(List.of(),List.of(),List.of(),new Preview(revision,Component.translatable(key,args),50,0,List.of()));
+        return new Draft(List.of(),List.of(),ItemStack.EMPTY,List.of(),new Preview(revision,Component.translatable(key,args),50,0,List.of()));
     }
     private static Draft fail(long revision,List<ItemStack> remainders,String key,Object... args) {
-        return new Draft(List.of(),List.of(),List.of(),new Preview(revision,Component.translatable(key,args),50,0,remainders));
+        return new Draft(List.of(),List.of(),ItemStack.EMPTY,List.of(),new Preview(revision,Component.translatable(key,args),50,0,remainders));
     }
     private static Draft draft(BrewersKettleBlockEntity kettle,ServerPlayer player,BrewPlan plan,int count,Kits mode,int carrierSlot) {
         long revision=revision(kettle,player);
@@ -55,20 +66,44 @@ public final class BatchStaging {
         for(int i=0;i<36;i++) inventory.add(player.getInventory().getItem(i).copy());
         boolean finishing = ServerConfig.get(ServerConfig.QUICK_FINISHING) && com.otectus.immersivebrewing.recipe.QuickFinishing.eligible(plan);
         for(int i=0;i<6;i++) if(!finishing && kettle.finished[i] && !station.get(i).isEmpty()) return fail(revision,"plan.immersive_brewing.problem.collect");
-        boolean useCarrier=carrierSlot>=0 && carrierSlot<36 && inventory.get(carrierSlot).getItem() instanceof BatchCarrierItem;
-        if(carrierSlot>=0 && !useCarrier) return fail(revision,"staging.immersive_brewing.carrier_missing");
-        List<ItemStack> carrier=useCarrier?CarrierContents.read(inventory.get(carrierSlot)):new ArrayList<>();
+        ItemStack offhand = player.getOffhandItem().copy();
+        boolean useMainCarrier = carrierSlot >= 0 && carrierSlot < 36 && inventory.get(carrierSlot).getItem() instanceof BatchCarrierItem;
+        boolean useOffhandCarrier = carrierSlot == OFFHAND_CARRIER && offhand.getItem() instanceof BatchCarrierItem;
+        CuriosCarrierCompat.EquippedCarrier curio = carrierSlot == CURIOS_CARRIER ? CuriosCarrierCompat.findEquippedCarrier(player) : null;
+        boolean useCurioCarrier = carrierSlot == CURIOS_CARRIER && curio != null && curio.stack().getItem() instanceof BatchCarrierItem;
+        if (carrierSlot != NO_CARRIER && !useMainCarrier && !useOffhandCarrier && !useCurioCarrier) {
+            return fail(revision, "staging.immersive_brewing.carrier_missing");
+        }
+        List<ItemStack> carrier = useMainCarrier ? CarrierContents.read(inventory.get(carrierSlot))
+                : useOffhandCarrier ? CarrierContents.read(offhand)
+                : useCurioCarrier ? CarrierContents.read(curio.stack())
+                : new ArrayList<>();
         List<Source> pool=new ArrayList<>();
         for(int i=0;i<=BrewersKettleBlockEntity.PADDLE;i++) { pool.add(new Source(station.get(i),true,false)); station.set(i,ItemStack.EMPTY); }
         for(int i=0;i<inventory.size();i++) if(i!=carrierSlot) pool.add(new Source(inventory.get(i),false,false));
         for(ItemStack stack:carrier) pool.add(new Source(stack,false,true));
-        ItemStack first=ItemStack.EMPTY;
-        for(int i=0;i<count;i++) {
-            final ItemStack group=first;
-            ItemStack bottle=take(pool,s -> PotionContentsService.sameCanonical(s,plan.input())
-                    && (group.isEmpty() || ItemStack.isSameItemSameTags(group,s)),1,true);
-            if(bottle.isEmpty()) return fail(revision,"staging.immersive_brewing.bottles",count,plan.input().getHoverName());
-            if(first.isEmpty()) first=bottle.copy(); station.set(i,bottle);
+        ItemStack group = ItemStack.EMPTY;
+        for (Source src : pool) {
+            ItemStack candidate = src.stack();
+            if (candidate.isEmpty() || !PotionContentsService.sameCanonical(candidate, plan.input())) continue;
+            int available = 0;
+            for (Source s : pool) {
+                if (!s.stack().isEmpty() && BrewersKettleBlockEntity.sameBottleGroup(candidate, s.stack())) {
+                    available += s.stack().getCount();
+                    if (available >= count) break;
+                }
+            }
+            if (available >= count) {
+                group = candidate.copyWithCount(1);
+                break;
+            }
+        }
+        if (group.isEmpty()) return fail(revision, "staging.immersive_brewing.bottles", count, plan.input().getHoverName());
+        final ItemStack bottleGroup = group;
+        for (int i = 0; i < count; i++) {
+            ItemStack bottle = take(pool, s -> BrewersKettleBlockEntity.sameBottleGroup(bottleGroup, s), 1, true);
+            if (bottle.isEmpty()) return fail(revision, "staging.immersive_brewing.bottles", count, plan.input().getHoverName());
+            station.set(i, bottle);
         }
         int extraction=0, units=0;
         List<ItemStack> consumedReagents=new ArrayList<>();
@@ -121,7 +156,7 @@ public final class BatchStaging {
             ItemStack rest=source.stack().copy();
             if(!insert(inventory,rest,0,36,64)) return fail(revision,"staging.immersive_brewing.inventory_full");
         }
-        return new Draft(station,inventory,carrier,new Preview(revision,null,units==0?50:Math.round((float)extraction/units),
+        return new Draft(station,inventory,offhand,carrier,new Preview(revision,null,units==0?50:Math.round((float)extraction/units),
                 paddle.isDamageableItem()?paddle.getMaxDamage()-paddle.getDamageValue():-1,remainders));
     }
     private static ItemStack take(List<Source> pool,Predicate<ItemStack> match,int count,boolean allowCarrier) {
@@ -138,7 +173,20 @@ public final class BatchStaging {
         return stack.isEmpty();
     }
     private static void commit(BrewersKettleBlockEntity kettle,ServerPlayer player,Draft draft,int carrierSlot) {
-        if(carrierSlot>=0) CarrierContents.write(draft.player().get(carrierSlot),draft.carrier());
+        if (carrierSlot >= 0 && carrierSlot < 36) {
+            CarrierContents.write(draft.player().get(carrierSlot), draft.carrier());
+        } else if (carrierSlot == OFFHAND_CARRIER) {
+            ItemStack updated = draft.offhand().copy();
+            CarrierContents.write(updated, draft.carrier());
+            player.setItemInHand(InteractionHand.OFF_HAND, updated);
+        } else if (carrierSlot == CURIOS_CARRIER) {
+            CuriosCarrierCompat.EquippedCarrier curio = CuriosCarrierCompat.findEquippedCarrier(player);
+            if (curio != null) {
+                ItemStack updated = curio.stack();
+                CarrierContents.write(updated, draft.carrier());
+                curio.commit().accept(updated);
+            }
+        }
         for(int i=0;i<36;i++) player.getInventory().setItem(i,draft.player().get(i));
         for(int i=0;i<draft.station().size();i++) kettle.putDirect(i,draft.station().get(i));
         player.getInventory().setChanged(); player.containerMenu.broadcastChanges(); kettle.changed();
@@ -153,7 +201,7 @@ public final class BatchStaging {
             boolean take=unused?i<14&&!kettle.finished[i]:kettle.finished[i]||i>=14;
             if(take&&!slots.get(i).isEmpty() && !insert(inventory,slots.get(i),0,36,64)) return false;
         }
-        commit(kettle,player,new Draft(slots,inventory,List.of(),new Preview(0,null,50,0,List.of())),-1); return true;
+        commit(kettle,player,new Draft(slots,inventory,ItemStack.EMPTY,List.of(),new Preview(0,null,50,0,List.of())),NO_CARRIER); return true;
     }
     private BatchStaging() {}
 }

@@ -257,7 +257,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
     }
 
     /** The rack's batch for the setup service ({@code finishedAllowed}: finished bottles may be finished again in place). */
-    Rack rackFor(boolean finishedAllowed) {
+    public Rack rackFor(boolean finishedAllowed) {
         return rack(finishedAllowed);
     }
 
@@ -285,7 +285,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
             if (!finishedAllowed && finished[RACK + i]) return new Rack(ItemStack.EMPTY, 0, Component.translatable("plan.immersive_brewing.problem.collect"));
             if (s.is(Items.GLASS_BOTTLE)) return new Rack(ItemStack.EMPTY, 0, Component.translatable("plan.immersive_brewing.problem.empty_bottles"));
             if (first.isEmpty()) first = s;
-            else if (!PotionContentsService.sameCanonical(first, s) || !sameMetadataGroup(first, s)) {
+            else if (!sameBottleGroup(first, s)) {
                 return new Rack(ItemStack.EMPTY, 0, Component.translatable("plan.immersive_brewing.problem.mixed"));
             }
             servings += s.getCount();
@@ -301,6 +301,13 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
         if (ma.isEmpty() || mb.isEmpty()) return ma.isEmpty() == mb.isEmpty();
         return ma.get().quality() == mb.get().quality() && ma.get().lineage() == mb.get().lineage()
                 && ma.get().purifications() == mb.get().purifications() && ma.get().extraction() == mb.get().extraction();
+    }
+
+    /** True when two bottles share canonical potion identity and grouping metadata (used by both Kettle rack and BatchStaging). */
+    public static boolean sameBottleGroup(ItemStack a, ItemStack b) {
+        return PotionContentsService.sameCanonical(a, b)
+                && sameMetadataGroup(a, b)
+                && BrewingMetadata.hasUnreadableCompound(a) == BrewingMetadata.hasUnreadableCompound(b);
     }
 
     /** What the tray holds for plan queries: raw stacks plus each kit's source reagent. */
@@ -355,9 +362,14 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
 
     @Nullable
     public PlanListS2C.Entry describePlan(ServerPlayer player,BrewPlan plan,int servings) {
+        return describePlan(player, plan, servings, new TrayStock());
+    }
+
+    @Nullable
+    private PlanListS2C.Entry describePlan(ServerPlayer player, BrewPlan plan, int servings, TrayStock stock) {
         if(MinecraftForge.EVENT_BUS.post(new BrewPlanEvent(player,worldPosition,plan.key().serialize(),plan.input(),plan.output(),servings,true))) return null;
         boolean finishing = ServerConfig.get(ServerConfig.QUICK_FINISHING) && com.otectus.immersivebrewing.recipe.QuickFinishing.eligible(plan);
-        Check check=check(plan,servings,new TrayStock(),!finishing);
+        Check check=check(plan,servings,stock,!finishing);
         List<PlanListS2C.Step> steps=new ArrayList<>();
         for(BrewPlan.Step s:plan.steps()) steps.add(new PlanListS2C.Step(s.reagent(),s.spec().phase(),s.spec().role(),s.after().copy()));
         KettleSetup.Plan setup=setupPlan(plan,servings,BrewingDefinitions.server());
@@ -466,7 +478,18 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
 
     /** Sends the validated plan list for the current rack to a player who has the menu open. */
     public void sendPlans(ServerPlayer player) {
-        Rack rack = rack();
+        Rack strict = rack();
+        Rack rack = strict;
+        // Finished bottles left on the rack can only be finished again in place (quick container finishing); every other
+        // route needs them collected first, so only finishing routes are listed and the rest wait behind "collect".
+        boolean finishingOnly = false;
+        if (strict.problem() != null && ServerConfig.get(ServerConfig.QUICK_FINISHING)) {
+            Rack finishingRack = rack(true);
+            if (finishingRack.problem() == null) {
+                rack = finishingRack;
+                finishingOnly = true;
+            }
+        }
         List<PlanListS2C.Entry> entries = new ArrayList<>();
         if (rack.problem() == null) {
             // Order by availability and length first (a stable sort keeps catalog order within), then build the bounded
@@ -474,24 +497,20 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
             record Candidate(BrewPlan plan, Check check) {}
             List<Candidate> candidates = new ArrayList<>();
             TrayStock stock = new TrayStock();
-            for (BrewPlan plan : plansFor(rack)) candidates.add(new Candidate(plan, check(plan, rack.servings(), stock)));
+            for (BrewPlan plan : plansFor(rack)) {
+                boolean finishing = finishingPreferred(plan);
+                if (finishingOnly && !finishing) continue;
+                candidates.add(new Candidate(plan, check(plan, rack.servings(), stock, !finishing)));
+            }
+            if (finishingOnly && candidates.isEmpty()) {
+                ModNetwork.sendTo(player, new PlanListS2C(worldPosition, strict.input(), strict.servings(), strict.problem(), entries));
+                return;
+            }
             candidates.sort(Comparator.comparing((Candidate c) -> c.check().missing() != null).thenComparing(c -> c.plan().steps().size()));
             for (Candidate candidate : candidates) {
                 if (entries.size() >= PlanListS2C.MAX_ENTRIES) break;
-                BrewPlan plan = candidate.plan();
-                if (MinecraftForge.EVENT_BUS.post(new BrewPlanEvent(player, worldPosition, plan.key().serialize(), rack.input(), plan.output(), rack.servings(), true))) {
-                    continue;
-                }
-                Check check = candidate.check();
-                List<PlanListS2C.Step> steps = new ArrayList<>();
-                for (BrewPlan.Step s : plan.steps()) steps.add(new PlanListS2C.Step(s.reagent(), s.spec().phase(), s.spec().role(), s.after().copy()));
-                KettleSetup.Plan setup = setupPlan(plan, rack.servings(), BrewingDefinitions.server());
-                int tier = KettleSetup.tier(setup);
-                boolean effects = AdapterRegistry.getAny(plan.steps().get(plan.steps().size() - 1).adapter()) != null
-                        && AdapterRegistry.getAny(plan.steps().get(plan.steps().size() - 1).adapter()).contentsPolicy(plan.output()) == BrewingAdapter.ContentsPolicy.EFFECTS;
-                entries.add(new PlanListS2C.Entry(plan.key(), plan.output().copy(), steps, check.costs(), check.fuelNeeded(), check.fuelAvailable(),
-                        check.remainders(), check.missing() == null, check.missing(), plan.contextual(), tier,
-                        estimateSeconds(plan, BrewingDefinitions.server()), effects, plan.servingLimit(), expectedExtraction(plan, rack.servings())));
+                PlanListS2C.Entry entry = describePlan(player, candidate.plan(), rack.servings(), stock);
+                if (entry != null) entries.add(entry);
             }
         }
         ModNetwork.sendTo(player, new PlanListS2C(worldPosition, rack.input(), rack.servings(), rack.problem(), entries));
@@ -917,6 +936,26 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
         return null;
     }
 
+    private boolean finishingSlotsClear(JobLedger l) {
+        int count = l.inputs().size();
+        FinishingProcess live = l.physical() ? liveFinishing() : null;
+        int[] slots = live != null ? live.slots() : new int[0];
+        for (int i = 0; i < count; i++) {
+            int slot = RACK + (i < slots.length ? slots[i] : i);
+            if (slot < RACK || slot >= RACK + RACK_SIZE || !inventory.getStackInSlot(slot).isEmpty()) return false;
+        }
+        return true;
+    }
+
+    @Override
+    public void onInventoryChanged(int slot) {
+        super.onInventoryChanged(slot);
+        if ((isRack(slot) || isByproduct(slot)) && level != null && !level.isClientSide
+                && ledger != null && ledger.state() == JobState.RECOVERY) {
+            revalidateRecovery();
+        }
+    }
+
     @Override
     public void revalidateRecovery() {
         if (ledger == null || ledger.operation() != Operation.BREW && ledger.operation()!=Operation.FINISH || ledger.unknownSchema() != null) return;
@@ -933,9 +972,14 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
             }
         }
         String problem = recoveryProblem();
-        if(ledger.operation()==Operation.FINISH&&ledger.state()==JobState.RECOVERY
-                &&"recovery.immersive_brewing.output_blocked".equals(ledger.recoveryReason())&&byproductRoom(ledgerRemainders(ledger))) {
-            ledger.clearRecovery(); ledger.setState(JobState.SEALED); changed();
+        if (ledger.operation() == Operation.FINISH && ledger.state() == JobState.RECOVERY
+                && "recovery.immersive_brewing.output_blocked".equals(ledger.recoveryReason())) {
+            if (problem == null && byproductRoom(ledgerRemainders(ledger)) && finishingSlotsClear(ledger)) {
+                ledger.clearRecovery();
+                ledger.setState(JobState.SEALED);
+                changed();
+            }
+            return;
         }
         if (problem != null && ledger.state() != JobState.RECOVERY) {
             ledger.hold(problem);
@@ -1269,7 +1313,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
             outputs.add(state);
         }
         List<ItemStack> returns=ledgerRemainders(l);
-        if(!byproductRoom(returns)) { l.hold("recovery.immersive_brewing.output_blocked"); changed(); return; }
+        if(!byproductRoom(returns) || !finishingSlotsClear(l)) { l.hold("recovery.immersive_brewing.output_blocked"); changed(); return; }
         ledger=null;
         for(int i=0;i<outputs.size();i++) { putDirect(RACK+i,outputs.get(i)); finished[RACK+i]=true; }
         for(ItemStack remainder:returns) addByproduct(remainder);
@@ -1313,7 +1357,12 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
                         : "notice.immersive_brewing.water.disabled"), true);
                 return InteractionResult.CONSUME;
             }
-            if (!player.getAbilities().instabuild) player.setItemInHand(hand, new ItemStack(Items.BUCKET));
+            if (!player.getAbilities().instabuild) {
+                held.shrink(1);
+                ItemStack empty = new ItemStack(Items.BUCKET);
+                if (held.isEmpty()) player.setItemInHand(hand, empty);
+                else if (!player.getInventory().add(empty)) player.drop(empty, false);
+            }
             effect(com.otectus.immersivebrewing.network.packet.StationEffectEvent.Kind.WATER, StationVisual.NONE, 0, 0, 0);
             return InteractionResult.CONSUME;
         }
@@ -1361,14 +1410,14 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
     @Override
     protected Component status() {
         if (ledger != null) {
-            if(ledger.operation()==Operation.FINISH&&ledger.state()==JobState.RUNNING) return Component.translatable("finishing.immersive_brewing.progress",
-                    ledger.simState().length==0?0:Math.min(100,100*ledger.simState()[0]/Math.max(1,ledger.snapshot().getInt("duration"))));
             if (ledger.physical() && ledger.state() == JobState.RUNNING) {
                 if (ledger.operation() == Operation.FINISH) return Component.translatable("status.immersive_brewing.kettle.finishing_physical");
                 KettleProcess live = liveProcess();
                 if (live != null) return Component.translatable("status.immersive_brewing.kettle.stage." + live.stage().name().toLowerCase(java.util.Locale.ROOT),
                         Component.translatable("heat.immersive_brewing.band." + KettleProcess.heatBand(live.temperature())));
             }
+            if(ledger.operation()==Operation.FINISH&&ledger.state()==JobState.RUNNING) return Component.translatable("finishing.immersive_brewing.progress",
+                    ledger.simState().length==0?0:Math.min(100,100*ledger.simState()[0]/Math.max(1,ledger.snapshot().getInt("duration"))));
             return switch (ledger.state()) {
                 case RESERVED -> Component.translatable("status.immersive_brewing.kettle.reserved");
                 case RUNNING -> Component.translatable("status.immersive_brewing.kettle.running");
@@ -2476,7 +2525,9 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
 
         @Override
         public boolean isFluidValid(int tank, @NotNull FluidStack stack) {
-            return isWater(stack);
+            return ServerConfig.get(ServerConfig.ALLOW_AUTOMATION_INPUTS)
+                    && ServerConfig.get(ServerConfig.ALLOW_WATER_FLUID_FILLING)
+                    && isWater(stack);
         }
 
         private static boolean isWater(FluidStack stack) {
@@ -2485,7 +2536,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
 
         @Override
         public int fill(FluidStack resource, FluidAction action) {
-            if (resource.isEmpty() || !isWater(resource)) return 0;
+            if (!ServerConfig.get(ServerConfig.ALLOW_AUTOMATION_INPUTS) || resource.isEmpty() || !isWater(resource)) return 0;
             int bottles = resource.getAmount() / MB_PER_BOTTLE;
             if (bottles <= 0) return 0;
             int filled = fillWater(bottles, action.simulate());

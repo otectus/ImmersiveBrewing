@@ -1,5 +1,5 @@
 """Brazilian Portuguese (pt_br) text of the Brewer's Notebook and the demonstrations. Machine-assisted translation by the
-developer's tooling: pending review by a native speaker (docs/TESTING.md). Keys are derived by tools/generate_book.py from
+developer's tooling: pending review by a native speaker (MODMAP.md). Keys are derived by tools/generate_book.py from
 this structure exactly as for English."""
 from outline import K, L
 

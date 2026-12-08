@@ -73,6 +73,19 @@ public final class WorkshopProtocolGameTests {
         h.assertTrue(WorkshopIntents.receive(player, old).kind() == WorkshopResult.Kind.IGNORED && kettle.ledger().state() == JobState.RUNNING,
                 "an intent for another job is ignored");
 
+        // Negative action or negative part ordinals must never throw OOB.
+        int neg = hand.nextSequence();
+        hand.skipTo(neg + 1);
+        int beforeNeg = WorkshopIntents.violations(player.getUUID());
+        WorkshopResult negActionRes = WorkshopIntents.receive(player, new WorkshopIntentC2S(player.level().dimension().location(), pos,
+                kettle.ledger().jobId(), neg, WorkshopParts.K_LID, -1, 0, 0, 0, 0));
+        WorkshopResult negPartRes = WorkshopIntents.receive(player, new WorkshopIntentC2S(player.level().dimension().location(), pos,
+                kettle.ledger().jobId(), neg + 1, -1, WorkshopAction.GRAB.ordinal(), 0, 0, 0, 0));
+        h.assertTrue(negActionRes.kind() == WorkshopResult.Kind.IGNORED && negPartRes.kind() == WorkshopResult.Kind.IGNORED,
+                "negative action/part ordinals are safely ignored without OOB");
+        h.assertTrue(WorkshopIntents.violations(player.getUUID()) == beforeNeg + 2,
+                "negative action/part ordinals count as violations");
+
         // Non-finite and out-of-range numbers are malformed and dropped.
         int before = WorkshopIntents.violations(player.getUUID());
         int n = hand.nextSequence();

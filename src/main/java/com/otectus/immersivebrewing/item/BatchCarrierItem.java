@@ -188,7 +188,12 @@ public class BatchCarrierItem extends Item {
 
             @Override
             public <T> @NotNull LazyOptional<T> getCapability(@NotNull Capability<T> cap, @Nullable Direction side) {
-                if (cap == ForgeCapabilities.ITEM_HANDLER && ServerConfig.get(ServerConfig.ALLOW_AUTOMATION_INPUTS)) return handler.cast();
+                // Hidden while automation is off in both directions, so sorters and backpacks do not treat a carrier as a
+                // container; a handler obtained while it was on still re-checks the switches on every insert and extract.
+                if (cap == ForgeCapabilities.ITEM_HANDLER && !stack.isEmpty()
+                        && (ServerConfig.get(ServerConfig.ALLOW_AUTOMATION_INPUTS) || ServerConfig.get(ServerConfig.ALLOW_AUTOMATION_OUTPUTS))) {
+                    return handler.cast();
+                }
                 return LazyOptional.empty();
             }
         };

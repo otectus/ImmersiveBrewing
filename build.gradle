@@ -7,7 +7,7 @@ plugins {
     id 'net.minecraftforge.gradle' version '6.0.54'
 }
 // Narrow vanilla mixins carry brewing quality through potion paths, compose the drinking animation and guard the
-// brewing stand in replacement mode (docs/ARCHITECTURE.md, ADR-1 and ADR-4).
+// brewing stand in replacement mode (docs/COMPATIBILITY.md and MODMAP.md).
 apply plugin: 'org.spongepowered.mixin'
 
 version = mod_version
@@ -15,7 +15,7 @@ group = mod_group
 base { archivesName = mod_archive }
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
-// ---- Dependency contract (docs/RELEASING.md) ----
+// ---- Dependency contract (tools/dependency_contract.py) ----
 // Accepted ranges live only in gradle.properties; tools/compat-fixtures.json names the exact files tests run against (hash,
 // embedded version, role). verifyDependencyGraph proves no class path carries a duplicate library.
 def compatFixtures = new groovy.json.JsonSlurper().parse(file('tools/compat-fixtures.json'))
@@ -301,7 +301,7 @@ reobf.create('smokeTestJar') {
     libraries.from(sourceSets.smokeTest.compileClasspath)
 }
 
-// ---- Dependency-contract verification (docs/RELEASING.md) ----
+// ---- Dependency-contract verification (tools/dependency_contract.py) ----
 
 /** The [[mods]] entries (modId -> embedded version) of a jar's META-INF/mods.toml; empty for anything else. */
 def modsOf = { File f ->
@@ -393,9 +393,27 @@ tasks.register('testDependencyContract', Exec) {
 tasks.register('lintArt', Exec) {
     group = 'verification'
     description = 'Checks authored 1.5.0 visual assets and renderers against tools/lint_art.py.'
-    inputs.files('tools/lint_art.py', 'art/authored_manifest.json')
+    def authoredManifest = new groovy.json.JsonSlurper().parse(file('art/authored_manifest.json'))
+    def authoredInputs = ['tools/lint_art.py', 'art/authored_manifest.json',
+                          'src/main/java/com/otectus/immersivebrewing/client/presentation/geo/BrewingRigs.java']
+    ['textures', 'models', 'rigs', 'particles', 'java'].each { section ->
+        (authoredManifest[section] ?: []).each { path ->
+            authoredInputs << path
+            if (section == 'textures' && file("${path}.mcmeta").exists()) {
+                authoredInputs << "${path}.mcmeta"
+            }
+        }
+    }
+    def stamp = layout.buildDirectory.file('lint-art/verified.txt')
+    inputs.files(authoredInputs)
+    outputs.file(stamp)
     executable 'python3'
     args 'tools/lint_art.py', '--only-authored'
+    doLast {
+        def f = stamp.get().asFile
+        f.parentFile.mkdirs()
+        f.text = 'passed\n'
+    }
 }
 
 tasks.named('check') { dependsOn 'verifyDependencyContract', 'testDependencyContract', 'lintArt' }

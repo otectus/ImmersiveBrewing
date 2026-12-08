@@ -2,17 +2,8 @@
   "schema_version": 1,
   "conditions": [
     {
-      "type": "forge:or",
-      "values": [
-        {
-          "type": "forge:mod_loaded",
-          "modid": "apothecary"
-        },
-        {
-          "type": "forge:mod_loaded",
-          "modid": "morepotions"
-        }
-      ]
+      "type": "forge:mod_loaded",
+      "modid": "apothecary"
     }
   ],
   "priority": 100,

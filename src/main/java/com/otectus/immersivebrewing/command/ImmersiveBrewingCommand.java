@@ -32,6 +32,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffectUtil;
@@ -43,6 +44,7 @@ import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.registries.ForgeRegistries;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -93,7 +95,9 @@ public final class ImmersiveBrewingCommand {
                                 .executes(ImmersiveBrewingCommand::explainPlan))))
                 .then(Commands.literal("session").requires(s -> s.hasPermission(2))
                         .then(Commands.literal("list").executes(ImmersiveBrewingCommand::sessionList))
-                        .then(Commands.literal("seal").then(Commands.argument("player", EntityArgument.player()).executes(ImmersiveBrewingCommand::sessionSeal))))
+                        .then(Commands.literal("seal")
+                                .then(Commands.argument("pos", BlockPosArgument.blockPos()).executes(ImmersiveBrewingCommand::sessionSealPos))
+                                .then(Commands.argument("player", EntityArgument.player()).executes(ImmersiveBrewingCommand::sessionSealPlayer))))
                 .then(Commands.literal("recover").requires(s -> s.hasPermission(2))
                         .then(Commands.argument("pos", BlockPosArgument.blockPos()).executes(ImmersiveBrewingCommand::recover))));
     }
@@ -329,25 +333,132 @@ public final class ImmersiveBrewingCommand {
     }
 
     private static int sessionList(CommandContext<CommandSourceStack> ctx) {
+        MinecraftServer server = ctx.getSource().getServer();
         List<ActiveSession> sessions = SessionManager.all();
-        say(ctx, sessions.size() + " active session(s)");
+        List<StationBlockEntity> physical = StationBlockEntity.activePhysicalStations(server);
+        var views = com.otectus.immersivebrewing.interaction.WorkshopPresence.all();
+        int total = sessions.size() + physical.size() + views.size();
+        say(ctx, sessions.size() + " legacy session(s), " + physical.size() + " hands-on batch(es), " + views.size() + " working view(s)");
         for (ActiveSession s : sessions) {
-            say(ctx, " - " + s.playerName() + ": " + s.sim().kind() + " at " + s.pos().toShortString() + " in " + s.station().dimension().location()
+            say(ctx, " - [legacy] " + s.playerName() + ": " + s.sim().kind() + " at " + s.pos().toShortString() + " in " + s.station().dimension().location()
                     + ", step " + s.sim().step() + "/" + s.sim().totalSteps() + (s.running() ? "" : " (count-in)") + (s.paused() ? " (paused)" : "")
                     + ", buffer " + s.bufferTicks());
         }
-        return sessions.size();
+        for (StationBlockEntity st : physical) {
+            JobLedger l = st.ledger();
+            if (l == null || st.getLevel() == null) continue;
+            say(ctx, " - [hands-on] " + st.stationId() + " (" + l.operation() + ") by "
+                    + Optional.ofNullable(l.brewerName()).orElse("unknown")
+                    + " at " + st.getBlockPos().toShortString() + " in " + st.getLevel().dimension().location()
+                    + (st.heldLeaseCount() > 0 ? ", leases " + st.heldLeaseCount() : ""));
+        }
+        for (var entry : views.entrySet()) {
+            ServerPlayer viewer = com.otectus.immersivebrewing.interaction.WorkshopPresence.player(server, entry.getKey());
+            String name = viewer != null ? viewer.getGameProfile().getName() : entry.getKey().toString();
+            var p = entry.getValue();
+            say(ctx, " - [view] " + name + ": " + p.kind() + " at " + p.pos().toShortString() + " in " + p.dimension().location());
+        }
+        return total;
     }
 
-    private static int sessionSeal(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
-        ServerPlayer target = EntityArgument.getPlayer(ctx, "player");
-        if (SessionManager.byPlayer(target.getUUID()).isEmpty()) {
-            ctx.getSource().sendFailure(Component.literal(target.getGameProfile().getName() + " has no active session"));
+    @Nullable
+    private static String argumentText(CommandContext<CommandSourceStack> ctx, String name) {
+        for (var node : ctx.getNodes()) {
+            if (name.equals(node.getNode().getName())) {
+                return node.getRange().get(ctx.getInput());
+            }
+        }
+        return null;
+    }
+
+    private static int sealByBrewerOrViewerName(MinecraftServer server, @Nullable ServerPlayer actor, String name) {
+        int sealed = 0;
+        for (ActiveSession s : SessionManager.all()) {
+            if (!name.equalsIgnoreCase(s.playerName())) continue;
+            ServerLevel dim = server.getLevel(s.station().dimension());
+            if (dim != null && dim.isLoaded(s.pos()) && dim.getBlockEntity(s.pos()) instanceof StationBlockEntity st
+                    && SessionManager.sealStation(st, "session.immersive_brewing.end.operator")) {
+                sealed++;
+            }
+        }
+        for (StationBlockEntity st : StationBlockEntity.activePhysicalStations(server)) {
+            JobLedger l = st.ledger();
+            if (l == null) continue;
+            boolean matches = name.equalsIgnoreCase(l.brewerName());
+            if (!matches) {
+                for (var entry : com.otectus.immersivebrewing.interaction.WorkshopPresence.all().entrySet()) {
+                    ServerPlayer viewer = com.otectus.immersivebrewing.interaction.WorkshopPresence.player(server, entry.getKey());
+                    if (viewer != null && name.equalsIgnoreCase(viewer.getGameProfile().getName()) && st.involvesPlayer(entry.getKey())) {
+                        matches = true;
+                        break;
+                    }
+                }
+            }
+            if (matches) {
+                st.sealPhysical(actor, "session.immersive_brewing.end.operator");
+                sealed++;
+            }
+        }
+        return sealed;
+    }
+
+    private static int sessionSealPlayer(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        MinecraftServer server = ctx.getSource().getServer();
+        ServerPlayer actor = ctx.getSource().getPlayer();
+        ServerPlayer target;
+        try {
+            target = EntityArgument.getPlayer(ctx, "player");
+        } catch (CommandSyntaxException ex) {
+            String rawToken = argumentText(ctx, "player");
+            if (rawToken != null && !rawToken.isEmpty() && !rawToken.startsWith("@")) {
+                int byName = sealByBrewerOrViewerName(server, actor, rawToken);
+                if (byName > 0) {
+                    say(ctx, "Sealed " + rawToken + "'s active brewing work (" + byName + ").");
+                    return byName;
+                }
+            }
+            throw ex;
+        }
+        int sealed = 0;
+        if (SessionManager.byPlayer(target.getUUID()).isPresent()) {
+            SessionManager.sealPlayer(target, "session.immersive_brewing.end.operator");
+            sealed++;
+        }
+        for (StationBlockEntity st : StationBlockEntity.activePhysicalStations(server)) {
+            if (st.involvesPlayer(target.getUUID())) {
+                st.sealPhysical(actor, "session.immersive_brewing.end.operator");
+                sealed++;
+            }
+        }
+        if (sealed == 0) {
+            ctx.getSource().sendFailure(Component.literal(target.getGameProfile().getName() + " has no active session or hands-on batch"));
             return 0;
         }
-        SessionManager.sealPlayer(target, "session.immersive_brewing.end.operator");
-        say(ctx, "Sealed " + target.getGameProfile().getName() + "'s session.");
-        return 1;
+        say(ctx, "Sealed " + target.getGameProfile().getName() + "'s active brewing work (" + sealed + ").");
+        return sealed;
+    }
+
+    private static int sessionSealPos(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        BlockPos pos = BlockPosArgument.getLoadedBlockPos(ctx, "pos");
+        if (!(ctx.getSource().getLevel().getBlockEntity(pos) instanceof StationBlockEntity station)) {
+            ctx.getSource().sendFailure(Component.literal("No Immersive Brewing station at " + pos.toShortString()));
+            return 0;
+        }
+        int sealed = 0;
+        if (SessionManager.sealStation(station, "session.immersive_brewing.end.operator")) {
+            sealed++;
+        }
+        if (station.ledger() != null && station.ledger().physical()
+                && station.ledger().state() == com.otectus.immersivebrewing.batch.JobState.RUNNING) {
+            station.sealPhysical(ctx.getSource().getPlayer(), "session.immersive_brewing.end.operator");
+            sealed++;
+        }
+        if (sealed == 0) {
+            ctx.getSource().sendFailure(Component.literal("No active session or running hands-on batch at " + pos.toShortString()));
+            return 0;
+        }
+        say(ctx, "Sealed station at " + pos.toShortString() + ".");
+        return sealed;
     }
 
     private static int recover(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {

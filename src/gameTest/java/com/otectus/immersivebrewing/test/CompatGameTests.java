@@ -148,7 +148,11 @@ public final class CompatGameTests {
             plans.put(mod, supported);
         }
         boolean sharedProfile = defs.reagentProfiles().stream().anyMatch(p -> p.id().getPath().equals("compat/shared/magma_block"));
-        if (sharedProfile != (loaded("apothecary") || loaded("morepotions"))) problems.add("the shared magma block profile follows Apothecary or More Potions");
+        boolean apothecaryMagma = defs.reagentProfiles().stream().anyMatch(p -> p.id().getPath().equals("compat/apothecary/magma_block"));
+        boolean morepotionsMagma = defs.reagentProfiles().stream().anyMatch(p -> p.id().getPath().equals("compat/morepotions/magma_block"));
+        if (sharedProfile) problems.add("unexpected compat/shared/magma_block profile");
+        if (apothecaryMagma != loaded("apothecary")) problems.add("compat/apothecary/magma_block must follow Apothecary");
+        if (morepotionsMagma != loaded("morepotions")) problems.add("compat/morepotions/magma_block must follow More Potions");
         h.assertTrue(problems.isEmpty(), problems.size() + " problems, first: " + (problems.isEmpty() ? "" : problems.get(0)));
         ImmersiveBrewing.LOGGER.info("[compat] validated plans per loaded mod: {}", plans);
         h.succeed();

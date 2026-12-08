@@ -2,17 +2,8 @@
   "schema_version": 1,
   "conditions": [
     {
-      "type": "forge:or",
-      "values": [
-        {
-          "type": "forge:mod_loaded",
-          "modid": "brewing_notes"
-        },
-        {
-          "type": "forge:mod_loaded",
-          "modid": "sizeshiftingpotions"
-        }
-      ]
+      "type": "forge:mod_loaded",
+      "modid": "brewing_notes"
     }
   ],
   "priority": 95,

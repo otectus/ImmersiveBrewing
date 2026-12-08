@@ -181,6 +181,19 @@ public final class PlayerGuide {
                     ModNetwork.notice(player, net.minecraft.network.chat.Component.translatable("notice.immersive_brewing.practice_unavailable"), true);
                     return;
                 }
+                if (player.containerMenu instanceof com.otectus.immersivebrewing.menu.StationMenu stationMenu) {
+                    var station = com.otectus.immersivebrewing.menu.StationMenu.openStation(player, stationMenu.pos());
+                    boolean matchesKind = switch (kind) {
+                        case PREPARATION -> station instanceof com.otectus.immersivebrewing.blockentity.ApothecaryMortarBlockEntity;
+                        case BREWING -> station instanceof com.otectus.immersivebrewing.blockentity.BrewersKettleBlockEntity;
+                        case DISTILLATION -> station instanceof com.otectus.immersivebrewing.blockentity.AlembicBlockEntity;
+                    };
+                    if (matchesKind && !station.hasOpenJob()
+                            && !com.otectus.immersivebrewing.interaction.WorkshopPresence.at(player, station.getBlockPos())) {
+                        player.closeContainer();
+                        station.openWorkingView(player);
+                    }
+                }
                 ModNetwork.sendTo(player, practice);
                 return;
             }

@@ -479,7 +479,7 @@ def stitch_images(inputs: list[Path], cols: int, out_path: Path, title: str) -> 
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--prefix", default="before")
-    parser.add_argument("--out", type=Path, default=ROOT / "docs/reports/1.5.0-visual-overhaul/before")
+    parser.add_argument("--out", type=Path, default=ROOT / "build/reports/1.5.0-visual-overhaul/before")
     parser.add_argument("--stations", nargs="*", default=list(STATION_SPECS.keys()))
     parser.add_argument("--stitch", nargs="*", help="Stitch existing PNGs into a labelled contact sheet")
     parser.add_argument("--cols", type=int, default=3)

@@ -120,7 +120,7 @@ public final class Json {
         return out;
     }
 
-    /** Fails on a field this format rejects outright (documented as rejected in docs/DATAPACKS.md). */
+    /** Fails on a field this format rejects outright (documented as rejected in docs/PACK_AUTHORS.md). */
     public static void reject(JsonObject json, String field, String reason) {
         if (json.has(field)) throw new JsonParseException(field + ": " + reason);
     }

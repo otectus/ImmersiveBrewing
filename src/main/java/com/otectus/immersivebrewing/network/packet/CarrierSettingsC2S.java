@@ -40,7 +40,7 @@ public record CarrierSettingsC2S(Action action, int value, String text) {
             case SAVE_LOADOUT -> BrewingMetadata.Text.valid(text, CarrierContents.MAX_LOADOUT_NAME)
                     && CarrierContents.saveLoadout(carrier, text.isBlank() ? null : text.strip());
             case SET_COLOR -> CarrierContents.writeMeta(carrier, new CarrierContents.Meta(m.selected(), m.loadoutName(),
-                    value, m.emblem(), m.advanceOnEmpty(), m.templates()));
+                    value & 0xFFFFFF, m.emblem(), m.advanceOnEmpty(), m.templates()));
             case SET_EMBLEM -> value >= 0 && value < CarrierContents.EMBLEM_COUNT && CarrierContents.writeMeta(carrier,
                     new CarrierContents.Meta(m.selected(), m.loadoutName(), m.labelColor(), value, m.advanceOnEmpty(), m.templates()));
             case SET_ADVANCE -> CarrierContents.writeMeta(carrier, new CarrierContents.Meta(m.selected(), m.loadoutName(),

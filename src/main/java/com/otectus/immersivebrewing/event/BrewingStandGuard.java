@@ -62,7 +62,7 @@ public final class BrewingStandGuard {
         if (ServerConfig.brewingMode() != BrewingMode.REPLACE_COVERED) return;
         // The event carries a copy of the stand's whole item list: bottles 0..2, ingredient 3, fuel 4.
         if (event.getLength() < 4) return;
-        if (CoverageIndex.server().coversStand(event.getItem(3), event.getItem(0), event.getItem(1), event.getItem(2))) {
+        if (coverage().coversStand(event.getItem(3), event.getItem(0), event.getItem(1), event.getItem(2))) {
             event.setCanceled(true);
         }
     }

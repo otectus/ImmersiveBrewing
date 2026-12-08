@@ -12,6 +12,7 @@ import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
@@ -20,6 +21,8 @@ import java.util.function.Predicate;
  */
 public final class CuriosCarrierCompat {
     public record EquippedCarrier(ItemStack stack, Consumer<ItemStack> commit) {}
+
+    public static volatile @Nullable Function<Player, EquippedCarrier> testOverride;
 
     private static volatile boolean initialized;
     @Nullable private static Method getCuriosInventory;
@@ -33,6 +36,8 @@ public final class CuriosCarrierCompat {
 
     @Nullable
     public static EquippedCarrier findEquippedCarrier(Player player) {
+        var override = testOverride;
+        if (override != null && player != null) return override.apply(player);
         if (player == null || !ModList.get().isLoaded("curios")) return null;
         if (!ensureHandles()) return null;
         try {

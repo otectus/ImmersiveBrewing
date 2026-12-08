@@ -1,5 +1,5 @@
 name: Release (validated bytes only)
-# docs/RELEASING.md. One candidate is built once from a committed, unmodified revision, audited, put through upstream
+# docs/COMPATIBILITY.md. One candidate is built once from a committed, unmodified revision, audited, put through upstream
 # discovery and the whole dependency matrix, and recorded (release-manifest.json: its SHA-256, Build-Commit, contract,
 # fixtures and every case's status; NOT RUN never counts as PASS). Publishing is a separate, protected job that uploads exactly
 # those bytes, refuses anything else, and downloads the file back through the distribution to compare it.

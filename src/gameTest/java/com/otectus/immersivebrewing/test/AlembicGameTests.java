@@ -349,5 +349,51 @@ public final class AlembicGameTests {
         });
     }
 
+    @GameTest(template = "empty", timeoutTicks = 1800)
+    public static void noRoomRecoveryRevalidatesOnRoomAndRecoverCommand(GameTestHelper h) {
+        AlembicBlockEntity alembic = load(h, 1, copies(graded(Potions.STRENGTH, 40, 0), 3));
+        FakePlayer player = purify(h, alembic, "BlockedOut");
+        // Fill every output slot so completion hits recovery.immersive_brewing.no_room.
+        for (int i = 0; i < AlembicBlockEntity.OUTPUT_SIZE; i++) {
+            alembic.inventory().setStackInSlot(OUTPUT + i, new ItemStack(Items.GLASS_BOTTLE));
+        }
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(alembic.ledger() != null && alembic.ledger().state() == JobState.RECOVERY,
+                "waiting for no_room recovery")).thenExecute(() -> {
+            h.assertTrue("recovery.immersive_brewing.no_room".equals(alembic.ledger().recoveryReason()),
+                    "unexpected recovery reason: " + alembic.ledger().recoveryReason());
+            // Clear 2 slots (still insufficient: 3 slots needed for 2 potions + 1 container): stays in RECOVERY.
+            alembic.inventory().setStackInSlot(OUTPUT, ItemStack.EMPTY);
+            alembic.inventory().setStackInSlot(OUTPUT + 1, ItemStack.EMPTY);
+            h.assertTrue(alembic.ledger().state() == JobState.RECOVERY, "partial free room still holds in RECOVERY");
+            // Clear a 3rd slot -> onInventoryChanged automatically revalidates to SEALED.
+            alembic.inventory().setStackInSlot(OUTPUT + 2, ItemStack.EMPTY);
+            h.assertTrue(alembic.ledger().state() == JobState.SEALED && alembic.ledger().recoveryReason() == null,
+                    "freeing required output slots clears no_room to SEALED");
+
+            // Also verify direct /immersivebrewing recover <pos> transitions RECOVERY -> SEALED cleanly.
+            alembic.ledger().hold("recovery.immersive_brewing.no_room");
+            String posArg = alembic.getBlockPos().getX() + " " + alembic.getBlockPos().getY() + " " + alembic.getBlockPos().getZ();
+            int res = h.getLevel().getServer().getCommands().performPrefixedCommand(
+                    h.getLevel().getServer().createCommandSourceStack().withPermission(2).withSuppressedOutput(),
+                    "immersivebrewing recover " + posArg);
+            h.assertTrue(res > 0 && alembic.ledger().state() == JobState.SEALED && alembic.ledger().recoveryReason() == null,
+                    "/immersivebrewing recover <pos> revalidates held job to SEALED");
+
+            // Remove remaining blocker bottles so only this batch's output is inspected.
+            for (int i = 3; i < AlembicBlockEntity.OUTPUT_SIZE; i++) alembic.inventory().setStackInSlot(OUTPUT + i, ItemStack.EMPTY);
+            TestSupport.openAlembic(player, alembic);
+            alembic.resume(player);
+            h.assertTrue(TestSupport.working(player), "resumed out of cleared no_room");
+        }).thenWaitUntil(() -> h.assertTrue(alembic.ledger() == null, "finishing completion")).thenExecute(() -> {
+            List<ItemStack> potions = outputs(alembic, Items.POTION);
+            h.assertTrue(count(potions) == 2, "two purified potions committed once: " + count(potions));
+            h.assertTrue(count(outputs(alembic, Items.GLASS_BOTTLE)) == 1, "one sacrificed bottle returned");
+            for (ItemStack p : potions) {
+                BrewingMetadata meta = BrewingMetadata.read(p).orElseThrow();
+                h.assertTrue(meta.lineage() == LINEAGE && meta.purifications() == 1, "lineage & purification count preserved");
+            }
+        }).thenSucceed();
+    }
+
     private AlembicGameTests() {}
 }

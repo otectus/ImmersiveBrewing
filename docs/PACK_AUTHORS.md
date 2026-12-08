@@ -37,7 +37,7 @@ For Java integrations (`BrewingAdapter`, `IEffectQualityHandler`, queries, and F
 | **Item tags** | `data/<ns>/tags/items/*.json` | Datapack | `/reload` |
 | **Presentation profile** | `assets/<ns>/immersive_brewing/presentation/<path>.json` | Resource pack | `F3 + T` |
 | **Reagent arrival table** | `assets/immersive_brewing/immersive_brewing/presentation/reagents.json` | Resource pack | `F3 + T` |
-| **GeckoLib apparatus rigs** | `assets/immersive_brewing/{geo,animations,textures/rig}/<rig>.*` | Resource pack | `F3 + T` |
+| **GeckoLib apparatus rigs** | `assets/immersive_brewing/{geo,animations}/<rig>.*` and `textures/block/station_{kettle,alembic}.png` (1.5.0) or `textures/rig/<rig>.png` (unmigrated) | Resource pack | `F3 + T` |
 | **playerAnimator clips** | `assets/immersive_brewing/player_animation/<clip>[_reduced].json` | Resource pack | `F3 + T` |
 | **Brewer's Notebook** | `assets/immersive_brewing/patchouli_books/brewers_notebook/...` & `lang/*.json` | Resource pack | `F3 + T` |
 | **Ponder scenes & captions** | `assets/immersive_brewing/ponder/<name>.nbt` & `lang/*.json` | Resource pack | `F3 + T` |
@@ -383,6 +383,7 @@ Place in `data/<ns>/immersive_brewing/workshop_profiles/{preparation,brewing,dis
 - `work.operations`: `1–4` of `press`, `grind`, `fold`, `sweep` (omitting `press` makes the bowl refuse presses, like `liquid`).
 - `work.required_work`: `0.25–4.0` (default `1.0`); `work.max_work_per_tick`: `0.005–0.2` (default `0.05`).
 - `work.useful_effort`: `[low, high]` in `0.05–1.0` (`>= 0.05` wide); `work.endpoint`: `[low, high]` in `0.05–0.95` (`>= 0.04` wide); `work.overwork_starts`: `0.06–0.99`.
+- **Prep profiles only refine a preparable reagent (1.4.1+).** A preparation workshop profile applies only when the item's resolved **reagent profile** has its own `preparation` block; it never makes an otherwise unprepared reagent preparable (the mortar then reports it as unprofiled). A selector-based prep profile that sets `source_profile` applies only to items resolving to that reagent profile; leave `source_profile` out to tune every matching preparable reagent.
 
 **Brewing (`"kind": "brewing"`):**
 ```json
@@ -549,7 +550,7 @@ Referenced by a brewing workshop profile's `"presentation"` field:
 ```
 
 ### Rigs, Body Poses, Patchouli & Ponder Assets
-- **GeckoLib Apparatus Rigs** (`geo/<rig>.geo.json`, `animations/<rig>.animation.json`, `textures/rig/<rig>.png`): Replace geometry/keyframes/textures while keeping bone names for `kettle_apparatus` (`root`, `burner_knob`, `fuel_door`, `carriage`, `nozzle_valve`, `lid`, `page`), `mortar_tools` (`root`, `pestle`, `scraper`, `blade`), `mortar_station` (`root`, `cup`, `cover`), `alembic_apparatus` (`root`, `clamp`, `fitting`, `fitting_pointer`, `burner_knob`, `handwheel`, `diverter`, `drip`), and `apothecary_rack` (`root`, `tag_0`–`tag_5`, `latch`).
+- **GeckoLib Apparatus Rigs** (`geo/<rig>.geo.json`, `animations/<rig>.animation.json`, sampled textures `textures/block/station_kettle.png` / `textures/block/station_alembic.png` for migrated 1.5.0 apparatus rigs or `textures/rig/<rig>.png` for unmigrated rigs): Replace geometry/keyframes/textures while keeping bone names for `kettle_apparatus` (`root`, `burner_knob`, `fuel_door`, `carriage`, `nozzle_valve`, `lid`, `page`), `mortar_tools` (`root`, `pestle`, `scraper`, `blade`), `mortar_station` (`root`, `cup`, `cover`), `alembic_apparatus` (`root`, `clamp`, `fitting`, `fitting_pointer`, `burner_knob`, `handwheel`, `diverter`, `drip`), and `apothecary_rack` (`root`, `tag_0`–`tag_5`, `latch`).
 - **playerAnimator Clips** (`player_animation/<clip>.json` & `<clip>_reduced.json`): 28 emote clips (`mortar_ready`, `mortar_grind`, `mortar_press`, `mortar_scrape`, `mortar_collect`, `kettle_ready`, `kettle_stir`, `kettle_stir_deep`, `burner_turn`, `carry_hold`, `pour_bottle`, `dose_tip`, `fill_take`, `paddle_take`, `alembic_ready`, `alembic_clamp`, `alembic_fitting`, `alembic_valve`, `alembic_diverter`, `alembic_burner`, `alembic_charge`, `rack_PLACE`/`rack_place`, `rack_collect`, `rack_group`, `rack_pack`, `seal_close`, `unseal_open`, `station_place`). Keep legs, body root, and movement unkeyed.
 - **Brewer's Notebook** (`assets/immersive_brewing/patchouli_books/brewers_notebook/en_us/...`): Uses Patchouli `i18n` lang keys (`book.immersive_brewing.*`, `lesson.immersive_brewing.*`). Preserve existing entry IDs (`start/welcome`, `stations/kettle`, etc.) so `J` keybindings and buttons stay valid.
 - **Ponder Structures** (`assets/immersive_brewing/ponder/*.nbt`): `kettle`, `mortar`, `alembic`, `rack`, `workshop`, `cooperation`, `stands`, `automation`. Replaced structures must keep station coordinates clear; captions use `immersive_brewing.ponder.*` lang keys.

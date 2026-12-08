@@ -2,6 +2,7 @@ package com.otectus.immersivebrewing.client.compat.jei;
 
 import com.otectus.immersivebrewing.ImmersiveBrewing;
 import com.otectus.immersivebrewing.client.screen.Ui;
+import com.otectus.immersivebrewing.config.ServerConfig;
 import com.otectus.immersivebrewing.recipe.DistillationRecipe;
 import com.otectus.immersivebrewing.recipe.PotionMatcher;
 import com.otectus.immersivebrewing.registry.ModItems;
@@ -89,7 +90,8 @@ final class DistillationCategory implements IRecipeCategory<DistillationRecipe> 
     public void draw(DistillationRecipe recipe, IRecipeSlotsView view, GuiGraphics g, double mouseX, double mouseY) {
         var font = Minecraft.getInstance().font;
         JeiDraw.arrow(g, 40, 9);
-        int y = 32 + Ui.wrapped(g, Component.translatable("jei.immersive_brewing.distillation.rule", recipe.qualityCap(), recipe.fuelCharges()),
+        int cap = Math.min(recipe.qualityCap(), ServerConfig.get(ServerConfig.PURIFICATION_QUALITY_CAP));
+        int y = 32 + Ui.wrapped(g, Component.translatable("jei.immersive_brewing.distillation.rule", cap, recipe.fuelCharges()),
                 2, 30, getWidth() - 4, 0xFF404040);
         Ui.wrapped(g, Component.translatable("jei.immersive_brewing.distillation.once"), 2, y, getWidth() - 4, 0xFF555555);
     }

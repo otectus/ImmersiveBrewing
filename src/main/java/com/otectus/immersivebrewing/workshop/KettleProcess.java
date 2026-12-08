@@ -140,7 +140,12 @@ public final class KettleProcess {
                     familyDef = ReactionFamilyDefinition.ofPreset(builtIn);
                 } else {
                     ResourceLocation id = ResourceLocation.tryParse(raw);
-                    ReactionFamilyDefinition active = id == null ? null : BrewingDefinitions.server().reactionFamilies().get(id);
+                    // Each side reads its own definitions: the server never decodes against the client's synced copy (on
+                    // an integrated server that copy can be stale after /reload removed the family, which must go to
+                    // recovery instead), and a client reads what the server sent it.
+                    BrewingDefinitions defs = net.minecraftforge.fml.util.thread.EffectiveSide.get().isClient()
+                            ? BrewingDefinitions.client() : BrewingDefinitions.server();
+                    ReactionFamilyDefinition active = id == null ? null : defs.reactionFamilies().get(id);
                     if (active == null) throw new IllegalArgumentException("unknown reaction family " + raw);
                     familyDef = active;
                 }

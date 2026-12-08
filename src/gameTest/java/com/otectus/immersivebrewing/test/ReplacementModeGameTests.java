@@ -5,7 +5,11 @@ import com.otectus.immersivebrewing.batch.JobState;
 import com.otectus.immersivebrewing.blockentity.BrewersKettleBlockEntity;
 import com.otectus.immersivebrewing.config.BrewingMode;
 import com.otectus.immersivebrewing.config.ServerConfig;
+import com.otectus.immersivebrewing.event.BrewingStandGuard;
+import com.otectus.immersivebrewing.event.StandBrewEvents;
 import com.otectus.immersivebrewing.potion.BrewingMetadata;
+import com.otectus.immersivebrewing.recipe.PlanIndex;
+import com.otectus.immersivebrewing.recipe.PotionSpec;
 import com.otectus.immersivebrewing.session.SessionManager;
 import com.otectus.immersivebrewing.testing.KettleBot;
 import net.minecraft.core.BlockPos;
@@ -16,6 +20,8 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -25,10 +31,12 @@ import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BrewingStandBlockEntity;
 import net.minecraftforge.event.ForgeEventFactory;
+import net.minecraftforge.event.brewing.PotionBrewEvent;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.gametest.GameTestHolder;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -198,6 +206,91 @@ public final class ReplacementModeGameTests {
             TestSupport.seal(player);
             h.succeed();
         });
+    }
+
+    @GameTest(template = "empty", batch = "replace_covered")
+    public static void replaceModifiersBlocksSplashAndLingeringAtStand(GameTestHelper h) {
+        boolean orig = ServerConfig.REPLACE_MODIFIERS.get();
+        PlanIndex.invalidate();
+        try {
+            ServerConfig.REPLACE_MODIFIERS.set(false);
+            PlanIndex.invalidate();
+            NonNullList<ItemStack> splashItems = NonNullList.withSize(5, ItemStack.EMPTY);
+            splashItems.set(0, potion(Items.POTION, Potions.SWIFTNESS));
+            splashItems.set(3, new ItemStack(Items.GUNPOWDER));
+            h.assertTrue(!BrewingStandGuard.blocks(splashItems) && !ForgeEventFactory.onPotionAttemptBrew(splashItems),
+                    "replaceModifiers=false permits Gunpowder -> Splash at the stand");
+
+            NonNullList<ItemStack> lingerItems = NonNullList.withSize(5, ItemStack.EMPTY);
+            lingerItems.set(0, potion(Items.SPLASH_POTION, Potions.SWIFTNESS));
+            lingerItems.set(3, new ItemStack(Items.DRAGON_BREATH));
+            h.assertTrue(!BrewingStandGuard.blocks(lingerItems) && !ForgeEventFactory.onPotionAttemptBrew(lingerItems),
+                    "replaceModifiers=false permits Dragon's Breath -> Lingering at the stand");
+
+            ServerConfig.REPLACE_MODIFIERS.set(true);
+            PlanIndex.invalidate();
+            h.assertTrue(BrewingStandGuard.blocks(splashItems) && ForgeEventFactory.onPotionAttemptBrew(splashItems),
+                    "replaceModifiers=true blocks covered Gunpowder -> Splash at the stand");
+            h.assertTrue(BrewingStandGuard.blocks(lingerItems) && ForgeEventFactory.onPotionAttemptBrew(lingerItems),
+                    "replaceModifiers=true blocks covered Dragon's Breath -> Lingering at the stand");
+        } finally {
+            ServerConfig.REPLACE_MODIFIERS.set(orig);
+            PlanIndex.invalidate();
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void standBrewWithCustomNbtResetsQualityAndPotionSpecEnforcesCanonical(GameTestHelper h) {
+        ItemStack in = potion(Items.POTION, Potions.SWIFTNESS);
+        BrewingMetadata metaIn = new BrewingMetadata(90, 95, 94, 0x5159L, 1, UUID.randomUUID(), "Brewer", null, "Custom", null);
+        BrewingMetadata.write(in, metaIn);
+
+        // Container conversion that mutates CustomPotionEffects or adds custom NBT must drop quality to 50 & clear label.
+        ItemStack outWithCustomTag = potion(Items.SPLASH_POTION, Potions.SWIFTNESS);
+        outWithCustomTag.getOrCreateTag().putBoolean("Subtle", true);
+
+        ItemStack outWithCustomEffect = potion(Items.SPLASH_POTION, Potions.SWIFTNESS);
+        PotionUtils.setCustomEffects(outWithCustomEffect, List.of(new MobEffectInstance(MobEffects.LUCK, 200)));
+
+        NonNullList<ItemStack> before = NonNullList.withSize(5, ItemStack.EMPTY);
+        before.set(0, in.copy());
+        before.set(1, in.copy());
+        // An anvil-renamed graded potion: vanilla mixing drops the name, which is cosmetic and must not cost the quality.
+        ItemStack renamed = in.copy();
+        renamed.setHoverName(net.minecraft.network.chat.Component.literal("Morning Draught"));
+        before.set(2, renamed);
+        before.set(3, new ItemStack(Items.GUNPOWDER));
+        StandBrewEvents.onPre(new PotionBrewEvent.Pre(before));
+
+        NonNullList<ItemStack> after = NonNullList.withSize(5, ItemStack.EMPTY);
+        after.set(0, outWithCustomTag);
+        after.set(1, outWithCustomEffect);
+        after.set(2, potion(Items.SPLASH_POTION, Potions.SWIFTNESS));
+        StandBrewEvents.onPost(new PotionBrewEvent.Post(after));
+
+        BrewingMetadata mRenamed = BrewingMetadata.read(after.get(2)).orElseThrow();
+        h.assertTrue(mRenamed.quality() == metaIn.quality(),
+                "a renamed graded potion keeps its quality through a container-only conversion: " + mRenamed);
+
+        BrewingMetadata mTag = BrewingMetadata.read(after.get(0)).orElseThrow();
+        h.assertTrue(mTag.quality() == 50 && mTag.label() == null && mTag.lineage() == metaIn.lineage() && mTag.purifications() == 1,
+                "mutated custom NBT resets stand quality to 50 and clears label: " + mTag);
+        BrewingMetadata mFx = BrewingMetadata.read(after.get(1)).orElseThrow();
+        h.assertTrue(mFx.quality() == 50 && mFx.label() == null && mFx.lineage() == metaIn.lineage() && mFx.purifications() == 1,
+                "mutated CustomPotionEffects resets stand quality to 50 and clears label: " + mFx);
+
+        PotionSpec canonicalSplash = new PotionSpec(Items.SPLASH_POTION, Potions.SWIFTNESS, PotionSpec.Match.CANONICAL, false);
+        h.assertTrue(canonicalSplash.accepts(potion(Items.SPLASH_POTION, Potions.SWIFTNESS), in),
+                "Match.CANONICAL accepts canonical Splash Swiftness");
+        h.assertTrue(!canonicalSplash.accepts(outWithCustomTag, in),
+                "Match.CANONICAL rejects foreign NBT tag {Subtle: 1b}");
+        h.assertTrue(!canonicalSplash.accepts(outWithCustomEffect, in),
+                "Match.CANONICAL rejects CustomPotionEffects");
+        PotionSpec canonicalSame = new PotionSpec(Items.SPLASH_POTION, null, PotionSpec.Match.CANONICAL, true);
+        h.assertTrue(!canonicalSame.accepts(outWithCustomEffect, potion(Items.POTION, Potions.SWIFTNESS)),
+                "Match.CANONICAL with same=true rejects mutated custom effects");
+        h.succeed();
     }
 
     private ReplacementModeGameTests() {}

@@ -9,7 +9,6 @@ import com.otectus.immersivebrewing.client.workshop.WorkshopTargets;
 import com.otectus.immersivebrewing.config.ClientConfig;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.BlockPos;
@@ -57,7 +56,7 @@ public final class WorkshopRenderBits {
     public static void sheetBox(PoseStack pose, MultiBufferSource buffers, TextureAtlasSprite sprite,
                                 double x0, double y0, double z0, double x1, double y1, double z1,
                                 float u0, float v0, float u1, float v1, int sheetW, int sheetH, int argb, int light) {
-        RenderBits.uvPrism(pose, buffers, RenderType.cutout(), sprite,
+        RenderBits.uvPrism(pose, buffers, RenderBits.opaque(), sprite,
                 (float) x0 * PX, (float) y0 * PX, (float) z0 * PX,
                 (float) x1 * PX, (float) y1 * PX, (float) z1 * PX,
                 u0, v0, u1, v1, sheetW, sheetH, argb, light);
@@ -70,6 +69,15 @@ public final class WorkshopRenderBits {
         RenderBits.uvPrism(pose, buffers, RenderBits.translucent(), sprite,
                 (float) x0 * PX, (float) y0 * PX, (float) z0 * PX,
                 (float) x1 * PX, (float) y1 * PX, (float) z1 * PX,
+                u0, v0, u1, v1, sheetW, sheetH, argb, light);
+    }
+
+    /** A translucent horizontal quad sampling an explicit pixel region from an authored sprite sheet (model pixels). */
+    public static void translucentSheetTop(PoseStack pose, MultiBufferSource buffers, TextureAtlasSprite sprite,
+                                           double x0, double z0, double x1, double z1, double y,
+                                           float u0, float v0, float u1, float v1, int sheetW, int sheetH, int argb, int light) {
+        RenderBits.uvTop(pose, buffers, RenderBits.translucent(), sprite,
+                (float) x0 * PX, (float) z0 * PX, (float) x1 * PX, (float) z1 * PX, (float) y * PX,
                 u0, v0, u1, v1, sheetW, sheetH, argb, light);
     }
 

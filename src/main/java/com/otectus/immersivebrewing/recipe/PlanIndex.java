@@ -265,7 +265,7 @@ public final class PlanIndex {
 
     public static void invalidate() {
         server = null;
-        CoverageIndex.activate(new CoverageIndex(Set.of(), Set.of()));
+        CoverageIndex.activate(new CoverageIndex(Set.of(), Set.of(), List.of()));
     }
 
     public BrewingDefinitions definitions() {
@@ -444,7 +444,48 @@ public final class PlanIndex {
                 (modifier ? modifiers : covered).add(pair);
             }
         }
-        return new CoverageIndex(covered, modifiers);
+        List<CoverageIndex.GenericRule> genericRules = new ArrayList<>();
+        for (InfusionRecipe recipe : generic) {
+            if (recipe.steps().isEmpty()) continue;
+            PlanStep first = recipe.steps().get(0);
+            Set<Item> firstReagents = Set.copyOf(reagents(first.reagent()));
+            if (firstReagents.isEmpty()) continue;
+            boolean modifier = first.role() == KettleSetup.Role.MODIFIER || first.role() == KettleSetup.Role.CONTAINER;
+            genericRules.add(new CoverageIndex.GenericRule(modifier, firstReagents,
+                    (canonicalBottle, firstIngredient) -> genericCovers(recipe, canonicalBottle, firstIngredient)));
+        }
+        return new CoverageIndex(covered, modifiers, genericRules);
+    }
+
+    private boolean genericCovers(InfusionRecipe recipe, ItemStack canonicalBottle, Item firstIngredient) {
+        if (defs.exclusions().excludesItem(canonicalBottle.getItem()) || defs.exclusions().excludesItem(firstIngredient)) return false;
+        if (!recipe.input().matches(canonicalBottle)) return false;
+        BrewingAdapter adapter = AdapterRegistry.get(recipe.adapter(), defs);
+        if (adapter == null) return false;
+        ItemStack current = canonicalBottle;
+        Set<Long> seen = new HashSet<>();
+        seen.add(PotionContentsService.fingerprint(current));
+        List<PlanStep> steps = recipe.steps();
+        for (int i = 0; i < steps.size(); i++) {
+            PlanStep step = steps.get(i);
+            Item reagent;
+            if (i == 0) {
+                reagent = firstIngredient;
+            } else {
+                List<Item> candidates = reagents(step.reagent());
+                if (candidates.isEmpty()) return false;
+                reagent = candidates.get(0);
+            }
+            BrewingAdapter.Preview preview = adapter.preview(current, new ItemStack(reagent));
+            if (!preview.supported()) return false;
+            ItemStack after = step.role() == KettleSetup.Role.CONTAINER
+                    ? QuickFinishing.preserve(current, new ItemStack(reagent), preview.output())
+                    : preview.output();
+            if (!seen.add(PotionContentsService.fingerprint(after))) return false;
+            current = after;
+        }
+        if (defs.exclusions().excludesItem(current.getItem())) return false;
+        return recipe.expectedOutput().accepts(current, canonicalBottle);
     }
 
     /** Fingerprint|reagent keys for every validated concrete step across vanilla and custom containers. */

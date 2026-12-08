@@ -427,10 +427,9 @@ def logo():
         return master.convert('RGBA').resize((128,128),Image.Resampling.NEAREST)
 
 
-BLOCKS={'kettle_iron':kettle_iron,'kettle_copper':kettle_copper,'kettle_rim':kettle_rim,'kettle_burner':kettle_burner,
-        'kettle_vent':kettle_vent,'kettle_vent_cold':kettle_vent_cold,'kettle_rack':kettle_rack,
+BLOCKS={'kettle_rack':kettle_rack,
         'mortar_stone':mortar_stone,'mortar_wood':mortar_wood,'mortar_pestle':mortar_pestle,
-        'alembic_copper':alembic_copper,'alembic_brick':alembic_brick,'alembic_glass':alembic_glass,
+        'alembic_glass':alembic_glass,
         'mortar_inner':mortar_inner,'apparatus_wood':solid_wood,'apparatus_steel':steel,'apparatus_ceramic':ceramic,'apparatus_paper':paper,'apparatus_neutral':neutral}
 ITEMS={'wooden_brewing_paddle':wooden_brewing_paddle,'iron_brewing_paddle':iron_brewing_paddle,
        'prepared_reagent_kit':prepared_reagent_kit,'recovery_batch':recovery_batch,'batch_carrier':batch_carrier,
@@ -440,11 +439,9 @@ ITEMS={'wooden_brewing_paddle':wooden_brewing_paddle,'iron_brewing_paddle':iron_
 def textures():
     out={}
     for name,fn in BLOCKS.items(): out[f'assets/immersive_brewing/textures/block/{name}.png']=fn()
-    for kind in EFFECT_ROWS: out[f'assets/immersive_brewing/textures/block/fx_{kind}.png']=effect(kind)
     for name,fn in ITEMS.items(): out[f'assets/immersive_brewing/textures/item/{name}.png']=fn()
     for mode in range(5):
         for stage in range(4): out[f'assets/immersive_brewing/textures/gui/preparation/{mode}_{stage}.png']=preparation_material(mode,stage)
     for kind in ('bottle','reagent','fuel','paddle','returns'): out[f'assets/immersive_brewing/textures/gui/slot_roles/{kind}.png']=gui_symbol(kind)
     for index in range(11): out[f'assets/immersive_brewing/textures/gui/signatures/{index}.png']=signature(index)
-    out['logo.png']=logo()
     return out

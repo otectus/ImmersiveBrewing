@@ -2,17 +2,22 @@ package com.otectus.immersivebrewing;
 
 import com.google.gson.JsonParser;
 import com.google.gson.JsonParseException;
+import com.otectus.immersivebrewing.data.BrewingDefinitions;
+import com.otectus.immersivebrewing.data.Exclusions;
 import com.otectus.immersivebrewing.workshop.KettleProcess;
 import com.otectus.immersivebrewing.workshop.ReactionFamily;
 import com.otectus.immersivebrewing.workshop.ReactionFamilyDefinition;
 import com.otectus.immersivebrewing.workshop.ToolTrack;
 import com.otectus.immersivebrewing.workshop.WorkshopParts;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -275,5 +280,136 @@ class ReactionFamilyDefinitionTest {
         assertEquals("Amber Swirl", restored.setup().familyDef().titleFallback());
         assertEquals("Keep slow deep sweeps along the warm rim.", restored.setup().familyDef().cueFallback());
         assertEquals(0xE6A142, restored.setup().familyDef().accentColor());
+    }
+
+    @Test
+    void overridingBuiltInFamilySerializesFamilySpecAndClientFallbackWorks() {
+        ResourceLocation lightFoamId = new ResourceLocation("immersive_brewing", "light_foam");
+        ReactionFamilyDefinition builtIn = ReactionFamilyDefinition.ofPreset(ReactionFamily.LIGHT_FOAM);
+        assertTrue(builtIn.isUnmodifiedBuiltIn());
+
+        ReactionFamilyDefinition customSettling = parse(lightFoamId, """
+                {
+                  "schema_version": 1,
+                  "preset": "light_foam",
+                  "settling": { "rest_decay": 0.44, "rest_seconds": 4.2 }
+                }
+                """);
+        assertFalse(customSettling.isUnmodifiedBuiltIn(), "custom settling must prevent omitting familySpec");
+
+        ReactionFamilyDefinition customTemp = parse(lightFoamId, """
+                {
+                  "schema_version": 1,
+                  "preset": "light_foam",
+                  "temperature": { "ideal": [0.36, 0.54] }
+                }
+                """);
+        assertFalse(customTemp.isUnmodifiedBuiltIn(), "custom temperature.ideal must prevent omitting familySpec");
+
+        KettleProcess.Setup setup = new KettleProcess.Setup(customSettling, 0.42, 0.62, 0.30, 0.78, 1.0, 9.0, 4.2,
+                new double[] {0.06}, new double[] {customSettling.doseKick()}, "pack:foam_override", 2);
+        CompoundTag savedSetup = setup.save();
+        assertTrue(savedSetup.contains("familySpec"), "modified built-in family must write familySpec");
+        KettleProcess.Setup reloadedSetup = KettleProcess.Setup.load(savedSetup);
+        assertNotNull(reloadedSetup.familyDef().settling());
+        assertEquals(0.44, reloadedSetup.familyDef().settling().restDecay(), 1e-9);
+        assertEquals(4.2, reloadedSetup.familyDef().settling().restSeconds(), 1e-9);
+
+        // Client PracticeBench path: a custom family without inline familySpec resolves via BrewingDefinitions.client().
+        ResourceLocation clientFamilyId = new ResourceLocation("pack", "client_bench_family");
+        ReactionFamilyDefinition clientFamily = parse(clientFamilyId, """
+                {
+                  "schema_version": 1,
+                  "preset": "suspended_bubbles",
+                  "display_name": "Client Bench Swirl",
+                  "cue": "Keep slow rhythmic turns.",
+                  "agitation": { "calm_ceiling": 0.50, "posture": "surface", "posture_weight": 0.5 }
+                }
+                """);
+        try {
+            BrewingDefinitions.activateClient(new BrewingDefinitions(5, List.of(), Map.of(), List.of(), Exclusions.NONE,
+                    Map.of(clientFamilyId, clientFamily)));
+            CompoundTag withoutSpec = setup.save();
+            withoutSpec.remove("familySpec");
+            withoutSpec.putString("family", clientFamilyId.toString());
+            KettleProcess.Setup clientLoaded = KettleProcess.Setup.load(withoutSpec);
+            assertEquals(clientFamilyId, clientLoaded.familyId());
+            assertEquals("Client Bench Swirl", clientLoaded.familyDef().titleFallback());
+        } finally {
+            BrewingDefinitions.resetClient();
+        }
+    }
+
+    @Test
+    void customFamilyTipComponentFormatsTranslatableArgWithoutRawTokens() {
+        ReactionFamilyDefinition custom = parse(new ResourceLocation("pack", "formatted_tip"), """
+                {
+                  "schema_version": 1,
+                  "preset": "light_foam",
+                  "display_name": "Gentle Tide",
+                  "cue": "Stir along the top edge."
+                }
+                """);
+        KettleProcess.Setup setup = new KettleProcess.Setup(custom, 0.42, 0.62, 0.30, 0.78, 1.0, 9.0, 3.0,
+                new double[] {0.06}, new double[] {custom.doseKick()}, "pack:formatted", 1);
+        // 1) Overstirred custom light_foam keeps ideal heat/dose -> worst == mixLoss -> trouble.custom (2 args).
+        KettleProcess overstirred = KettleProcess.begin(setup, new int[] {0}, UUID.randomUUID());
+        overstirred.pour(0);
+        int burnerTarget = (int) Math.round((setup.idealLow() + setup.idealHigh()) / 2 * KettleProcess.BURNER_STEPS);
+        ToolTrack fastTrack = new ToolTrack(WorkshopParts.KETTLE_HX, WorkshopParts.KETTLE_HZ);
+        double fastAngle = 0;
+        for (int tick = 1; tick <= 1600 && !overstirred.readyToFinalize(); tick++) {
+            KettleProcess.Stage stage = overstirred.stage();
+            overstirred.setBurner(stage == KettleProcess.Stage.RESTING ? 0 : burnerTarget);
+            if ((stage == KettleProcess.Stage.HEATING || stage == KettleProcess.Stage.WAITING_DOSE)
+                    && overstirred.temperature() >= setup.idealLow() + 0.06) {
+                overstirred.dose(overstirred.doses());
+            }
+            boolean stir = stage == KettleProcess.Stage.REACTING;
+            if (stir) {
+                fastAngle += 120.0 * 0.05 / 3.0;
+                fastTrack.sample(Math.cos(fastAngle) * 3.0 / WorkshopParts.KETTLE_HX,
+                        Math.sin(fastAngle) * 3.0 / WorkshopParts.KETTLE_HZ, true, false, tick);
+            }
+            overstirred.tick(stir ? fastTrack.take(tick) : 0.0, fastTrack.broadness(), fastTrack.depth());
+        }
+        Component trouble = overstirred.tipComponent();
+        assertTrue(trouble.getContents() instanceof TranslatableContents);
+        TranslatableContents troubleTc = (TranslatableContents) trouble.getContents();
+        assertEquals("tip.immersive_brewing.workshop.kettle.trouble.custom", troubleTc.getKey());
+        assertEquals(2, troubleTc.getArgs().length, "trouble custom family tip must pass display name and cue");
+        assertEquals("Gentle Tide", ((Component) troubleTc.getArgs()[0]).getString());
+        assertEquals("Stir along the top edge.", ((Component) troubleTc.getArgs()[1]).getString());
+        assertFalse(trouble.getString().contains("%1$s") || trouble.getString().contains("%2$s") || trouble.getString().contains("%s"),
+                "trouble tip component must not leave raw format tokens: " + trouble.getString());
+
+        // 2) Cleanly tended custom family produces clean.custom (1 arg).
+        KettleProcess process = KettleProcess.begin(setup, new int[] {0}, UUID.randomUUID());
+        process.pour(0);
+        ToolTrack track = new ToolTrack(WorkshopParts.KETTLE_HX, WorkshopParts.KETTLE_HZ);
+        double angle = 0;
+        for (int tick = 1; tick <= 1600 && !process.readyToFinalize(); tick++) {
+            KettleProcess.Stage stage = process.stage();
+            process.setBurner(stage == KettleProcess.Stage.RESTING ? 0 : burnerTarget);
+            if ((stage == KettleProcess.Stage.HEATING || stage == KettleProcess.Stage.WAITING_DOSE)
+                    && process.temperature() >= setup.idealLow() + 0.06) {
+                process.dose(process.doses());
+            }
+            boolean stir = stage == KettleProcess.Stage.REACTING;
+            if (stir) {
+                angle += 10.0 * 0.05 / 3.0;
+                track.sample(Math.cos(angle) * 3.0 / WorkshopParts.KETTLE_HX,
+                        Math.sin(angle) * 3.0 / WorkshopParts.KETTLE_HZ, true, false, tick);
+            }
+            process.tick(stir ? track.take(tick) : 0.0, track.broadness(), track.depth());
+        }
+        Component clean = process.tipComponent();
+        assertTrue(clean.getContents() instanceof TranslatableContents);
+        TranslatableContents cleanTc = (TranslatableContents) clean.getContents();
+        assertEquals("tip.immersive_brewing.workshop.kettle.clean.custom", cleanTc.getKey());
+        assertEquals(1, cleanTc.getArgs().length, "clean custom family tip must pass display name");
+        assertEquals("Gentle Tide", ((Component) cleanTc.getArgs()[0]).getString());
+        assertFalse(clean.getString().contains("%1$s") || clean.getString().contains("%s"),
+                "clean tip component must not leave raw format tokens: " + clean.getString());
     }
 }

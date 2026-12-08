@@ -413,7 +413,7 @@ public final class PracticeBench {
                     if (p.portions() == 0) {
                         int quality = QualityMath.quality(QualityMath.RAW_EXTRACTION, control);
                         stop(Component.translatable("practice.immersive_brewing.workshop.result.kettle", Component.translatable(Grade.of(quality).key()),
-                                quality, control, Component.translatable(p.tipKey())));
+                                quality, control, p.tipComponent()));
                         return;
                     }
                 }

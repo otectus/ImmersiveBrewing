@@ -2,17 +2,8 @@
   "schema_version": 1,
   "conditions": [
     {
-      "type": "forge:or",
-      "values": [
-        {
-          "type": "forge:mod_loaded",
-          "modid": "floral_tonics_and_tinctures"
-        },
-        {
-          "type": "forge:mod_loaded",
-          "modid": "eidolon"
-        }
-      ]
+      "type": "forge:mod_loaded",
+      "modid": "floral_tonics_and_tinctures"
     }
   ],
   "priority": 95,
