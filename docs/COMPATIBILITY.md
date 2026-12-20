@@ -1,31 +1,32 @@
 # Compatibility & Integrations
 
-Immersive Brewing is built to work cleanly alongside modpacks, presentation libraries, sister Immersive mods, and third-party Forge potion expansions without hard-depending on third-party potion code.
+Immersive Brewing (`1.4.3` on **Forge `1.20.1`**, `1.4.2` on **NeoForge `1.21.1`**) is built to work cleanly alongside modpacks, presentation libraries, sister Immersive mods, and third-party potion expansions without hard-depending on third-party potion code.
 
 ---
 
 ## Required & Optional Platform Libraries
 
 - **Protocol Version (`ModNetwork.VERSION = "9"`):** Client and server must run the same Immersive Brewing build. At login, live server-config edit, and datapack `/reload`, the server syncs active definitions (`DefinitionsSyncS2C` including custom `reaction_families` and `[reagents].mappings` profiles), server configuration, and the server support report (`CatalogSupportS2C`) in atomic chunks so client previews never drift from server rules, and clears server-specific state cleanly on disconnect.
-- **Patchouli (`[1.20.1-85-FORGE,1.20.1-86)` — Required on Client & Server):** Powers the Brewer's Notebook reference book (`immersive_brewing:brewers_notebook` via `custom_book_item`).
-- **GeckoLib (`[4.8.4,4.9)` — Required on Client & Server):** Drives all 5 apparatus mechanism rigs.
-- **Ponder (`[1.0.91,1.1)`) & Flywheel (`[1.0.5,2.0)` — Optional):** Powers the 20 animated lessons (`W` / Watch buttons).
+- **Patchouli (Required on Client & Server):** `[1.20.1-85-FORGE,1.20.1-86)` on Forge `1.20.1`, or `[1.21-87-NEOFORGE,)` (`1.21.1-93-NEOFORGE`) on NeoForge `1.21.1`. Powers the Brewer's Notebook reference book (`immersive_brewing:brewers_notebook` via `custom_book_item`).
+- **GeckoLib (Required on Client & Server):** `[4.8.4,4.9)` on Forge `1.20.1`, or `[4.8.3,5.0)` on NeoForge `1.21.1`. Drives all 5 apparatus mechanism rigs.
+- **Ponder & Flywheel (Optional):** Ponder `[1.0.91,1.1)` + Flywheel `[1.0.5,2.0)` on `1.20.1`, or Ponder `[1.0.0,2.0)` (`1.0.69`) + Flywheel `[1.0.5,2.0)` (`1.0.7`) on `1.21.1`. Powers the 20 animated lessons (`W` / Watch buttons).
   > [!IMPORTANT]
-  > **Ponder Server/Client Parity:** Immersive Brewing itself uses zero Ponder APIs on the server, **but Ponder `1.0.91` registers a Forge network channel that refuses connections when only one side has Ponder**. If clients install Ponder, install Ponder on the server as well (Flywheel stays client-only).
-- **playerAnimator (`[1.0.2-rc1,1.0.3)` — Optional, Client Only):** Renders other brewers' arms and upper-body work poses on layer `immersive_brewing:work` (priority `1100`). Servers never need it, and first-person arms use the working view's own renderer.
-- **JEI (`[15.0,)` — Optional):** Adds 4 recipe categories (`Brewer's Kettle`, `Apothecary's Mortar`, `Alembic: purification`, `Alembic: reclamation`), item info tooltips, and Kettle recipe transfer.
-- **Jade (`[11,)` — Optional):** Adds live station tooltips, rack slot inspection, and `REPLACE_COVERED` stand warnings.
+  > **Ponder Server/Client Parity:** Immersive Brewing itself uses zero Ponder APIs on the server, **but Ponder (`1.0.91` / `1.0.69`) registers a network channel that refuses connections when only one side has Ponder**. If clients install Ponder, install Ponder on the server as well (Flywheel stays client-only).
+- **playerAnimator (Optional, Client Only):** `[1.0.2-rc1,1.0.3)` on `1.20.1`, or `[2.0.0,3.0)` (`2.0.4+1.21.1`) on `1.21.1`. Renders other brewers' arms and upper-body work poses on layer `immersive_brewing:work` (priority `1100`). Servers never need it, and first-person arms use the working view's own renderer.
+- **JEI (Optional):** `[15.0,)` (`15.20.0.135`) on `1.20.1`, or `[19,)` (`19.44.0.403`) on `1.21.1`. Adds 4 recipe categories (`Brewer's Kettle`, `Apothecary's Mortar`, `Alembic: purification`, `Alembic: reclamation`), item info tooltips, and Kettle recipe transfer.
+- **Jade (Optional):** `[11,)` on `1.20.1`, or `[15,)` on `1.21.1`. Adds live station tooltips, rack slot inspection, and `REPLACE_COVERED` stand warnings.
+- **Iris / Oculus Shaders (Optional, Client Only):** `workshop.partFill` is automatically skipped when an Iris/Oculus shader pack is active so hovered parts never render as opaque shader boxes.
 
 ---
 
 ## Sister Mod Integrations
 
-All sister integrations are optional and guarded by `ModList` checks and Forge load conditions:
+All sister integrations are optional and guarded by `ModList` checks and loader conditions:
 
 | Sister Mod | Accepted Range | Behavior & Integration |
 | --- | --- | --- |
-| **Immersive Smithing** | `[1.1,)` (`immersive_smithing`) | When active (`integrations.smithing = true`), replaces the Iron Brewing Paddle's crafting-table recipe with an `immersive_smithing:smithing` recipe (`2` Iron units + `1` Stick). Smithing's `ItemStack.hurt` hook reduces paddle wear on high-quality smithed paddles. Immersive Brewing also registers an IMC `exclusion` so **Batch Carriers** and **Recovery Batches** are never treated as meltable/recyclable metal. |
-| **Immersive Tanning** | `[1.1,)` (`immersive_tanning`) | When active (`integrations.tanning = true`), unlocks the shaped recipe `tanning/strapped_batch_carrier` using `#forge:leather` (such as Binding Leather) for the cosmetic **Strapped** (`{Strapped:1b}`) Batch Carrier look. |
+| **Immersive Smithing** | `[1.1,)` (`1.20.1`) / `[1.3,)` (`1.21.1`) (`immersive_smithing`) | When active (`integrations.smithing = true`), replaces the Iron Brewing Paddle's crafting-table recipe with an `immersive_smithing:smithing` recipe (`2` Iron units + `1` Stick). Smithing's `ItemStack.hurt` hook reduces paddle wear on high-quality smithed paddles. Immersive Brewing also registers an IMC `exclusion` so **Batch Carriers** and **Recovery Batches** are never treated as meltable/recyclable metal. |
+| **Immersive Tanning** | `[1.1,)` (`immersive_tanning`) | When active (`integrations.tanning = true`), unlocks the shaped recipe `tanning/strapped_batch_carrier` using `#forge:leather` (`1.20.1`) or `#c:leathers` (`1.21.1`) for the cosmetic **Strapped** (`{Strapped:1b}` NBT on `1.20.1`; `immersive_brewing:strapped = true` component on `1.21.1`) Batch Carrier look. |
 | **Immersive Enchanting / Immersive Enchantment** | `[1.0,)` (`immersive_enchanting`) & `[1.3,)` (`immersive_enchantment`) | Both **Wooden Brewing Paddles** (`64` durability) and **Iron Brewing Paddles** (`256` durability, enchantability `12`) accept **Unbreaking** and **Mending** only—both at vanilla enchanting tables / anvils and through the sister mod's enchanting rituals (controlled by `integrations.enchanting = true` in `immersive_brewing-common.toml`). |
 | **Immersive Jewelry** | `[1.0,)` (`immersive_jewelry`) | Coexists cleanly; jewelry effects and drink-speed modifiers compose with Immersive Brewing's `LivingEntityUseItemEvent.Start` hook (`EventPriority.LOW`). |
 
@@ -33,7 +34,7 @@ All sister integrations are optional and guarded by `ModList` checks and Forge l
 
 ## Built-In Potion Mod Compatibility (`compat/<modid>/`)
 
-Immersive Brewing ships conditional datapack support (`conditions: [{ "type": "forge:mod_loaded", "modid": "..." }]`) for four Forge potion mods without referencing any of their Java classes in code:
+Immersive Brewing ships conditional datapack support (`conditions: [{ "type": "forge:mod_loaded", ... }]` on `1.20.1`; `neoforge:conditions: [{ "type": "neoforge:mod_loaded", ... }]` on `1.21.1`) for **`35`** potion and alchemy modules across **`31+`** mods without referencing any of their Java classes in code (below are the core wave-1 mods followed by the full `1.4.1` extended evaluation log):
 
 | Potion Mod | Tested Version | Kettle Plans | Mortar Profiles | Scaled Effects | Alembic Support & Notes |
 | --- | --- | --- | --- | --- | --- |
@@ -46,7 +47,7 @@ Immersive Brewing ships conditional datapack support (`conditions: [{ "type": "f
 
 ## 1.4.1 Extended Potion & Alchemy Integrations & Mod Evaluation Log
 
-All built-in third-party integrations remain optional, mod-conditioned datapacks under `data/immersive_brewing/compat/<modid>/` plus optional entries (`{"required": false}`) in `data/immersive_brewing/tags/items/carrier_storable.json`, with zero compile or runtime coupling to third-party potion code. Server operators can turn off built-in integrations globally (`reagents.enableBuiltInCompat = false`) or per mod (`reagents.disabledCompatMods = ["<modid>"]`) or override any ingredient via `reagents.mappings` without disturbing user-authored datapacks.
+All built-in third-party integrations remain optional, mod-conditioned datapacks under `data/immersive_brewing/recipes/compat/<modid>/` + `data/immersive_brewing/immersive_brewing/.../compat/<modid>/` (`1.20.1`) or `recipe/compat/<modid>/` (`1.21.1`), plus optional entries (`{"required": false}`) in `data/immersive_brewing/tags/items/carrier_storable.json` (`tags/item/carrier_storable.json` on `1.21.1`), with zero compile or runtime coupling to third-party potion code. Server operators can turn off built-in integrations globally (`reagents.enableBuiltInCompat = false`) or per mod (`reagents.disabledCompatMods = ["<modid>"]`) or override any ingredient via `reagents.mappings` without disturbing user-authored datapacks.
 
 Every candidate below was inspected directly at the jar/bytecode level (`javap` + jar asset/locale tables) for **Minecraft 1.20.1 Forge**:
 
@@ -92,7 +93,7 @@ Every candidate below was inspected directly at the jar/bytecode level (`javap` 
 **Live Wave A–G & Production SRG Verification Summary:** All compatibility suites passed **193/193** GameTests across Waves A–F1, Wave F2 (`Zeta`, `Quark`, `moonlight`, `supplementaries`), and combined **Wave G** (`20`+ simultaneous potion/alchemy mods: **`972`** `SUPPORTED` infusion recipes, **`138`** reagent profiles, **`20`** effect policies, **`18,474`** catalog plans from vanilla potions, **`172,172`** full-probe discovery queries across **`4,159`** transformations with **`0`** uncovered non-contextual routes, **`1,817`** supported catalog destinations from Water, **`81`** scaled extended effects, and all **`72`** Enigmatic Legacy custom-NBT `EnigmaticPotion` routes verified contextually). Dedicated-server production SRG checks also passed cleanly with **`the_bumblezone 7.20.1`** (`SUPPORTED=12`) and **`sizeshiftingpotions 1.7.1`** + **`Pehkui 3.8.2`** (`SUPPORTED=12`, `0` uncovered) and end-to-end server-only custom family (`example_alchemy:gentle_eddies`) brewing on an unmodified production client.
 
 ### Other Third-Party Potion Mods
-Any mod that registers potions through Forge's `BrewingRecipeRegistry` works at the Brewer's Kettle automatically:
+Any mod that registers potions through Forge's `BrewingRecipeRegistry` (`1.20.1`) or NeoForge's `RegisterBrewingRecipesEvent` / `PotionBrewing` (`1.21.1`) works at the Brewer's Kettle automatically:
 - **Brewing:** The built-in `immersive_brewing:forge_registry` adapter discovers transformations dynamically up to `maxDiscoveryPairs`.
 - **Quality:** Standard vanilla potion items (`minecraft:potion`, `splash_potion`, `lingering_potion`, `tipped_arrow`) gain duration scaling if a datapack adds an **Effect Policy** selecting their `MobEffect`s. Custom potion item classes remain **metadata-only** (quality recorded and drink speed adjusted if `PotionItem` subclass, effects untouched) unless the mod registers an [`IEffectQualityHandler`](API.md#ieffectqualityhandler).
 
@@ -114,4 +115,4 @@ Immersive Brewing uses 7 core mixins plus 1 optional mod-guarded mixin (`immersi
 - **`CameraMixin`** (client-only, priority `1500`): Positions the close-up camera at the tail of `Camera.setup` only while a working view is active, starting/ending from whatever pose vanilla or a third-party camera mod computed.
 
 ### Tipped Arrow Recipe Override
-Immersive Brewing overrides `data/minecraft/recipes/tipped_arrow.json` with `"type": "immersive_brewing:tipped_arrow"` so crafting Tipped Arrows from graded Lingering Potions carries quality metadata onto the arrows. If another datapack or mod overwrites `minecraft:tipped_arrow`, Immersive Brewing logs a warning at startup/reload and reports it in the Notebook Compatibility page and `/immersivebrewing report` (arrows craft normally at quality `50`).
+Immersive Brewing overrides `data/minecraft/recipes/tipped_arrow.json` (`1.20.1`) / `data/minecraft/recipe/tipped_arrow.json` (`1.21.1`) with `"type": "immersive_brewing:tipped_arrow"` so crafting Tipped Arrows from graded Lingering Potions carries quality metadata onto the arrows. If another datapack or mod overwrites `minecraft:tipped_arrow`, Immersive Brewing logs a warning at startup/reload and reports it in the Notebook Compatibility page and `/immersivebrewing report` (arrows craft normally at quality `50`).

@@ -1,23 +1,24 @@
 Immersive Brewing coverage report
-Generated 2026-12-07T14:32:54.324653871Z
+Generated 2026-12-08T22:42:36.674358284Z
 Mode: COEXIST
 Tipped-arrow override active: true
 
 Loaded mods:
-  flywheel 1.0.5
-  forge 47.4.23
-  geckolib 4.8.4
-  immersive_brewing 1.4.1
-  jei 15.20.0.135
-  minecraft 1.20.1
-  patchouli 1.20.1-85-FORGE
-  playeranimator 1.0.2-rc1+1.20
-  ponder 1.0.91
+  flywheel 1.0.7
+  geckolib 4.8.3
+  immersive_brewing 1.4.2
+  immersive_brewing_gametest 0.0.0
+  jei 19.44.0.403
+  minecraft 1.21.1
+  neoforge 21.1.268
+  patchouli 1.21.1-93-NEOFORGE
+  playeranimator 2.0.4+1.21.1
+  ponder 1.0.69
 
 Adapters:
   immersive_brewing:forge_registry v1 priority 0
 
-Brewing data generation 43: 19 reagent profiles, 14 brew profiles, 1 effect policies, 13 reaction families
+Brewing data generation 15: 23 reagent profiles, 14 brew profiles, 1 effect policies, 13 reaction families
   reaction family immersive_brewing:arcane_resonance: preset aligning_glints, posture -1, name "Arcane Resonance"
   reaction family immersive_brewing:crystalline_bloom: preset dense_sediment, posture 1, name "Crystalline Bloom"
   reaction family immersive_brewing:viscous_ichor: preset magma_streaks, posture 1, name "Viscous Ichor"
@@ -42,10 +43,15 @@ Workshop profiles: 27 active (13 preparation, 13 brewing, 1 distillation); reage
   brewing immersive_brewing:viscous_ichor: immersive_brewing:viscous_ichor ("Viscous Ichor") via immersive_brewing:brewing/viscous_ichor
   brewing immersive_brewing:volatile_spores: immersive_brewing:volatile_spores ("Volatile Spores") via immersive_brewing:brewing/volatile_spores
 
-Infusion recipes: {SUPPORTED=166, EXCLUDED=3, UNSUPPORTED=1}
-Catalog -899099453173701786: 11 supported destinations, 25 alternative routes, 0 omitted alternatives; 32 candidate inspections; search incomplete
-Catalog -7068640016886469643: 11 supported destinations, 11 alternative routes, 0 omitted alternatives; 32 candidate inspections; search incomplete
-  unsupported ib_test:infusion/wrong_result: plan.immersive_brewing.unsupported.result_differs minecraft:potion{Potion:"minecraft:swiftness"}
+Infusion recipes: {SUPPORTED=190, EXCLUDED=3, UNSUPPORTED=1}
+Catalog -4789070016865693484: 1 supported destinations, 1 alternative routes, 0 omitted alternatives; 4 candidate inspections; destination traversal finished
+Catalog -552741159866926763: 2 supported destinations, 2 alternative routes, 0 omitted alternatives; 6 candidate inspections; destination traversal finished
+Catalog -2159120368523823939: 1 supported destinations, 1 alternative routes, 0 omitted alternatives; 4 candidate inspections; destination traversal finished
+Catalog -6925329610315834330: 0 supported destinations, 0 alternative routes, 0 omitted alternatives; 2 candidate inspections; destination traversal finished
+Catalog -8484857642295362363: 15 supported destinations, 15 alternative routes, 0 omitted alternatives; 32 candidate inspections; search incomplete
+Catalog 2311359824360240262: 120 supported destinations, 164 alternative routes, 24 omitted alternatives; 384 candidate inspections; search incomplete
+Catalog -4592848581254162707: 11 supported destinations, 11 alternative routes, 0 omitted alternatives; 32 candidate inspections; search incomplete
+  unsupported ib_test:infusion/wrong_result: plan.immersive_brewing.unsupported.result_differs minecraft:potion{minecraft:potion_contents=>PotionContents[potion=Optional[Reference{ResourceKey[minecraft:potion / minecraft:swiftness]=net.minecraft.world.item.alchemy.Potion@cc1ea83}], customColor=Optional.empty, customEffects=[]]}
   excluded immersive_brewing:infusion/lingering_potion/awkward__phantom_membrane: plan.immersive_brewing.excluded.item
   excluded immersive_brewing:infusion/potion/awkward__phantom_membrane: plan.immersive_brewing.excluded.item
   excluded immersive_brewing:infusion/splash_potion/awkward__phantom_membrane: plan.immersive_brewing.excluded.item
@@ -87,7 +93,7 @@ Optional potion mods (data under compat/, loaded only with its mod):
   parcool: not installed
   iceandfire: not installed
 
-Discovery: 2193 queries, 251 transformations, 0 not covered by a plan, 3 excluded by data, 0 loose (not offered)
+Discovery: 2898 queries, 281 transformations, 0 not covered by a plan, 3 excluded by data, 0 loose (not offered)
 Unresolved contextual steps: 0; omitted discovery pairs: 0 in enumerated search; arbitrary handlers may remain non-enumerable
 
-Replacement-mode coverage pairs: 96
+Replacement-mode coverage pairs: 120

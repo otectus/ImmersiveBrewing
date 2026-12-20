@@ -19,11 +19,10 @@ public record BatchPreviewS2C(BlockPos pos, String plan, long revision, Componen
             new CustomPacketPayload.Type<>(ImmersiveBrewing.id("batch_preview_s2c"));
     public static final StreamCodec<RegistryFriendlyByteBuf, BatchPreviewS2C> STREAM_CODEC =
             StreamCodec.ofMember(BatchPreviewS2C::encode, BatchPreviewS2C::decode);
-    private static final int MAX_REMAINDERS = 32;
+    private static final int MAX_REMAINDERS = PlanListS2C.MAX_REMAINDERS;
 
     public BatchPreviewS2C {
-        if (remainders.size() > MAX_REMAINDERS) throw new IllegalArgumentException("batch remainder count");
-        remainders = remainders.stream().map(ItemStack::copy).toList();
+        remainders = PlanListS2C.boundDisplayRemainders(remainders);
     }
 
     @Override
@@ -39,8 +38,9 @@ public record BatchPreviewS2C(BlockPos pos, String plan, long revision, Componen
         if (problem != null) ComponentSerialization.TRUSTED_STREAM_CODEC.encode(b, problem);
         b.writeVarInt(extraction);
         b.writeVarInt(paddleUses);
-        b.writeVarInt(remainders.size());
-        for (ItemStack stack : remainders) ItemStack.OPTIONAL_STREAM_CODEC.encode(b, stack);
+        int count = Math.min(MAX_REMAINDERS, remainders.size());
+        b.writeVarInt(count);
+        for (int i = 0; i < count; i++) ItemStack.OPTIONAL_STREAM_CODEC.encode(b, remainders.get(i));
     }
 
     public static BatchPreviewS2C decode(RegistryFriendlyByteBuf b) {

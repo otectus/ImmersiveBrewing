@@ -20,7 +20,7 @@ Accessible from the book's **Workspace** buttons (or directly with `notebookClas
 - **Searchable Recipe Catalog:** Searches every server-validated brewing route, shows exact reagent counts, fuel charges, and returned containers for `1–6` servings, and lets you stage supplies from your inventory, open Kettle, or a Batch Carrier.
 - **Favorites & Pinned Checklist:** Star frequently brewed routes so they sort first at the Kettle and optionally pin a supply checklist to your HUD (`display.pinnedHudAnchor`, `pinnedHudCompact`, etc.).
 - **Batch Journal (`32` entries):** Tracks recent completions with component breakdowns (Extraction, Control, Heat %, Circulation %, Additions %) and a single actionable improvement tip targeting your largest score loss.
-- **Compatibility Report:** Displays server-authoritative status (`SUPPORTED`, `METADATA_ONLY`, `EXCLUDED`, `UNSUPPORTED`) and warns if another datapack overwrote `minecraft:tipped_arrow`.
+- **Compatibility Report:** Displays server-authoritative status (`SUPPORTED`, `METADATA_ONLY`, `EXCLUDED`, `UNSUPPORTED`) and warns if another datapack overwrote `minecraft:tipped_arrow` (`data/minecraft/recipes/tipped_arrow.json` on `1.20.1`; `data/minecraft/recipe/tipped_arrow.json` on `1.21.1`).
 - **Free Practice Launcher:** Launch guided practice sessions for Preparation, Brewing, or Distillation.
 
 ### Free Practice Mode
@@ -64,7 +64,7 @@ When Jade is installed, looking at stations shows live, server-synced details (h
 
 ## Automation & Redstone
 
-Hoppers, pipes, and fluid conduits interact strictly with **idle, public slots**. Materials belonging to an active, sealed, or recovery job ledger are locked out of public slots and cannot be extracted mid-batch. Automation can be globally gated in server config via `batches.allowAutomationInputs` and `batches.allowAutomationOutputs`.
+Hoppers, pipes, and fluid conduits interact strictly with **idle, public slots**. Materials belonging to an active, sealed, or recovery job ledger are locked out of public slots and cannot be extracted mid-batch. Automation can be globally gated in server config via `batches.allowAutomationInputs` and `batches.allowAutomationOutputs`. When both `allowAutomationInputs` and `allowAutomationOutputs` are `false`, **Batch Carriers** also hide their item-handler capability so sorters and backpacks do not treat carriers as containers (and any previously obtained handler re-checks both switches).
 
 ### Item & Fluid Face Rules
 

@@ -26,8 +26,12 @@ public final class ModCapabilities {
         event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, ModBlockEntities.ALEMBIC.get(),
                 (be, side) -> be.isRemoved() ? null : be.fluidHandler(side));
 
+        // Hidden while automation is off in both directions, so sorters and backpacks do not treat a carrier as a
+        // container; a handler obtained while it was on still re-checks the switches on every insert and extract.
         event.registerItem(Capabilities.ItemHandler.ITEM,
-                (stack, ctx) -> ServerConfig.get(ServerConfig.ALLOW_AUTOMATION_INPUTS) ? new CarrierItemHandler(stack) : null,
+                (stack, ctx) -> !stack.isEmpty()
+                        && (ServerConfig.get(ServerConfig.ALLOW_AUTOMATION_INPUTS) || ServerConfig.get(ServerConfig.ALLOW_AUTOMATION_OUTPUTS))
+                        ? new CarrierItemHandler(stack) : null,
                 ModItems.BATCH_CARRIER.get());
     }
 

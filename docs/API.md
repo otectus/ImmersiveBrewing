@@ -8,7 +8,7 @@ Every API query, callback, and event executes on the **logical server thread** u
 
 ## Registration
 
-Register adapters and effect handlers during `FMLCommonSetupEvent`, or send Forge IMC messages to `"immersive_brewing"` before IMC processing finishes. Adapters freeze once `InterModProcessEvent` runs; subsequent `registerAdapter` calls return `false` and log a warning.
+Register adapters and effect handlers during `FMLCommonSetupEvent`, or send Forge / NeoForge IMC messages to `"immersive_brewing"` before IMC processing finishes. Adapters freeze once `InterModProcessEvent` runs; subsequent `registerAdapter` calls return `false` and log a warning.
 
 ```java
 // Option 1: During InterModEnqueueEvent
@@ -42,9 +42,9 @@ A `BrewingAdapter` lets the Brewer's Kettle delegate a transformation step to an
 | `ItemStack commit(ItemStack input, ItemStack ingredient)` | Performs the step once for 1 serving. Must return an output matching `preview(...)` for identical inputs—otherwise the job is held for recovery with materials intact. |
 | `ContentsPolicy contentsPolicy(ItemStack output)` | `EFFECTS` (quality scales effect durations via effect policies and drink time; vanilla potion items only) or `METADATA_ONLY` (quality recorded/displayed; effects left native). |
 
-Inputs passed to adapters are canonical (`immersive_brewing` NBT compound stripped) count-`1` `ItemStack`s.
+Inputs passed to adapters are `canonical(...)` (`immersive_brewing` NBT compound stripped on `1.20.1`, or `immersive_brewing:brewing_metadata` data component stripped on `1.21.1`) count-`1` `ItemStack`s.
 
-The built-in adapter is `immersive_brewing:forge_registry` (`version = 1`, `priority = 0`), delegating to `BrewingRecipeRegistry.getOutput` (`3` servings per reagent, max `6` servings, `1` reagent per application). Adapters can be disabled via datapack exclusions (see [Pack Author Guide](PACK_AUTHORS.md#8-exclusions)).
+The built-in adapter is `immersive_brewing:forge_registry` (`version = 1`, `priority = 0`), delegating to Forge's `BrewingRecipeRegistry.getOutput` on `1.20.1` or Minecraft/NeoForge's `PotionBrewing` (`RegisterBrewingRecipesEvent`) on `1.21.1` (`3` servings per reagent, max `6` servings, `1` reagent per application). Adapters can be disabled via datapack exclusions (see [Pack Author Guide](PACK_AUTHORS.md#8-exclusions)).
 
 ---
 
@@ -71,7 +71,7 @@ All plan and catalog queries run on the logical **server thread** (`ImmersiveBre
 | --- | --- |
 | `metadata(ItemStack stack)` | `Optional<BrewingMetadataView>` exposing `extraction`, `control`, `quality`, `grade` (`CRUDE`–`MASTERWORK`), `lineage`, `purifications`, `brewerId`, `brewerName`, `refinerName`, `label`, `note`. Empty for ordinary ungraded potions. |
 | `quality(ItemStack stack)` | Recorded quality (`0–100`), or `50` if ordinary. |
-| `canonical(ItemStack stack)` | A copy with the `immersive_brewing` NBT compound removed (used for recipe matching and fingerprinting). |
+| `canonical(ItemStack stack)` | A copy with the `immersive_brewing` NBT compound (`1.20.1`) or `immersive_brewing:brewing_metadata` data component (`1.21.1`) removed (used for recipe matching and fingerprinting). |
 | `plans(MinecraftServer server, ItemStack input, int servings)` | Legacy API-v1 bounded list (`<= 512` plans from `input`), returning `List<PlanQuery>`. Retained for backwards compatibility; prefer `catalog(...)` for discovery. |
 | `catalog(MinecraftServer server, ItemStack input, int servings, String search, int page, int workBudget)` | Advances cached incremental graph search (`workBudget` clamped to `0..64` operations per call), filters matches (`search.length() <= 128`), and returns one `24`-route `CatalogPage` (`servings` `1–6`, `page` `0–4096`). Callers should schedule repeated per-tick advances rather than spinning synchronously. |
 | `resolve(MinecraftServer server, String key, ItemStack input, List<ItemStack> tray, int servings)` | Revalidates one stable `PlanKey` string against active recipes, adapters, and up to `8` explicit tray stacks (independent of catalog pages). |
@@ -80,19 +80,23 @@ All plan and catalog queries run on the logical **server thread** (`ImmersiveBre
 - **`CatalogPage` record:** `generation` (definition generation), `plans` (up to `24` `PlanQuery` entries), `knownMatches`, `incomplete`, `budgetLimited`, `omittedAlternatives`. Never claim a search result is complete unless `!incomplete && !budgetLimited && omittedAlternatives == 0`.
 - **`PlanQuery` record:** `key` (stable serialized `PlanKey`), `input`, `output`, `reagents`, `reagentCounts`, `fuelCharges`, `remainders`, `contextual`. Pass `key` to `resolve(...)` before executing a saved selection.
 
-### NBT Compound Schema Reference
-Prefer `ImmersiveBrewingAPI.metadata(stack)` over raw NBT access. Internally, metadata lives under root tag `immersive_brewing` (`schema: 1`):
-- Bytes: `E` (extraction), `C` (control), `Q` (quality), optional `purified` (purification count)
-- Long: optional `lineage`
-- UUID: optional `brewer`
-- Strings: optional `brewerName`, `refiner`, `label` (max `48`), `note` (max `120`)
-- Newer unknown schema compounds are preserved untouched without rewriting.
+### Stack Metadata Schema Reference (`1.20.1` NBT & `1.21.1` `ModDataComponents`)
+Prefer `ImmersiveBrewingAPI.metadata(stack)` over raw payload access:
+- **Forge `1.20.1` NBT:** Lives under root compound tag `immersive_brewing` (`schema: 1`) with bytes `E` (extraction), `C` (control), `Q` (quality), optional `purified`, long `lineage`, UUID `brewer`, and strings `brewerName`, `refiner`, `label` (max `48`), `note` (max `120`). Newer unknown schema compounds are preserved untouched without rewriting.
+- **NeoForge `1.21.1` `ModDataComponents`:** Uses typed stack components instead of raw NBT:
+  - `immersive_brewing:brewing_metadata`: potion/arrow `BrewingMetadata` (`extraction`, `control`, `quality`, `purifications`, `lineage`, `brewer`, `brewer_name`, `refiner`, `label`, `note`)
+  - `immersive_brewing:prepared_kit`: Prepared Reagent Kit `KitData`
+  - `immersive_brewing:carrier_contents`: Batch Carrier `CarrierContents.Slots`
+  - `immersive_brewing:carrier_meta`: Batch Carrier `CarrierContents.Meta`
+  - `immersive_brewing:strapped`: Batch Carrier leather-strapped boolean flag
+  - `immersive_brewing:recovery_batch`: Recovery Batch `RecoveryBatchItem.Data`
+  - `immersive_brewing:fuel_charges`: station fuel charges (`int`)
 
 ---
 
-## Forge Events
+## Forge & NeoForge Events
 
-All events post on `MinecraftForge.EVENT_BUS` on the **server thread**:
+All events post on `MinecraftForge.EVENT_BUS` (`1.20.1`) or `NeoForge.EVENT_BUS` (`1.21.1`) on the **server thread**:
 
 | Event | Timing | Cancel / Modify Behavior |
 | --- | --- | --- |

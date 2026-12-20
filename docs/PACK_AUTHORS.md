@@ -1,8 +1,8 @@
 # Pack Author Guide
 
-Everything Immersive Brewing knows about potions, reagents, reactions, effect scaling, and hands-on station tuning is data-driven. Pack makers can add plans for third-party potions, tune Mortar preparation and Kettle reaction feel, allow or block quality scaling on modded effects, exclude items/recipes/adapters, and restyle client visuals—all with standard datapacks and resource packs (**`pack_format`: `15`** for Minecraft `1.20.1`).
+Everything Immersive Brewing knows about potions, reagents, reactions, effect scaling, and hands-on station tuning is data-driven. Pack makers can add plans for third-party potions, tune Mortar preparation and Kettle reaction feel, allow or block quality scaling on modded effects, exclude items/recipes/adapters, and restyle client visuals—all with standard datapacks and resource packs (**`pack_format`: `15`** for Forge `1.20.1` using `recipes/` and `tags/items/`, or **`48`** for NeoForge `1.21.1` using `recipe/`, `tags/item/`, `neoforge:conditions`, `#c:*` tags, and `"result": {"id": ..., "components": ...}`).
 
-> **Core rule:** Data describes and tunes transformations—it never invents potion chemistry. Every Kettle infusion step is verified against its live brewing adapter (built-in `immersive_brewing:forge_registry`) at world load and `/reload`.
+> **Core rule:** Data describes and tunes transformations—it never invents potion chemistry. Every Kettle infusion step is verified against its live brewing adapter (built-in `immersive_brewing:forge_registry`, backed by Forge's `BrewingRecipeRegistry` on `1.20.1` or `PotionBrewing` / `RegisterBrewingRecipesEvent` on `1.21.1`) at world load and `/reload`.
 
 For Java integrations (`BrewingAdapter`, `IEffectQualityHandler`, queries, and Forge events), see [API.md](API.md).
 
@@ -10,11 +10,14 @@ For Java integrations (`BrewingAdapter`, `IEffectQualityHandler`, queries, and F
 
 ## Sample `pack.mcmeta`
 
+Use `pack_format: 15` for Forge `1.20.1`, `pack_format: 48` for NeoForge `1.21.1`, or `supported_formats: [15, 48]` for shared packs:
+
 ```json
 {
   "pack": {
     "description": "Custom Immersive Brewing pack overrides",
-    "pack_format": 15
+    "pack_format": 15,
+    "supported_formats": [15, 48]
   }
 }
 ```
@@ -23,21 +26,22 @@ For Java integrations (`BrewingAdapter`, `IEffectQualityHandler`, queries, and F
 
 ## Customization Paths & Reload Behavior
 
-| Kind | Path Inside Pack | Side | Reload Trigger |
-| --- | --- | --- | --- |
-| **Infusion plan** | `data/<ns>/recipes/<path>.json` (`type: immersive_brewing:infusion`) | Datapack | `/reload` |
-| **Purification recipe** | `data/<ns>/recipes/<path>.json` (`type: immersive_brewing:distillation`) | Datapack | `/reload` |
-| **Reclamation recipe** | `data/<ns>/recipes/<path>.json` (`type: immersive_brewing:reclamation`) | Datapack | `/reload` |
-| **Reaction family** | `data/<ns>/immersive_brewing/reaction_families/<name>.json` | Datapack | `/reload` |
-| **Reagent profile** | `data/<ns>/immersive_brewing/reagent_profiles/<path>.json` | Datapack | `/reload` |
-| **Brew profile** | `data/<ns>/immersive_brewing/brew_profiles/<path>.json` | Datapack | `/reload` |
-| **Workshop profile** | `data/<ns>/immersive_brewing/workshop_profiles/{preparation,brewing,distillation}/<path>.json` | Datapack | `/reload` |
-| **Effect policy** | `data/<ns>/immersive_brewing/effect_policies/<path>.json` | Datapack | `/reload` |
-| **Exclusions** | `data/<ns>/immersive_brewing/exclusions/<path>.json` | Datapack | `/reload` |
-| **Item tags** | `data/<ns>/tags/items/*.json` | Datapack | `/reload` |
-| **Presentation profile** | `assets/<ns>/immersive_brewing/presentation/<path>.json` | Resource pack | `F3 + T` |
-| **Reagent arrival table** | `assets/immersive_brewing/immersive_brewing/presentation/reagents.json` | Resource pack | `F3 + T` |
-| **GeckoLib apparatus rigs** | `assets/immersive_brewing/{geo,animations,textures/rig}/<rig>.*` | Resource pack | `F3 + T` |
+| Kind | Forge `1.20.1` Path | NeoForge `1.21.1` Path | Side | Reload Trigger |
+| --- | --- | --- | --- | --- |
+| **Infusion plan** | `data/<ns>/recipes/<path>.json` (`type: immersive_brewing:infusion`) | `data/<ns>/recipe/<path>.json` | Datapack | `/reload` |
+| **Purification recipe** | `data/<ns>/recipes/<path>.json` (`type: immersive_brewing:distillation`) | `data/<ns>/recipe/<path>.json` | Datapack | `/reload` |
+| **Reclamation recipe** | `data/<ns>/recipes/<path>.json` (`type: immersive_brewing:reclamation`) | `data/<ns>/recipe/<path>.json` | Datapack | `/reload` |
+| **Tipped arrow override** | `data/minecraft/recipes/tipped_arrow.json` | `data/minecraft/recipe/tipped_arrow.json` | Datapack | `/reload` |
+| **Reaction family** | `data/<ns>/immersive_brewing/reaction_families/<name>.json` | Same | Datapack | `/reload` |
+| **Reagent profile** | `data/<ns>/immersive_brewing/reagent_profiles/<path>.json` | Same | Datapack | `/reload` |
+| **Brew profile** | `data/<ns>/immersive_brewing/brew_profiles/<path>.json` | Same | Datapack | `/reload` |
+| **Workshop profile** | `data/<ns>/immersive_brewing/workshop_profiles/{preparation,brewing,distillation}/<path>.json` | Same | Datapack | `/reload` |
+| **Effect policy** | `data/<ns>/immersive_brewing/effect_policies/<path>.json` | Same | Datapack | `/reload` |
+| **Exclusions** | `data/<ns>/immersive_brewing/exclusions/<path>.json` | Same | Datapack | `/reload` |
+| **Item tags** | `data/<ns>/tags/items/*.json` | `data/<ns>/tags/item/*.json` | Datapack | `/reload` |
+| **Presentation profile** | `assets/<ns>/immersive_brewing/presentation/<path>.json` | Same | Resource pack | `F3 + T` |
+| **Reagent arrival table** | `assets/immersive_brewing/immersive_brewing/presentation/reagents.json` | Same | Resource pack | `F3 + T` |
+| **GeckoLib apparatus rigs** | `assets/immersive_brewing/{geo,animations}/<rig>.*` and `textures/block/station_{kettle,alembic}.png` (1.4.0+) or `textures/rig/<rig>.png` (unmigrated) | Same | Resource pack | `F3 + T` |
 | **playerAnimator clips** | `assets/immersive_brewing/player_animation/<clip>[_reduced].json` | Resource pack | `F3 + T` |
 | **Brewer's Notebook** | `assets/immersive_brewing/patchouli_books/brewers_notebook/...` & `lang/*.json` | Resource pack | `F3 + T` |
 | **Ponder scenes & captions** | `assets/immersive_brewing/ponder/<name>.nbt` & `lang/*.json` | Resource pack | `F3 + T` |
@@ -45,7 +49,7 @@ For Java integrations (`BrewingAdapter`, `IEffectQualityHandler`, queries, and F
 ### Limits & Atomic Reload Rules
 - Definition IDs are `<ns>:<path>`. Up to **`2048`** files per definition kind and **`256`** entries per list are loaded.
 - Every definition file requires `"schema_version": 1` (higher versions fail to load). Unknown fields log a warning and are ignored; explicitly invalid/rejected fields fail the file.
-- Definition files support Forge `conditions` (e.g., `forge:mod_loaded`). When a condition fails, the file is skipped silently.
+- Definition files support Forge `conditions` (`forge:mod_loaded`) on `1.20.1` and NeoForge `neoforge:conditions` (`neoforge:mod_loaded`) on `1.21.1`. When a condition fails, the file is skipped silently.
 - **First load:** Invalid files are skipped and logged; valid definitions activate.
 - **`/reload`:** The full definition set validates atomically. If any file is invalid, the **entire previous dataset stays active** and errors are logged. Otherwise, the new dataset swaps in atomically and syncs to clients.
 - **Active jobs during `/reload`:** Hands-on batches keep running with their snapshotted setup and re-check recipe completion at finish (holding for recovery if invalidated rather than rerolling). Legacy 1.1 sessions seal cleanly before reloading.
@@ -55,7 +59,7 @@ For Java integrations (`BrewingAdapter`, `IEffectQualityHandler`, queries, and F
 
 ## Datapack Schemas & Inline Examples
 
-Complete runnable examples for `1.4.1` (ready-to-copy `immersive_brewing-server.toml`, self-contained `custom_family_pack/`, and alternate-ingredient registration guide) live under [`docs/examples/1.4.1/`](examples/1.4.1/custom_family_pack/README.md).
+Complete runnable examples for `1.4.1+` (ready-to-copy `immersive_brewing-server.toml`, self-contained `custom_family_pack/`, and `alternate_ingredient_guide.md`) live in the repository under `docs/examples/1.4.1/`.
 
 ### 0. Reaction Families (`reaction_families`)
 
@@ -87,7 +91,7 @@ Place in `data/<ns>/immersive_brewing/reaction_families/<name>.json`. A custom f
 
 | Field | Bounds / Default | Effect on Simulation & Cues |
 | --- | --- | --- |
-| `schema_version`, `conditions` | `1`, optional Forge conditions | Standard reload validation and conditional loading. |
+| `schema_version`, `conditions` | `1`, optional `conditions` (`1.20.1`) / `neoforge:conditions` (`1.21.1`) | Standard reload validation and conditional loading. |
 | `preset` | One of the 9 built-in names (default `"generic"`) | Supplies default curves for any omitted tuning block. |
 | `visual_preset` | One of the 9 built-in names (default `preset`) | Built-in client visual fallback used when no custom resource-pack `presentation` overrides it. |
 | `accent` | `#RRGGBB` string (optional) | Hex tint applied directly to built-in Kettle visuals on unmodified clients. |
@@ -108,7 +112,7 @@ Place in `data/<ns>/immersive_brewing/reaction_families/<name>.json`. A custom f
 
 ### 1. Infusion Plans (`immersive_brewing:infusion`)
 
-Place in `data/<ns>/recipes/<path>.json`.
+Place in `data/<ns>/recipes/<path>.json` (`1.20.1`) or `data/<ns>/recipe/<path>.json` (`1.21.1`).
 
 ```json
 {
@@ -186,15 +190,15 @@ Place in `data/<ns>/recipes/<path>.json`.
 | `batch.max_servings` | Accepted | `1–6` (default `6`; server `maxBatchServings` narrows). |
 | `batch.servings_per_reagent` | Accepted | `1–6` (default `3`; capped by adapter policy—can only make a plan costlier). |
 | `brew_profile` | Optional | Brew profile ID; defaults to the last effect step's reagent profile, else `immersive_brewing:generic`. |
-| `conditions` | Optional | Forge load conditions. |
+| `conditions` | Optional | Load conditions (`"conditions"` with `forge:*` on `1.20.1`; `"neoforge:conditions"` with `neoforge:*` on `1.21.1`). |
 
-> **Loose input rule:** Plain Forge `BrewingRecipe` entries whose `getInput()` names a specific potion brew **only** that exact potion at the Kettle (never unrelated potions in the same container). Quick container finishing activates only when every step is a server-proven vanilla `Potion → Splash` or `Splash → Lingering` conversion preserving canonical potion identity.
+> **Loose input rule:** Plain `BrewingRecipe` / `PotionBrewing` entries whose `getInput()` names a specific potion brew **only** that exact potion at the Kettle (never unrelated potions in the same container). Quick container finishing activates only when every step is a server-proven vanilla `Potion → Splash` or `Splash → Lingering` conversion preserving canonical potion identity.
 
 ---
 
 ### 2. Purification (`immersive_brewing:distillation`)
 
-Place in `data/<ns>/recipes/<path>.json`.
+Place in `data/<ns>/recipes/<path>.json` (`1.20.1`) or `data/<ns>/recipe/<path>.json` (`1.21.1`).
 
 ```json
 {
@@ -236,7 +240,7 @@ Place in `data/<ns>/recipes/<path>.json`.
 
 ### 3. Reclamation (`immersive_brewing:reclamation`)
 
-Place in `data/<ns>/recipes/<path>.json`.
+Place in `data/<ns>/recipes/<path>.json` (`1.20.1`) or `data/<ns>/recipe/<path>.json` (`1.21.1`). *(On NeoForge `1.21.1`, standard crafting/station outputs use `"result": { "id": ..., "components": ... }`—e.g. `data/minecraft/recipe/tipped_arrow.json` or `strapped_batch_carrier.json`; reclamation recipes still accept `"result": { "item": "...", "count": 1 }`.)*
 
 ```json
 {
@@ -383,6 +387,7 @@ Place in `data/<ns>/immersive_brewing/workshop_profiles/{preparation,brewing,dis
 - `work.operations`: `1–4` of `press`, `grind`, `fold`, `sweep` (omitting `press` makes the bowl refuse presses, like `liquid`).
 - `work.required_work`: `0.25–4.0` (default `1.0`); `work.max_work_per_tick`: `0.005–0.2` (default `0.05`).
 - `work.useful_effort`: `[low, high]` in `0.05–1.0` (`>= 0.05` wide); `work.endpoint`: `[low, high]` in `0.05–0.95` (`>= 0.04` wide); `work.overwork_starts`: `0.06–0.99`.
+- **Prep profiles only refine a preparable reagent (1.4.1+).** A preparation workshop profile applies only when the item's resolved **reagent profile** has its own `preparation` block; it never makes an otherwise unprepared reagent preparable (the mortar then reports it as unprofiled). A selector-based prep profile that sets `source_profile` applies only to items resolving to that reagent profile; leave `source_profile` out to tune every matching preparable reagent.
 
 **Brewing (`"kind": "brewing"`):**
 ```json
@@ -462,6 +467,7 @@ Place in `data/<ns>/immersive_brewing/exclusions/<path>.json`. All exclusion fil
   "adapters": []
 }
 ```
+*(Use `"#c:mushrooms"` on NeoForge `1.21.1`.)*
 
 ---
 
@@ -483,7 +489,7 @@ Inside the same layer, higher `priority` wins; ties resolve to the lexicographic
 
 ## Tags & Load Conditions
 
-### Item Tags (`data/immersive_brewing/tags/items/*.json`)
+### Item Tags (`data/immersive_brewing/tags/items/*.json` on `1.20.1`, `data/immersive_brewing/tags/item/*.json` on `1.21.1`)
 
 | Tag | Purpose |
 | --- | --- |
@@ -492,7 +498,9 @@ Inside the same layer, higher `priority` wins; ties resolve to the lexicographic
 | `immersive_brewing:carrier_excluded` | Items blocked from all stations and Batch Carriers (`batch_carrier`, `recovery_batch`, `minecraft:bundle`). |
 | `immersive_brewing:carrier_storable` | Extra non-vanilla items allowed in Batch Carriers and Apothecary Racks. |
 
-**Inline item tag example** (`data/immersive_brewing/tags/items/carrier_storable.json`):
+*(Bundled recipe tags also follow loader conventions: `#forge:cobblestone` and `#forge:leather` on `1.20.1`; `#c:cobblestones` and `#c:leathers` on `1.21.1`.)*
+
+**Inline item tag example** (`data/immersive_brewing/tags/items/carrier_storable.json`, or `tags/item/carrier_storable.json` on `1.21.1`):
 ```json
 {
   "replace": false,
@@ -502,9 +510,9 @@ Inside the same layer, higher `priority` wins; ties resolve to the lexicographic
 }
 ```
 
-### Custom Forge Load Conditions
+### Custom Load Conditions
 
-Besides Forge's `forge:mod_loaded`, recipes and definition files accept:
+Besides Forge's `forge:mod_loaded` (`conditions`) and NeoForge's `neoforge:mod_loaded` (`neoforge:conditions`), recipes and definition files accept:
 - `immersive_brewing:smithing_active` — True when Immersive Smithing is installed and `integrations.smithing = true`.
 - `immersive_brewing:smithing_fallback` — True when Immersive Smithing is absent or `integrations.smithing = false`.
 - `immersive_brewing:tanning_enabled` — True when Immersive Tanning is installed and `integrations.tanning = true`.
@@ -549,19 +557,18 @@ Referenced by a brewing workshop profile's `"presentation"` field:
 ```
 
 ### Rigs, Body Poses, Patchouli & Ponder Assets
-- **GeckoLib Apparatus Rigs** (`geo/<rig>.geo.json`, `animations/<rig>.animation.json`, `textures/rig/<rig>.png`): Replace geometry/keyframes/textures while keeping bone names for `kettle_apparatus` (`root`, `burner_knob`, `fuel_door`, `carriage`, `nozzle_valve`, `lid`, `page`), `mortar_tools` (`root`, `pestle`, `scraper`, `blade`), `mortar_station` (`root`, `cup`, `cover`), `alembic_apparatus` (`root`, `clamp`, `fitting`, `fitting_pointer`, `burner_knob`, `handwheel`, `diverter`, `drip`), and `apothecary_rack` (`root`, `tag_0`–`tag_5`, `latch`).
-- **playerAnimator Clips** (`player_animation/<clip>.json` & `<clip>_reduced.json`): 28 emote clips (`mortar_ready`, `mortar_grind`, `mortar_press`, `mortar_scrape`, `mortar_collect`, `kettle_ready`, `kettle_stir`, `kettle_stir_deep`, `burner_turn`, `carry_hold`, `pour_bottle`, `dose_tip`, `fill_take`, `paddle_take`, `alembic_ready`, `alembic_clamp`, `alembic_fitting`, `alembic_valve`, `alembic_diverter`, `alembic_burner`, `alembic_charge`, `rack_PLACE`/`rack_place`, `rack_collect`, `rack_group`, `rack_pack`, `seal_close`, `unseal_open`, `station_place`). Keep legs, body root, and movement unkeyed.
+- **GeckoLib Apparatus Rigs** (`geo/<rig>.geo.json`, `animations/<rig>.animation.json`, sampled textures `textures/block/station_kettle.png` / `textures/block/station_alembic.png` for migrated `1.4.0` apparatus rigs or `textures/rig/<rig>.png` for unmigrated rigs): Replace geometry/keyframes/textures while keeping bone names for `kettle_apparatus` (`root`, `burner_knob`, `fuel_door`, `carriage`, `nozzle_valve`, `lid`, `page`), `mortar_tools` (`root`, `pestle`, `scraper`, `blade`), `mortar_station` (`root`, `cup`, `cover`), `alembic_apparatus` (`root`, `clamp`, `fitting`, `fitting_pointer`, `burner_knob`, `handwheel`, `diverter`, `drip`), and `apothecary_rack` (`root`, `tag_0`–`tag_5`, `latch`).
+- **playerAnimator Clips** (`player_animation/<clip>.json` & `<clip>_reduced.json`): 28 emote clips (`mortar_ready`, `mortar_grind`, `mortar_press`, `mortar_scrape`, `mortar_collect`, `kettle_ready`, `kettle_stir`, `kettle_stir_deep`, `burner_turn`, `carry_hold`, `pour_bottle`, `dose_tip`, `fill_take`, `paddle_take`, `alembic_ready`, `alembic_clamp`, `alembic_fitting`, `alembic_valve`, `alembic_diverter`, `alembic_burner`, `alembic_charge`, `rack_place`, `rack_collect`, `rack_group`, `rack_pack`, `seal_close`, `unseal_open`, `station_place`). Keep legs, body root, and movement unkeyed.
 - **Brewer's Notebook** (`assets/immersive_brewing/patchouli_books/brewers_notebook/en_us/...`): Uses Patchouli `i18n` lang keys (`book.immersive_brewing.*`, `lesson.immersive_brewing.*`). Preserve existing entry IDs (`start/welcome`, `stations/kettle`, etc.) so `J` keybindings and buttons stay valid.
 - **Ponder Structures** (`assets/immersive_brewing/ponder/*.nbt`): `kettle`, `mortar`, `alembic`, `rack`, `workshop`, `cooperation`, `stands`, `automation`. Replaced structures must keep station coordinates clear; captions use `immersive_brewing.ponder.*` lang keys.
-
-*(Note: lowercase `rack_place` is the exact file ID for all playerAnimator clips.)*
 
 ---
 
 ## World Upgrades, Migration & Removal Notes
 
 ### Upgrading from Older Versions
-- **From 1.4.0 to 1.4.1:** Block entities, Potion NBT (`schema 1`), racks, carriers, and built-in reaction curves remain backward-compatible. New Kettle batches snapshot custom `reaction_families` parameters (`familySpec` in process NBT) so live `/reload` or `reagents.mappings` edits never alter an active/sealed/recovery batch, while pre-1.4.1 v1/v2 process payloads migrate under their original built-in rules. Network protocol bumped to **9** to sync custom reaction families and server-config reagent provenance cleanly to joining clients (clearing server-specific data on disconnect).
+- **From 1.4.1 to 1.4.2 / 1.4.3:** Network protocol remains **`9`** (`1.4.2` on both Forge `1.20.1` and NeoForge `1.21.1`; `1.4.3` on Forge `1.20.1` fixes the Kettle firebox ember glow behind the grate). Integrated servers now decode a running Kettle batch's custom `reaction_families` entry strictly from the server's own active definitions—if `/reload` deletes that family, the batch enters `RECOVERY` rather than resolving against a stale synced client copy. Kettle hover volumes match the `1.4.0` models (low firebox fuel hatch, full-width leaning lid, and Alembic mode fitting on the side of the onion head), and `workshop.partFill` defaults to `false` (auto-skipped while Iris/Oculus shaders are active).
+- **From 1.4.0 to 1.4.1:** Block entities, Potion NBT (`schema 1` / `ModDataComponents` on `1.21.1`), racks, carriers, and built-in reaction curves remain backward-compatible. New Kettle batches snapshot custom `reaction_families` parameters (`familySpec` in process NBT) so live `/reload` or `reagents.mappings` edits never alter an active/sealed/recovery batch, while pre-1.4.1 v1/v2 process payloads migrate under their original built-in rules. Network protocol bumped to **9** to sync custom reaction families and server-config reagent provenance cleanly to joining clients (clearing server-specific data on disconnect).
 - **From 1.2 / 1.3 to 1.4:** Saves, block entities, ledgers, carrier payloads, and racks are **unchanged**. Network protocol bumped to **8** (client and server require matching builds). Old `cinematicHost` keys in client configs are safely ignored.
 - **From 1.1 to 1.2+:** New batches use hands-on apparatus work (`schema 3` ledger with `process` payload). Any batch saved mid-run by 1.1 keeps `schema 2` and finishes cleanly through its original minigame interface via the Kettle's route book stand (*Finish the existing batch*).
 - **From 1.0.x to 1.1+:** Player Notebook guide data migrates cleanly to version 2; schema-1 ledgers and 1.0 Batch Carriers remain readable without losing contents or overwriting unknown newer schemas.

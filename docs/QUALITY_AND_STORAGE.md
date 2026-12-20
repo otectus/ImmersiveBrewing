@@ -1,6 +1,8 @@
 # Quality, Potency, and Storage
 
-Every potion crafted in Immersive Brewing keeps its standard Minecraft potion identity (`minecraft:potion`, `minecraft:splash_potion`, `minecraft:lingering_potion`, or `minecraft:tipped_arrow`) and adds a single `immersive_brewing` NBT compound recording your craftsmanship. Nothing alters amplifiers or invents new potion effects—your skill governs **effect duration** and **drinking speed**.
+Every potion crafted in Immersive Brewing keeps its standard Minecraft potion identity (`minecraft:potion`, `minecraft:splash_potion`, `minecraft:lingering_potion`, or `minecraft:tipped_arrow`) and adds brewing metadata recording your craftsmanship (`immersive_brewing` NBT compound on Forge `1.20.1`, or `immersive_brewing:brewing_metadata` in `ModDataComponents` on NeoForge `1.21.1`). Nothing alters amplifiers or invents new potion effects—your skill governs **effect duration** and **drinking speed**.
+
+> **NeoForge `1.21.1` `ModDataComponents`:** In `1.21.1`, Immersive Brewing stores stack state in seven typed data components instead of raw NBT: `immersive_brewing:brewing_metadata` (potions/arrows), `immersive_brewing:prepared_kit` (Prepared Reagent Kits), `immersive_brewing:carrier_contents`, `immersive_brewing:carrier_meta`, `immersive_brewing:strapped` (Batch Carriers), `immersive_brewing:recovery_batch` (Recovery Batches), and `immersive_brewing:fuel_charges` (station fuel charges).
 
 ---
 
@@ -82,7 +84,7 @@ Quality applies consistently once across all vanilla potion delivery paths witho
 - **Effect & corruption steps** compute a new quality score from the batch's extraction and control.
 - **Modifier steps** (Redstone, Glowstone) and **container steps** (Gunpowder, Dragon's Breath) keep the input potion's extraction and **cap final quality at the input potion's quality**—adding Redstone cannot raise a Standard potion to Masterwork.
 - **Quick Container Finishing** preserves the input's exact quality, grade, brewer, lineage, and labels directly.
-- **Vanilla Brewing Stands (`COEXIST` mode):** Re-brewing a graded potion at an ordinary brewing stand drops its quality to **`50`** unless only the container changed.
+- **Vanilla Brewing Stands (`COEXIST` mode):** Re-brewing a graded potion at an ordinary brewing stand drops its quality to **`50`** unless only the container changed. Since `1.4.2`, anvil-renamed graded potions keep their quality during container-only conversions (`Potion → Splash → Lingering`) in vanilla brewing stands.
 - **Alembic Purification:** With a Distillation score `D >= 35`, output quality becomes:
   $$\text{Q}_{\text{out}} = \max\!\left(\text{Q}_{\text{in}},\; \min\!\bigl(\text{cap},\; \text{round}(50 + 0.2 \times \text{D})\bigr)\right)$$
   By default, purification caps at **`70` (Fine)** and can run **once per batch lineage** (`maxPurificationsPerLineage = 1`).
@@ -102,10 +104,10 @@ To give finished brews custom titles and tasting notes:
 
 ## Apothecary Rack
 
-The **Apothecary Rack** (`apothecary_rack`) is a 6-slot storage and staging shelf organized into **2 rows × 3 columns** that preserves exact NBT metadata per slot.
+The **Apothecary Rack** (`apothecary_rack`) is a 6-slot storage and staging shelf organized into **2 rows × 3 columns** that preserves exact stack metadata (`1.20.1` NBT / `1.21.1` `ModDataComponents`) per slot.
 
 ### Direct & Working-View Interaction
-- **Empty-hand `Right-Click`:** Enters the Rack's working view where each slot is an individual target (`Left-Click` takes that stack; `C` or `Shift+Click` takes all matching stacks across the rack; `I` opens the Rack Drawer).
+- **Empty-hand `Right-Click`:** Enters the Rack's working view where each slot is an individual target (`Left-Click` takes that stack; `C` or `Shift+Click` takes all matching stacks across the rack; `I` opens the Rack Drawer). If a Rack contains unreadable newer-schema metadata, workshop interactions are refused safely to avoid altering it; likewise, bottles with unreadable metadata are excluded from grouping with readable bottles during Kettle rack / batch staging (`1.4.2+`).
 - **Empty-hand `Shift + Right-Click` (in world):** Immediately extracts the stack at the slot you are looking at.
 - **Held-item `Right-Click`:** Inserts storable potions, tipped arrows, or glass bottles into the targeted slot.
 - **Held Batch Carrier `Right-Click`:**
@@ -115,7 +117,7 @@ The **Apothecary Rack** (`apothecary_rack`) is a 6-slot storage and staging shel
 ### Rack Drawer (`I`)
 Open the Rack Drawer to configure long-term organization:
 - **Shelf Labels:** Assign a label up to **`16` characters** per slot (shown in the rack view and Jade tooltips).
-- **Reservation Plaques (`R`):** Lock a slot's filter to its current item + exact NBT tags. Even when empty, only matching items (from hoppers, carriers, or hand insertion) can enter that slot.
+- **Reservation Plaques (`R`):** Lock a slot's filter to its current item + exact metadata (`NBT` / `DataComponents`). Even when empty, only matching items (from hoppers, carriers, or hand insertion) can enter that slot.
 - **One-Click Pack:** Pack rack contents into a carried Batch Carrier.
 
 ---
@@ -130,8 +132,9 @@ The **Batch Carrier** (`batch_carrier`) is a portable 6-slot potion satchel for 
   - **Save Loadout (`24` characters max):** Saves the carrier's current 6 slots as **ghost templates** under a custom loadout name. Missing or mismatched slots display a **`!`** warning indicator.
   - **Advance on Empty:** When toggled on, pressing `V` after emptying the selected slot automatically advances to the next non-empty slot—**skipping harmful-effect potions** automatically for safety.
   - **Color & Emblem:** Cycle between `8` label colors and `6` emblems for quick visual identification.
-  - **Strapped Variant:** Crafted with `#forge:leather` when **Immersive Tanning** is installed (`{Strapped:1b}`)—a cosmetic leather-strap model and tooltip.
-- **Quick-Equip (`V` key in-game):** Pulls `1` item from the held Batch Carrier's selected slot into an empty hotbar slot (or swaps with a single-count storable item if the hotbar is full). Works from either main hand or off-hand.
+  - **Strapped Variant:** Crafted with `#forge:leather` (`1.20.1`) or `#c:leathers` (`1.21.1`) when **Immersive Tanning** is installed (`{Strapped:1b}` NBT on `1.20.1`; `immersive_brewing:strapped = true` component on `1.21.1`)—a cosmetic leather-strap model and tooltip.
+- **Quick-Equip (`V` key in-game):** Pulls `1` item from the held Batch Carrier's selected slot into an empty hotbar slot (or swaps with a single-count storable item if the hotbar is full). Works from main hand, off-hand, or—with **Curios** installed (`1.4.1+`)—a Batch Carrier equipped in a `#curios:belt` slot when neither hand holds one.
+- **Automation Capability Hiding (`1.4.2+`):** When both `batches.allowAutomationInputs` and `batches.allowAutomationOutputs` are `false`, the Batch Carrier hides its item-handler capability so sorters and backpacks do not treat carriers as containers (and any previously obtained handler re-checks both switches).
 - **Station Loading / Collection (`Right-Click` on Kettle or Alembic):**
   - On an idle Kettle or Alembic with **finished bottles**: collects all finished bottles straight into the carrier.
   - On an idle Kettle or Alembic with **no finished bottles**: loads compatible potions/bottles from the carrier into the station's input slots.

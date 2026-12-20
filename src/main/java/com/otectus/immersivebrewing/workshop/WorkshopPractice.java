@@ -3,26 +3,35 @@ package com.otectus.immersivebrewing.workshop;
 import com.otectus.immersivebrewing.ImmersiveBrewing;
 import com.otectus.immersivebrewing.batch.LedgerCodec;
 import com.otectus.immersivebrewing.blockentity.BrewersKettleBlockEntity;
+import com.otectus.immersivebrewing.config.ServerConfig;
 import com.otectus.immersivebrewing.data.BrewingDefinitions;
 import com.otectus.immersivebrewing.data.ProfileSelector;
 import com.otectus.immersivebrewing.data.ReagentProfile;
+import com.otectus.immersivebrewing.integration.PotionMods;
 import com.otectus.immersivebrewing.network.packet.OpenPracticeS2C;
 import com.otectus.immersivebrewing.potion.PotionContentsService;
 import com.otectus.immersivebrewing.recipe.BrewPlan;
+import com.otectus.immersivebrewing.recipe.DistillationRecipe;
 import com.otectus.immersivebrewing.recipe.PlanIndex;
+import com.otectus.immersivebrewing.registry.ModRecipeTypes;
 import com.otectus.immersivebrewing.session.SessionKind;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.Comparator;
+import java.util.Map;
 
 
 /**
@@ -65,7 +74,7 @@ public final class WorkshopPractice {
                 ItemStack water = PotionContents.createItemStack(Items.POTION, Potions.WATER);
                 ItemStack swiftness = PotionContents.createItemStack(Items.POTION, Potions.SWIFTNESS);
                 BrewPlan plan = index.plansFrom(water).stream().filter(p -> ItemStack.isSameItemSameComponents(p.output(), swiftness))
-                        .min(java.util.Comparator.comparingInt(p -> p.steps().size())).orElse(null);
+                        .min(Comparator.comparingInt(p -> p.steps().size())).orElse(null);
                 if (plan == null) yield null;
                 OpenPracticeS2C practice = forPlan(plan, 3);
                 if (profile != null) {
@@ -77,36 +86,138 @@ public final class WorkshopPractice {
                         var spec = WorkshopProfiles.forFamily(defs.reactionFamily(profile));
                         practice.practice().put("setup", BrewersKettleBlockEntity.kettleSetup(plan, spec, defs, 1.0).save());
                         practice.practice().putString("source", "reaction_family:" + spec.familyId());
+                    } else {
+                        var wp = WorkshopProfiles.brewingById(profile, defs);
+                        if (wp == null) yield null;
+                        practice.practice().put("setup", BrewersKettleBlockEntity.kettleSetup(plan, wp.value(), defs, 1.0).save());
+                        practice.practice().putString("source", wp.source());
                     }
                 }
                 yield practice;
             }
             case PREPARATION -> {
                 ReagentProfile reagent = null;
-                ResourceLocation wanted = profile != null ? profile : DEFAULT_REAGENT;
-                for (ReagentProfile p : defs.reagentProfiles()) {
-                    if (p.preparation() == null) continue;
-                    if (reagent == null || p.id().equals(wanted)) reagent = p;
+                Item explicitItem = null;
+                if (profile != null) {
+                    for (ReagentProfile p : defs.reagentProfiles()) {
+                        if (p.id().equals(profile)) {
+                            reagent = p;
+                            break;
+                        }
+                    }
+                    if (reagent == null) {
+                        var wp = WorkshopProfiles.preparationById(profile);
+                        if (wp != null && wp.sourceProfile() != null) {
+                            for (ReagentProfile p : defs.reagentProfiles()) {
+                                if (p.id().equals(wp.sourceProfile())) {
+                                    reagent = p;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    if (reagent == null) {
+                        Item candidate = BuiltInRegistries.ITEM.getOptional(profile).orElse(Items.AIR);
+                        if (candidate != Items.AIR) {
+                            var choice = defs.reagentProfile(candidate, null, null);
+                            if (choice != null && choice.value().preparation() != null) {
+                                reagent = choice.value();
+                                explicitItem = candidate;
+                            }
+                        }
+                    }
+                    if (reagent == null || reagent.preparation() == null) yield null;
+                } else {
+                    for (ReagentProfile p : defs.reagentProfiles()) {
+                        if (p.preparation() == null) continue;
+                        if (p.id().equals(DEFAULT_REAGENT)) {
+                            reagent = p;
+                            break;
+                        }
+                        if (reagent == null && resolveDisplayItem(p, defs) != null) reagent = p;
+                    }
+                    if (reagent == null) yield null;
                 }
-                if (reagent == null) yield null;
-                Item item = Items.SUGAR;
-                if (!reagent.selector().ids().isEmpty()) {
-                    Item found = BuiltInRegistries.ITEM.getOptional(reagent.selector().ids().iterator().next()).orElse(Items.AIR);
-                    if (found != Items.AIR) item = found;
-                }
+                Item item = explicitItem != null ? explicitItem : resolveDisplayItem(reagent, defs);
+                if (item == null) yield null;
                 yield forReagent(item, reagent, defs);
             }
             case DISTILLATION -> {
-                var profileFor = WorkshopProfiles.distillation(ImmersiveBrewing.id("distillation/vanilla_potions"));
-                var d = profileFor.value();
-                AlembicProcess.Setup setup = new AlembicProcess.Setup(1, 3, 2, 70, 50, 0, d.headsEnd(), d.tailsStart(), d.runSeconds(), profileFor.source());
+                ResourceLocation defaultId = ImmersiveBrewing.id("distillation/vanilla_potions");
+                ResourceLocation wanted = profile != null ? profile : defaultId;
+                DistillationRecipe recipe = null;
+                ResourceLocation recipeId = null;
+                for (var holder : server.getRecipeManager().getAllRecipesFor(ModRecipeTypes.DISTILLATION.get())) {
+                    if (!holder.id().equals(wanted)) continue;
+                    if (defs.exclusions().excludesRecipe(holder.id())) continue;
+                    String compat = PotionMods.compatModOf(holder.id());
+                    if (compat != null && !ServerConfig.isCompatEnabled(compat)) continue;
+                    recipe = holder.value();
+                    recipeId = holder.id();
+                    break;
+                }
+                WorkshopProfile.Distillation d;
+                String source;
+                int groupSize = 3;
+                int yield = 2;
+                int cap = Math.min(70, ServerConfig.get(ServerConfig.PURIFICATION_QUALITY_CAP));
+                ItemStack sample = PotionContents.createItemStack(Items.POTION, Potions.STRENGTH);
+                if (recipe != null) {
+                    var resolved = WorkshopProfiles.distillation(recipeId);
+                    d = resolved.value();
+                    source = resolved.source();
+                    groupSize = recipe.groupSize();
+                    yield = recipe.yield();
+                    cap = Math.min(recipe.qualityCap(), ServerConfig.get(ServerConfig.PURIFICATION_QUALITY_CAP));
+                    if (!recipe.input().matches(sample)) {
+                        sample = new ItemStack(recipe.container());
+                    }
+                } else if (profile != null) {
+                    WorkshopProfile wp = WorkshopProfiles.distillationById(profile);
+                    if (wp == null) yield null;
+                    if (wp.target() != null && defs.exclusions().excludesRecipe(wp.target())) yield null;
+                    d = wp.distillation();
+                    source = wp.id().toString();
+                } else {
+                    var resolved = WorkshopProfiles.distillation(defaultId);
+                    d = resolved.value();
+                    source = resolved.source();
+                }
+                AlembicProcess.Setup setup = new AlembicProcess.Setup(1, groupSize, yield, cap, 50, 0,
+                        d.headsEnd(), d.tailsStart(), d.runSeconds(), source);
                 CompoundTag t = new CompoundTag();
                 t.put("setup", setup.save());
-                t.put("input", displayOnly(PotionContents.createItemStack(Items.POTION, Potions.STRENGTH)));
-                t.putString("source", profileFor.source());
+                t.put("input", displayOnly(sample));
+                t.putString("source", source);
                 yield new OpenPracticeS2C(SessionKind.DISTILLATION, t);
             }
         };
+    }
+
+    @Nullable
+    private static Item resolveDisplayItem(ReagentProfile reagent, BrewingDefinitions defs) {
+        for (ResourceLocation id : reagent.selector().ids()) {
+            Item found = BuiltInRegistries.ITEM.getOptional(id).orElse(null);
+            if (found != null && found != Items.AIR && !defs.exclusions().excludesItem(found)) {
+                return found;
+            }
+        }
+        ResourceLocation recipe = reagent.selector().recipes().isEmpty() ? null : reagent.selector().recipes().iterator().next();
+        Item best = null;
+        String bestKey = null;
+        for (Map.Entry<net.minecraft.resources.ResourceKey<Item>, Item> entry : BuiltInRegistries.ITEM.entrySet()) {
+            Item candidate = entry.getValue();
+            if (candidate == null || candidate == Items.AIR || defs.exclusions().excludesItem(candidate)) continue;
+            ResourceLocation id = entry.getKey().location();
+            if (reagent.selector().matches(id, tag -> candidate.builtInRegistryHolder().is(TagKey.create(Registries.ITEM, tag)), recipe)) {
+                String key = id.toString();
+                if (bestKey == null || key.compareTo(bestKey) < 0) {
+                    best = candidate;
+                    bestKey = key;
+                }
+            }
+        }
+        return best;
     }
 
     /** Practice preparing one unit of a reagent with its real profile. */

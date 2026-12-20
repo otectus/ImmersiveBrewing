@@ -758,6 +758,8 @@
   "staging.immersive_brewing.carrier": "Portafrascos: ninguno",
   "staging.immersive_brewing.carrier_missing": "El portafrascos seleccionado ya no está en esa ranura.",
   "staging.immersive_brewing.carrier_selected": "Portafrascos: ranura %s",
+  "staging.immersive_brewing.carrier_offhand": "Portafrascos: mano secundaria",
+  "staging.immersive_brewing.carrier_curios": "Portafrascos: Curios",
   "staging.immersive_brewing.changed": "El inventario cambió. Revisa la vista actualizada e inténtalo otra vez.",
   "staging.immersive_brewing.collect": "Recoger lote",
   "staging.immersive_brewing.collected": "Objetos movidos a tu inventario.",

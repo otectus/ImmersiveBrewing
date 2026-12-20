@@ -60,7 +60,7 @@ public final class BrewingStandGuard {
     public static void onBrew(PotionBrewEvent.Pre event) {
         if (ServerConfig.brewingMode() != BrewingMode.REPLACE_COVERED) return;
         if (event.getLength() < 4) return;
-        if (CoverageIndex.server().coversStand(event.getItem(3), event.getItem(0), event.getItem(1), event.getItem(2))) {
+        if (coverage().coversStand(event.getItem(3), event.getItem(0), event.getItem(1), event.getItem(2))) {
             event.setCanceled(true);
         }
     }

@@ -62,10 +62,12 @@ public class BatchCarrierScreen extends AbstractContainerScreen<BatchCarrierMenu
         ModNetwork.sendToServer(new CarrierSettingsC2S(action, value, text));
     }
 
-    private static int nextColor(int current) {
-        int[] colors = {0x8B5A2B, 0xA33B32, 0xC07A24, 0xD2B84B, 0x3B7A57, 0x315A91, 0x684A91, 0xE0E0E0};
-        for (int i = 0; i < colors.length; i++) if (colors[i] == current) return colors[(i + 1) % colors.length];
-        return colors[0];
+    public static final int[] PRESET_COLORS = {0x8B5A2B, 0xA33B32, 0xC07A24, 0xD2B84B, 0x3B7A57, 0x315A91, 0x684A91, 0xE0E0E0};
+
+    public static int nextColor(int current) {
+        int masked = current & 0xFFFFFF;
+        for (int i = 0; i < PRESET_COLORS.length; i++) if (PRESET_COLORS[i] == masked) return PRESET_COLORS[(i + 1) % PRESET_COLORS.length];
+        return PRESET_COLORS[0];
     }
 
     @Override

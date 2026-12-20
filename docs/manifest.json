@@ -3,8 +3,8 @@
   "project_title": "Immersive Brewing",
   "mod_id": "immersive_brewing",
   "publish_to_site": true,
-  "versions": ["1.20.1"],
-  "loaders": ["Forge"],
+  "versions": ["1.20.1", "1.21.1"],
+  "loaders": ["Forge", "NeoForge"],
   "guides": [
     {
       "file": "GETTING_STARTED.md",
@@ -85,7 +85,7 @@
       "nav_title": "Java & Modder API",
       "section": "reference",
       "order": 9,
-      "summary": "Public API v1 specification for BrewingAdapter, IEffectQualityHandler, incremental catalog queries, Forge events, and NBT metadata."
+      "summary": "Public API v1 specification for BrewingAdapter, IEffectQualityHandler, incremental catalog queries, Forge and NeoForge events, and NBT / ModDataComponents metadata."
     },
     {
       "file": "FAQ.md",

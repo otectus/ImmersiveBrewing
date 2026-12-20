@@ -36,7 +36,7 @@ public final class CatalogSearch {
     private static final Map<UUID,Selection> selected=new HashMap<>();
     public static ItemStack selectedInput(ServerPlayer player,BrewersKettleBlockEntity kettle,PlanKey key,int count) {
         var rack=kettle.queryRack(count);
-        if(!kettle.rack().input().isEmpty())return rack.input();
+        if(!kettle.rackFor(true).input().isEmpty())return rack.input();
         Selection selection=selected.get(player.getUUID());
         return selection!=null&&selection.dimension().equals(player.level().dimension())&&selection.pos().equals(kettle.getBlockPos())&&selection.key().equals(key)
                 ?selection.input().copy():rack.input();

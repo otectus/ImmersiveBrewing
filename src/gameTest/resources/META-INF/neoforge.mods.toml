@@ -1,0 +1,17 @@
+# Test-only mod: Immersive Brewing's GameTest suite and its datapack fixtures. Loaded only by runGameTestServer; never shipped.
+modLoader="javafml"
+loaderVersion="[4,)"
+license="GPL-3.0"
+
+[[mods]]
+modId="immersive_brewing_gametest"
+version="0.0.0"
+displayName="Immersive Brewing GameTests"
+description="GameTest suite for Immersive Brewing (development only)."
+
+[[dependencies.immersive_brewing_gametest]]
+modId="immersive_brewing"
+type="required"
+versionRange="[0,)"
+ordering="AFTER"
+side="BOTH"

@@ -758,6 +758,8 @@
   "staging.immersive_brewing.carrier": "Porta-frascos: nenhum",
   "staging.immersive_brewing.carrier_missing": "O porta-frascos selecionado não está mais nesse espaço.",
   "staging.immersive_brewing.carrier_selected": "Porta-frascos: espaço %s",
+  "staging.immersive_brewing.carrier_offhand": "Porta-frascos: mão secundária",
+  "staging.immersive_brewing.carrier_curios": "Porta-frascos: Curios",
   "staging.immersive_brewing.changed": "O inventário mudou. Confira a prévia atualizada e tente novamente.",
   "staging.immersive_brewing.collect": "Recolher lote",
   "staging.immersive_brewing.collected": "Itens movidos para seu inventário.",

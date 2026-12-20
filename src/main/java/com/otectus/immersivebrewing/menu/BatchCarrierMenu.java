@@ -29,7 +29,7 @@ public class BatchCarrierMenu extends AbstractContainerMenu {
     private final int lockedSlot;
     private final Player player;
     private final ItemStackHandler handler;
-    private final ContainerData preferences = new SimpleContainerData(4);
+    private final ContainerData preferences = new SimpleContainerData(5);
 
     public BatchCarrierMenu(int id, Inventory inventory, InteractionHand hand) {
         super(ModMenus.BATCH_CARRIER.get(), id);
@@ -90,16 +90,24 @@ public class BatchCarrierMenu extends AbstractContainerMenu {
     }
 
     public int selected() { return preferences.get(0); }
-    public int labelColor() { return preferences.get(1); }
-    public int emblem() { return preferences.get(2); }
-    public boolean advanceOnEmpty() { return preferences.get(3) != 0; }
+    public int labelColor() { return decodeColor(preferences.get(1), preferences.get(2)); }
+    public int emblem() { return preferences.get(3); }
+    public boolean advanceOnEmpty() { return preferences.get(4) != 0; }
+
+    public int containerDataCount() { return preferences.getCount(); }
+    public int containerData(int index) { return preferences.get(index); }
+
+    public static int encodeColorHigh(int rgb) { return (rgb >>> 12) & 0xFFF; }
+    public static int encodeColorLow(int rgb) { return rgb & 0xFFF; }
+    public static int decodeColor(int high, int low) { return ((high & 0xFFF) << 12) | (low & 0xFFF); }
 
     private void refreshPreferences() {
         CarrierContents.Meta meta = CarrierContents.meta(carrier());
         preferences.set(0, meta.selected());
-        preferences.set(1, meta.labelColor());
-        preferences.set(2, meta.emblem());
-        preferences.set(3, meta.advanceOnEmpty() ? 1 : 0);
+        preferences.set(1, encodeColorHigh(meta.labelColor()));
+        preferences.set(2, encodeColorLow(meta.labelColor()));
+        preferences.set(3, meta.emblem());
+        preferences.set(4, meta.advanceOnEmpty() ? 1 : 0);
     }
 
     @Override

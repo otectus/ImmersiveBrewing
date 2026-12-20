@@ -80,12 +80,14 @@ public final class WorkshopParts {
         List<WorkshopPart> k = new ArrayList<>();
         k.add(new WorkshopPart(K_VESSEL, "kettle.vessel", Role.VESSEL, 2.7F, 4.5F, 3.5F, 11.5F, 12.5F, 14.5F));
         k.add(new WorkshopPart(K_PADDLE, "kettle.paddle", Role.TOOL, 0F, 9F, 4.5F, 2.6F, 15.5F, 10.5F));
-        k.add(new WorkshopPart(K_BURNER, "kettle.burner", Role.CONTROL, 12.2F, 3.8F, 0.4F, 15.8F, 6.4F, 3.2F));
-        k.add(new WorkshopPart(K_FUEL, "kettle.fuel", Role.SLOT, 0.4F, 3.8F, 0.4F, 4.6F, 5.8F, 3.0F));
+        // 1.4.2: burner, fuel hatch and lid re-aligned with the 1.4.0 Kettle model (dial knob, the hatch door low on the firebox
+        // front, the full-width lid leaning behind the vessel).
+        k.add(new WorkshopPart(K_BURNER, "kettle.burner", Role.CONTROL, 12.2F, 3.8F, 0.4F, 15.8F, 7.2F, 3.2F));
+        k.add(new WorkshopPart(K_FUEL, "kettle.fuel", Role.SLOT, 0.6F, 2.4F, 0.2F, 4.6F, 4.8F, 2.4F));
         // The spout is picked by its pipe and carriage only: a larger box would sit, invisible, in front of the fuel hatch
         // and the tray from the close-up camera.
         k.add(new WorkshopPart(K_SPOUT, "kettle.spout", Role.SPOUT, 0.6F, 8.9F, 0.5F, 15.4F, 10.2F, 1.9F));
-        k.add(new WorkshopPart(K_LID, "kettle.lid", Role.LID, 2.8F, 9.5F, 14.6F, 8.2F, 15.8F, 16.0F));
+        k.add(new WorkshopPart(K_LID, "kettle.lid", Role.LID, 2.6F, 10.5F, 14.6F, 11.4F, 16.0F, 16.0F));
         k.add(new WorkshopPart(K_BOOK, "kettle.book", Role.BOOK, 12.2F, 4.4F, 12.1F, 15.8F, 10.4F, 16.0F));
         k.add(new WorkshopPart(K_BYPRODUCTS, "kettle.byproducts", Role.SLOT, 0F, 4F, 11.2F, 2.2F, 8.2F, 15.6F));
         for (int i = 0; i < 6; i++) {
@@ -134,7 +136,8 @@ public final class WorkshopParts {
         a.add(new WorkshopPart(A_DIVERTER, "alembic.diverter", Role.CONTROL, 10.6F, 5.8F, 7.4F, 14F, 8.2F, 9.2F));
         a.add(new WorkshopPart(A_RECEIVER, "alembic.receiver", Role.SLOT, 11.4F, 3F, 3.2F, 15.4F, 7.6F, 7.3F));
         a.add(new WorkshopPart(A_WASTE, "alembic.waste", Role.SLOT, 8.4F, 3F, 6.0F, 11.2F, 5.8F, 9.4F));
-        a.add(new WorkshopPart(A_MODE, "alembic.mode", Role.CONTROL, 7.6F, 12.2F, 6.6F, 9.6F, 14.6F, 10.2F));
+        // 1.4.2: the mode fitting sits on the side of the 1.4.0 onion head, below the charge funnel.
+        a.add(new WorkshopPart(A_MODE, "alembic.mode", Role.CONTROL, 6.4F, 10.4F, 7.2F, 8.6F, 12.2F, 9.6F));
         a.add(new WorkshopPart(A_INPUT, "alembic.input", Role.PORTION, 0.4F, 3F, 0.4F, 7F, 8.2F, 4.6F));
         PARTS.put(WorkshopKind.ALEMBIC, Collections.unmodifiableList(a));
 

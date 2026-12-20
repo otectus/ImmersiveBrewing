@@ -41,13 +41,14 @@ public final class SeeThroughItems {
 
     /**
      * The type that draws what {@code type} draws, see-through, with the same texture and vertex format: the solid and cutout
-     * block sheets become the translucent item sheet (the chunk layers, the translucent layer); an opaque entity type becomes the
+     * block sheets become the translucent item sheet (the chunk layers, the translucent moving-block type); an opaque entity type becomes the
      * translucent item-entity type over the same texture. Anything else is kept: it is translucent already, or it is the glint
      * (additive light, drawn as it is) or a type whose texture can not be read.
      */
     static RenderType seeThrough(RenderType type) {
         if (type == Sheets.solidBlockSheet() || type == Sheets.cutoutBlockSheet()) return Sheets.translucentItemSheet();
-        if (type == RenderType.solid() || type == RenderType.cutout() || type == RenderType.cutoutMipped()) return RenderType.translucent();
+        // The moving-block type (same BLOCK format), not the chunk translucent layer, which Fabulous clears after block entities.
+        if (type == RenderType.solid() || type == RenderType.cutout() || type == RenderType.cutoutMipped()) return RenderType.translucentMovingBlock();
         if (type.format() != DefaultVertexFormat.NEW_ENTITY) return type;
         return TWINS.computeIfAbsent(type, SeeThroughItems::translucentTwin);
     }

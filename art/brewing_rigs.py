@@ -8,24 +8,17 @@ and x/y of rotations). The Java side (client/presentation/geo) poses bones in ga
 The rigs animate mechanisms only. Liquids (the Kettle's height field), materials in the bowl, bottles, doses, kits and every
 item keep their procedural or ItemStack rendering, so potion identity, colour, glint and metadata stay exactly as before.
 
-Rigs (bone names are the contract with client/presentation/geo/BrewingRigs.java and docs/ASSET_MANIFEST.md):
+Rigs (bone names are the contract with client/presentation/geo/BrewingRigs.java and docs/PACK_AUTHORS.md;
+kettle_apparatus and alembic_apparatus are now authored in art/author_kettle.py and art/author_alembic.py):
 
-  kettle_apparatus   burner_knob (dial, turns with the burner step), carriage (slides on the spout pipe) > nozzle_valve,
-                     lid (leaning behind the vessel), page (a leaf of the recipe stand, shown while it turns)
   mortar_tools       pestle (head, neck, handle), scraper > blade (flexes in contact); each in its own tool frame
   mortar_station     cup (the dose cup on its ledge), cover (the linen tied over a sealed bowl)
-  alembic_apparatus  clamp (hood lever), fitting > fitting_pointer (purify / reclaim), burner_knob, handwheel (coolant),
-                     diverter (fraction lever), drip (condensate nozzle at the diverter)
   apothecary_rack    tag_0 .. tag_5 (brass label hooks), latch (the carrier cradle's catch)
 
 Clips (sampled at an explicit phase by RigClip, never on GeckoLib's model-wide clock; lengths in seconds):
 
-  kettle_apparatus   burner_click (a turn's detent), spout_open (valve lever and nozzle, 0..1 progress), lid_lift (sealing or
-                     opening), page_turn (another route on the stand)
   mortar_tools       pestle_press (the head drives down and squashes), scraper_flex (the blade bends in contact)
   mortar_station     cup_set (the gathered dose cup settles), cover_tie (the cloth drops over the bowl)
-  alembic_apparatus  clamp_close (open to clamped, progress), fitting_swap, diverter_swing (receiver to waste, progress),
-                     drip_pulse (a drop forms and falls, loop), receiver_seat
   apothecary_rack    tag_swing (a placed or taken bottle's tag), latch_close (a carrier docks, progress)
 
 Run tools/generate_rigs.py --write to export, --check (default) to compare with the committed files.
@@ -331,10 +324,8 @@ def apothecary_rack():
 
 
 RIGS = {
-    'kettle_apparatus': kettle_apparatus,
     'mortar_tools': mortar_tools,
     'mortar_station': mortar_station,
-    'alembic_apparatus': alembic_apparatus,
     'apothecary_rack': apothecary_rack,
 }
 

@@ -1,7 +1,7 @@
 package com.otectus.immersivebrewing.minigame;
 
 /**
- * All three games run in fixed 50 ms logical steps, one per server game tick (spec 21.2; ADR-2 in docs/ARCHITECTURE.md).
+ * All three games run in fixed 50 ms logical steps, one per server game tick (spec 21.2; MODMAP.md).
  * Jewelry's games use 20 ms steps; brewing reads slower physical cues, so one step per tick is enough and lets the server
  * clock (not the client's frame rate or wall clock) authorise every elapsed step.
  */

@@ -55,7 +55,10 @@ public class AlembicScreen extends StationScreen<AlembicMenu> {
         group = addRenderableWidget(Button.builder(Component.translatable("screen.immersive_brewing.alembic.group"),
                 b -> ModNetwork.sendToServer(new AlembicGroupC2S(menu.pos()))).bounds(leftPos + 180, topPos + 164, 60, 18).build());
         practice = addRenderableWidget(Button.builder(Component.translatable("screen.immersive_brewing.alembic.practice"),
-                b -> ClientPacketHandler.practice(SessionKind.DISTILLATION)).bounds(leftPos + 244, topPos + 164, 60, 18).build());
+                b -> {
+                    ClientPacketHandler.practice(SessionKind.DISTILLATION);
+                    onClose();
+                }).bounds(leftPos + 244, topPos + 164, 60, 18).build());
     }
 
     @Override

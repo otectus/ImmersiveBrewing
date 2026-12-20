@@ -123,9 +123,14 @@ public record ReactionFamilyDefinition(
                 && Objects.equals(accentColor, base.accentColor)
                 && Objects.equals(displayName, base.displayName)
                 && Objects.equals(cue, base.cue)
+                && !explicitTemperature
+                && Math.abs(idealLow - base.idealLow) < 1e-9
+                && Math.abs(idealHigh - base.idealHigh) < 1e-9
+                && Math.abs(doseKick - base.doseKick) < 1e-9
                 && agitation == null
                 && heatResponse == null
-                && Math.abs(doseKick - base.doseKick) < 1e-9;
+                && settling == null
+                && !explicitRestSeconds;
     }
 
     public double defaultRestSeconds() {

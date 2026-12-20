@@ -103,7 +103,17 @@ def main():
     if args.write:
         print('wrote %d files' % len(files))
         return 0
-    expected = set(files)
+    authored = set()
+    manifest_path = ROOT / 'art/authored_manifest.json'
+    if manifest_path.is_file():
+        manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
+        for entry in manifest.get('rigs', []):
+            rel_geo = (ROOT / entry).relative_to(ASSETS).as_posix()
+            authored.add(rel_geo)
+            if rel_geo.startswith('geo/') and rel_geo.endswith('.geo.json'):
+                rig_name = rel_geo[len('geo/'):-len('.geo.json')]
+                authored.add(f'animations/{rig_name}.animation.json')
+    expected = set(files) | authored
     for folder in ('geo', 'animations', 'textures/rig', 'player_animation'):
         for path in (ASSETS / folder).glob('*') if (ASSETS / folder).exists() else []:
             rel = path.relative_to(ASSETS).as_posix()

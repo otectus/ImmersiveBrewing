@@ -1,5 +1,6 @@
 package com.otectus.immersivebrewing;
 
+import com.otectus.immersivebrewing.client.screen.BatchCarrierScreen;
 import com.otectus.immersivebrewing.data.BrewProfile;
 import com.otectus.immersivebrewing.data.BrewingDefinitions;
 import com.otectus.immersivebrewing.data.EffectPolicyDefinition;
@@ -7,11 +8,13 @@ import com.otectus.immersivebrewing.data.Exclusions;
 import com.otectus.immersivebrewing.data.ReagentProfile;
 import com.otectus.immersivebrewing.data.Selector;
 import com.otectus.immersivebrewing.interaction.EffectActor;
+import com.otectus.immersivebrewing.menu.BatchCarrierMenu;
 import com.otectus.immersivebrewing.minigame.brewing.Disturbance;
 import com.otectus.immersivebrewing.minigame.brewing.KettleSetup;
 import com.otectus.immersivebrewing.minigame.brewing.Signature;
 import com.otectus.immersivebrewing.minigame.preparation.PreparationMode;
 import com.otectus.immersivebrewing.network.ModNetwork;
+import com.otectus.immersivebrewing.network.packet.CarrierSettingsC2S;
 import com.otectus.immersivebrewing.network.packet.StationEffectEvent;
 import com.otectus.immersivebrewing.workshop.ReactionFamily;
 import com.otectus.immersivebrewing.workshop.ReactionFamilyDefinition;
@@ -117,5 +120,30 @@ class ProtocolEightCodecTest {
         assertTrue(syncedReagent.operatorOverride());
         assertEquals("serverconfig:reagents.mappings[0]", syncedReagent.provenance());
         assertEquals(brewId, syncedReagent.reaction().profile());
+    }
+
+    @Test
+    void carrierColorSplitsSafelyAcrossSignedShortContainerDataAndCyclesPresets() {
+        for (int rgb : BatchCarrierScreen.PRESET_COLORS) {
+            short hi = (short) BatchCarrierMenu.encodeColorHigh(rgb);
+            short lo = (short) BatchCarrierMenu.encodeColorLow(rgb);
+            assertEquals(rgb, BatchCarrierMenu.decodeColor(hi, lo), "preset color round-trip: 0x" + Integer.toHexString(rgb));
+        }
+        for (int rgb : new int[] {0x000000, 0xFFFFFF, 0x123456, 0xABCDEF}) {
+            short hi = (short) BatchCarrierMenu.encodeColorHigh(rgb);
+            short lo = (short) BatchCarrierMenu.encodeColorLow(rgb);
+            assertEquals(rgb, BatchCarrierMenu.decodeColor(hi, lo), "arbitrary RGB round-trip: 0x" + Integer.toHexString(rgb));
+        }
+
+        int current = BatchCarrierScreen.PRESET_COLORS[0];
+        for (int i = 0; i < BatchCarrierScreen.PRESET_COLORS.length; i++) {
+            assertEquals(BatchCarrierScreen.PRESET_COLORS[i], current);
+            FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+            new CarrierSettingsC2S(CarrierSettingsC2S.Action.SET_COLOR, current | 0xFF000000, "").encode(buf);
+            CarrierSettingsC2S decoded = CarrierSettingsC2S.decode(buf);
+            assertEquals(0, buf.readableBytes());
+            current = BatchCarrierScreen.nextColor(decoded.value());
+        }
+        assertEquals(BatchCarrierScreen.PRESET_COLORS[0], current);
     }
 }

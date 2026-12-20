@@ -28,7 +28,7 @@ Only **effect reagents** with a preparation profile can be ground in the Mortar.
 - **Exact `Q = 50`:** A score of `50` matches vanilla exactly (`1.00×` duration, `32` ticks drinking).
 - **Unscaled effects:** Amplifiers, **Instant Health / Instant Damage**, **infinite durations**, **foreign `CustomPotionEffects`**, and **mixed bundles** like **Potion of the Turtle Master** keep their exact native durations (`metadata-only` for effects; drinking speed still scales).
 - **Modifiers / vanilla stands:** Adding Redstone or Glowstone caps quality at the input potion's quality. Re-brewing a graded potion on a **vanilla Brewing Stand** resets quality to `50` unless only the container changed.
-- **Modded potions:** Potions from other mods scale only if an **Effect Policy** covers their effects (Apothecary, More Potions, PotionsMaster, and RPG Potions ship policies for their scalable effects) or if the mod implements [`IEffectQualityHandler`](API.md#ieffectqualityhandler).
+- **Modded potions:** Potions from other mods scale only if an **Effect Policy** covers their effects (built-in conditional packs cover **`31+`** potion and magic mods—including Apothecary, Apotheosis, Alex's Mobs, Alex's Caves, Ars Nouveau, More Potions, PotionsMaster, RPG Potions, Brewing Refined, Floral Tonics, Iron's Spellbooks, Cyclic, Eidolon, Undergarden, Abnormals, L2 Complements, Mythic Upgrades, and more) or if the mod implements [`IEffectQualityHandler`](API.md#ieffectqualityhandler).
 
 ### Why can't I purify my potions in the Alembic?
 Check the Alembic's mode preview before pouring:
@@ -51,10 +51,10 @@ Check `config/immersive_brewing-client.toml`:
 - **Block obstruction:** If solid blocks block the authored overhead shots around the station, the camera safely falls back to your eyes and shows a one-time notice instead of clipping into walls.
 
 ### Why can't multiplayer players connect when Ponder is installed?
-**Ponder `1.0.91`'s own network channel refuses connections if only one side has Ponder installed.** If players have Ponder on their clients, install Ponder on the server too (Flywheel remains client-only). Alternatively, removing Ponder on clients works smoothly on servers without Ponder—the Notebook's Watch buttons disable gracefully while in-game Practice (`P`) stays active.
+**Ponder's own network channel refuses connections if only one side has Ponder installed (`1.0.91` on Forge `1.20.1`; `1.0.69` paired with Flywheel `1.0.7` on NeoForge `1.21.1`).** If players have Ponder on their clients, install Ponder on the server too (Flywheel remains client-only). Alternatively, removing Ponder on clients works smoothly on servers without Ponder—the Notebook's Watch buttons disable gracefully while in-game Practice (`P`) stays active.
 
 ### Why aren't my graded Tipped Arrows keeping their quality?
-Tipped Arrow quality preservation requires Immersive Brewing's override of `minecraft:tipped_arrow`. If another mod or datapack overwrites `data/minecraft/recipes/tipped_arrow.json`, crafted arrows revert to ordinary quality `50`. Run `/immersivebrewing report` or check the Brewer's Notebook **Compatibility** page to see if an override conflict was detected.
+Tipped Arrow quality preservation requires Immersive Brewing's override of `minecraft:tipped_arrow`. If another mod or datapack overwrites `data/minecraft/recipes/tipped_arrow.json` (`1.20.1`) or `data/minecraft/recipe/tipped_arrow.json` (`1.21.1`), crafted arrows revert to ordinary quality `50`. Run `/immersivebrewing report` or check the Brewer's Notebook **Compatibility** page to see if an override conflict was detected.
 
 ---
 
@@ -72,7 +72,7 @@ A job is held when a required mod, adapter version, or datapack recipe went miss
 
 When reporting an issue on the [Immersive Brewing issue tracker](https://github.com/otectus/ImmersiveBrewing/issues), please include:
 
-1. **Versions:** Minecraft (`1.20.1`), Forge version, Immersive Brewing version, and versions of Patchouli, GeckoLib, Ponder, playerAnimator, JEI, Jade, or sister/potion mods present.
+1. **Versions:** Minecraft (`1.20.1` Forge `47.4.23` with Immersive Brewing `1.4.3`, or `1.21.1` NeoForge `21.1.268` with Immersive Brewing `1.4.2`), loader version, and versions of Patchouli, GeckoLib, Ponder (`1.0.91` / `1.0.69`), Flywheel, playerAnimator, JEI, Jade, or sister/potion mods present.
 2. **Environment:** Singleplayer vs Dedicated Server, and whether client & server mod lists match.
 3. **Diagnostics (if reproducible in-world):**
    - Output of `/immersivebrewing report` (`<world>/immersive_brewing/coverage-report.txt`)

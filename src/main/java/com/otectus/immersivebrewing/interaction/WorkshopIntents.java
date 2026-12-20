@@ -92,8 +92,9 @@ public final class WorkshopIntents {
         }
         if (msg.sequence() <= budget.lastSequence) return WorkshopResult.IGNORED; // a duplicate or replayed envelope: no effect, no debit
         budget.lastSequence = msg.sequence();
-        WorkshopAction action = msg.action() < WorkshopAction.values().length ? WorkshopAction.values()[msg.action()] : null;
-        if (action == null || msg.part() > 63 || !Float.isFinite(msg.x()) || !Float.isFinite(msg.z())
+        WorkshopAction action = msg.action() >= 0 && msg.action() < WorkshopAction.values().length
+                ? WorkshopAction.values()[msg.action()] : null;
+        if (action == null || msg.part() < 0 || msg.part() > 63 || !Float.isFinite(msg.x()) || !Float.isFinite(msg.z())
                 || Math.abs(msg.x()) > MAX_COORDINATE || Math.abs(msg.z()) > MAX_COORDINATE || msg.argument() < -1 || msg.argument() > 4096
                 || msg.epoch() < 0 || msg.expected() < WorkshopIntent.NO_REVISION) {
             violation(player, budget, "malformed");

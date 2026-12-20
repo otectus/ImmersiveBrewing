@@ -2,17 +2,8 @@
   "schema_version": 1,
   "neoforge:conditions": [
     {
-      "type": "neoforge:or",
-      "values": [
-        {
-          "type": "neoforge:mod_loaded",
-          "modid": "brewing_notes"
-        },
-        {
-          "type": "neoforge:mod_loaded",
-          "modid": "sizeshiftingpotions"
-        }
-      ]
+      "type": "neoforge:mod_loaded",
+      "modid": "brewing_notes"
     }
   ],
   "priority": 95,

@@ -20,7 +20,7 @@
       },
       "phase": "infuse",
       "role": "effect",
-      "preparation_profile": "immersive_brewing:compat/brewing_notes/red_mushroom"
+      "preparation_profile": "immersive_brewing:compat/sizeshiftingpotions/red_mushroom"
     }
   ],
   "expected_output": {

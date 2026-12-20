@@ -5,6 +5,7 @@ import com.otectus.immersivebrewing.potion.BrewingMetadata;
 import com.otectus.immersivebrewing.potion.PotionContentsService;
 import com.otectus.immersivebrewing.potion.QualityInheritance;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.PotionItem;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -14,11 +15,23 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Graded potions brewed further in an ordinary brewing stand (spec 12.3).
+ * Graded potions brewed further in an ordinary brewing stand (spec 12.3). Vanilla mixing builds fresh stacks and would
+ * drop the metadata, which would also reset the purification count. Pre and Post fire synchronously inside one
+ * {@code doBrew}, so the bottles seen in Pre are matched to the results in Post: a container-only conversion (different
+ * valid container item, identical canonical contents) keeps the quality; any other change keeps lineage and
+ * purification but can not exceed the baseline.
  */
 @EventBusSubscriber(modid = ImmersiveBrewing.MOD_ID, bus = EventBusSubscriber.Bus.GAME)
 public final class StandBrewEvents {
     private static final ThreadLocal<ItemStack[]> BEFORE = new ThreadLocal<>();
+
+    public static boolean isContainerOnlyConversion(ItemStack in, ItemStack out) {
+        if (in.isEmpty() || out.isEmpty() || in.getItem() == out.getItem()) return false;
+        if (!(in.getItem() instanceof PotionItem) || !(out.getItem() instanceof PotionItem)) return false;
+        // Vanilla mixing builds a fresh stack and drops a custom name (display), so cosmetic display data is not contents.
+        return Objects.equals(PotionContentsService.potionKey(in), PotionContentsService.potionKey(out))
+                && PotionContentsService.sameContentsIgnoringDisplay(in, out);
+    }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onPre(PotionBrewEvent.Pre event) {
@@ -47,7 +60,7 @@ public final class StandBrewEvents {
             if (in == null || in.isEmpty() || out.isEmpty() || BrewingMetadata.read(out).isPresent()) continue;
             Optional<BrewingMetadata> meta = BrewingMetadata.read(in);
             if (meta.isEmpty()) continue;
-            boolean sameContents = Objects.equals(PotionContentsService.potionKey(in), PotionContentsService.potionKey(out));
+            boolean sameContents = isContainerOnlyConversion(in, out);
             BrewingMetadata.write(out, QualityInheritance.passThrough(meta.get(), sameContents));
         }
     }

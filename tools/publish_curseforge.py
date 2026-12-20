@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Uploads exactly the validated jar to CurseForge, then downloads it back and compares it (handoff 7.7; docs/RELEASING.md).
+"""Uploads exactly the validated jar to CurseForge, then downloads it back and compares it (docs/COMPATIBILITY.md).
 
 Refuses to upload unless the jar's SHA-256 is the one in the release record and the record says approved (every required
 matrix case PASS for those bytes, clean provenance). Release notes are the CHANGELOG section of the version, refused while

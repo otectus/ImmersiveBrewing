@@ -93,11 +93,7 @@ public record PotionSpec(Item item, @Nullable Holder<Potion> potion, Match match
             return false;
         }
         if (match == Match.POTION) return true;
-        ItemStack normalized = PotionContentsService.canonical(stack).copyWithCount(1);
-        normalized.remove(DataComponents.CUSTOM_NAME);
-        normalized.remove(DataComponents.ITEM_NAME);
-        normalized.remove(DataComponents.LORE);
-        return ItemStack.isSameItemSameComponents(normalized, stack(null));
+        return ItemStack.isSameItemSameComponents(PotionContentsService.canonicalWithoutDisplay(stack), stack(null));
     }
 
     /** Whether an actual output satisfies this expected-output spec, given the step's input. */
@@ -106,8 +102,11 @@ public record PotionSpec(Item item, @Nullable Holder<Potion> potion, Match match
         if (match == Match.ITEM) return true;
         Holder<Potion> expected = samePotion ? PotionContentsService.potionHolder(input).orElse(null) : potion;
         Holder<Potion> actual = PotionContentsService.potionHolder(output).orElse(null);
-        if (expected == null) return actual == null;
-        return actual != null && actual.is(expected);
+        if (expected == null ? actual != null : (actual == null || !actual.is(expected))) return false;
+        if (match == Match.POTION) return true;
+        if (!PotionContentsService.isCanonical(output)) return false;
+        if (samePotion) return PotionContentsService.sameContentsIgnoringDisplay(output, input);
+        return ItemStack.isSameItemSameComponents(PotionContentsService.canonicalWithoutDisplay(output), stack(null));
     }
 
     public void write(RegistryFriendlyByteBuf buf) {

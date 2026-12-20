@@ -1,5 +1,41 @@
 # Changelog
 
+## 1.4.2
+
+A fix release for the close-up workshop and 1.4.1. No world migration, network protocol change (still `9`) or datapack change
+is required; client and server should still run the same build.
+
+- **Part highlight no longer covers the part.** Since 1.4.0 the part under the cursor was marked by a pulsing filled box over
+  its whole volume. Under Iris/Oculus shader packs (e.g. Complementary) it was drawn as a solid, opaque block hiding the part,
+  and even without shaders it washed over the bottle, tool or liquid. The highlight is back to quiet corner brackets (full
+  outlines with `largeMarkers`), and every batch the highlight draws is flushed inside its own render stage.
+- **New client option `workshop.partFill` (default `false`):** adds a faint, steady tint inside the outline. It is skipped
+  automatically while an Iris/Oculus shader pack is active (detected through Iris's public API; no dependency).
+- **Hover volumes match the 1.4.0 models.** The Kettle's burner dial, fuel hatch (low on the firebox front) and the full-width
+  lid leaning behind the vessel, and the Alembic's mode fitting on the side of the onion head, are picked and outlined where
+  they are drawn. Part ids, server reach and obstruction rules are unchanged.
+- **Renamed graded potions keep their quality in a vanilla brewing stand.** A container-only conversion (potion to splash or
+  lingering) compared the custom name, which vanilla drops, so an anvil-renamed potion fell to baseline quality.
+- **Kettle plan list with finished bottles on the rack:** with quick finishing on, only the routes that can finish those
+  bottles in place are listed; the rest wait behind "collect the finished bottles" instead of appearing greyed out with no reason.
+- **Rack and batch staging agree on what is one batch** (bottles with unreadable metadata are never grouped with readable ones).
+- **Batch Carrier:** the item-handler capability is hidden again while automation inputs and outputs are both disabled, so
+  sorters and backpacks do not treat carriers as containers; a handler obtained earlier still re-checks both switches.
+- **Integrated servers** decode a running Kettle batch's custom reaction family only against the server's own definitions; a
+  family removed by `/reload` sends the batch to recovery instead of resolving against the client's stale synced copy.
+- **Performance:** JEI's Preparation category reuses its registry scan until the definitions or the compat switches change
+  (it rescanned every item on each catalog, definitions and recipe sync); the brewing stand's generic coverage caches are bounded.
+- **Rendering polish:**
+  - Dose cups show their reagent: the fill was drawn inside the solid cup body and never visible.
+  - Liquid meniscus (Alembic receiver, waste crock, coolant jacket, vapour, dose cups) is a single surface quad; the second
+    box sharing the liquid's sides flickered as a band under the surface.
+  - The Kettle's depth markers are lifted surface quads instead of hair-thin boxes that z-fought the liquid.
+  - Opaque apparatus boxes draw through the block atlas's fixed entity-cutout buffer, so a station no longer flushes a draw
+    call at every switch between opaque and translucent pieces.
+  - See-through supply hints map solid and cutout items to the moving-block translucent type, which Fabulous graphics keeps.
+- **Docs:** `docs/PACK_AUTHORS.md` now states that preparation workshop profiles only refine reagents whose reagent profile has
+  a `preparation` block, and how `source_profile` scopes selector-based prep profiles (behaviour since 1.4.1).
+
 ## 1.4.1
 
 - **Server-Configurable Reagents (`[reagents]` in `immersive_brewing-server.toml`):** Added authoritative, client-synced `reagents.mappings` supporting exact item IDs and `#tags`, built-in or custom reaction family assignment, preparation presets (`crystalline`, `fibrous`, `soft`, `brittle`, `liquid`, `none`) or existing reagent profile reuse, `cooling=`, `sensitivity=`, `priority=`, and `override=true`. Added `reagents.enableBuiltInCompat` and `reagents.disabledCompatMods` to toggle built-in `compat/<modid>/` integrations cleanly without disturbing user-authored datapacks. `/immersivebrewing profile <item>` and `/immersivebrewing report` report config provenance, `[operator override]`, custom family titles, and exact entry index diagnostics.
@@ -72,8 +108,7 @@ and makes Diegesis optional. No world migration is required. Includes everything
   (they could not pass since 1.3.0). The smoke test's world spawns no animals: one pushed the player out of a station's range and
   sealed a batch. The GameTests, the walkthrough and the dependency matrix also run without Diegesis: production dedicated servers
   and clients without it, two players without it, one player with it beside one without, and a client with it on a server without
-  it. Details, the item-by-item audit of Diegesis beta.14 to beta.19.4 and the validation record:
-  `docs/reports/1.3.2-diegesis-beta19.md`.
+  it. Details and compatibility context: `docs/COMPATIBILITY.md`.
 
 ## 1.3.1 — never published; included in 1.3.2
 
@@ -103,8 +138,8 @@ dependency checks and version-matrix validation. No world migration is required.
 - Release checks: the jar's dependency rows are audited against the build's declared ranges with Forge's own version rules;
   the supported Diegesis files are pinned by hash and tested with this exact jar on production servers and clients,
   including two players on a dedicated server; a scheduled check reports new Diegesis betas for testing instead of
-  accepting them unseen. The jar records its source commit and rebuilds byte for byte. Details and the validation record:
-  `docs/reports/1.3.1-dependency-compatibility.md`.
+  accepting them unseen. The jar records its source commit and rebuilds byte for byte. Details:
+  `docs/COMPATIBILITY.md`.
 
 ## 1.3.0 — published as CurseForge file 9683340
 
@@ -139,8 +174,7 @@ The published jar (SHA-256 `99ae2840b599d305037b9d3ea4ea207ecd1bff134172d02d1165
   They never touch the world or a real station.
 - Network protocol version 7: station effects carry the player who caused them, and clients report their close-up host.
   The rack now sends the same accepted effects as the other stations. Saves are unchanged.
-- Details, validation results and the checks still pending: `docs/reports/1.3.0-presentation-libraries.md`; every
-  authored asset: `docs/ASSET_MANIFEST.md`.
+- Details and pack-author asset layout: `docs/PACK_AUTHORS.md`.
 
 ## 1.2.0 — Unreleased development
 
@@ -175,7 +209,7 @@ This section describes the current development tree; it is not a release announc
   the quality formula are unchanged. Network protocol version 6 (client and server need the same build).
 - New server options `participantRange`, `coolantCapacityMb` and `coolantPerGroupMb`; new client options for the
   working view. Existing control options keep their keys with their hands-on meaning (`docs/CONFIGURATION.md`).
-- Details, validation results and limits: `docs/reports/1.2.0-hands-on-overhaul.md`.
+- Details and hands-on documentation: `docs/STATIONS_AND_BREWING.md`.
 
 Close-up workshop (the cinematic hands-on handoff, also in this development version):
 
@@ -191,7 +225,7 @@ Close-up workshop (the cinematic hands-on handoff, also in this development vers
   carried object, and batch actions pour or fill one bottle at a time at a visible pace. Supplies go in from the
   hotbar (its keys and the wheel choose what is in hand): a click places one, the batch action places the rest.
 - The liquid answers: the paddle leaves a wake, pours and doses ripple where they land and each dose arrives as
-  pieces of its own kind. Resource packs can tune this with presentation profiles (`docs/DATAPACKS.md`).
+  pieces of its own kind. Resource packs can tune this with presentation profiles (`docs/PACK_AUTHORS.md`).
 - The paddle can sweep the bottom (hold the left button, or `V`); dense sediment clears far faster that way. Batches
   set out before this change keep their original rules. With the paddle in hand, clicking the next dose cup puts the
   paddle back on its rest and lifts the cup, and clicking the rest puts the paddle down.
@@ -203,13 +237,12 @@ Close-up workshop (the cinematic hands-on handoff, also in this development vers
 - Opening a station's or the Rack's menu right after placing it no longer misplaces its contents (the client built the
   menu without the station's slots until the block entity arrived).
 - New client options `cameraStyle`, `cameraSeconds`, `closeUpFov`, `guidance` and `hands`; `cameraMode` is kept as a
-  legacy setting (`docs/CONFIGURATION.md`). Details, validation results and limits:
-  `docs/reports/1.2.0-close-up-workshop.md`.
+  legacy setting (`docs/CONFIGURATION.md`). Station usage and controls: `docs/STATIONS_AND_BREWING.md`.
 
 ## 1.1.1 — Unreleased development
 
 - Overhauled station presentation: compact layouts, shared accessibility policy, authored material/signature cues, truthful distillation routing, loading/staging guidance, and recovery-aware results.
-- Added client presentation/HUD controls, notice history narration, and expanded tooltip details. See `docs/reports/1.1.1-visual-overhaul.md` for validation limits.
+- Added client presentation/HUD controls, notice history narration, and expanded tooltip details (see `docs/CONFIGURATION.md`).
 
 ## 1.1.0 — Unreleased development
 

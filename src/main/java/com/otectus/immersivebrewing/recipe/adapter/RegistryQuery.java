@@ -99,6 +99,11 @@ public final class RegistryQuery {
         return new Result(output, false);
     }
 
+    /** Public helper for coverage tests: whether a plain NeoForge recipe matches {@code input} loosely. */
+    public static boolean isLoose(BrewingRecipe recipe, ItemStack input) {
+        return loose(recipe, input);
+    }
+
     /** Whether a plain NeoForge BrewingRecipe matched {@code input} by item alone, against the components its declared input names. */
     static boolean loose(BrewingRecipe recipe, ItemStack input) {
         if (OWN_INPUT_TEST.get(recipe.getClass())) return false;

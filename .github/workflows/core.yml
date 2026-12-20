@@ -27,8 +27,8 @@ jobs:
           python tools/generate_textures.py --project-icon --check
           python tools/generate_sounds.py --check
           python tools/check_release.py
-      - name: Clean NeoForge 1.21.1 build and unit tests
-        run: ./gradlew --no-daemon clean check
+      - name: Clean NeoForge 1.21.1 build, unit tests and GameTests (no optional jars)
+        run: ./gradlew --no-daemon clean check runGameTestServer -PwithoutOptionalMods
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -36,3 +36,5 @@ jobs:
           path: |
             build/reports/tests/
             build/libs/
+            run-gametest/logs/latest.log
+            docs/reports/gametest-coverage-report.txt

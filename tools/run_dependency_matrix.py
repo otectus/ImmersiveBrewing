@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The dependency compatibility matrix for one release candidate (docs/RELEASING.md).
+"""The dependency compatibility matrix for one release candidate (docs/COMPATIBILITY.md).
 
 The candidate is the jar already built in build/libs: it is never rebuilt here, and every result records its SHA-256.
 Cases:

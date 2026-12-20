@@ -12,12 +12,27 @@ base {
 
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 
+def gameTestDir = project.file(project.findProperty('gameTestDirectory') ?: 'run-gametest')
+
 sourceSets {
     test {
         java {
             srcDir 'src/testShared/java'
         }
     }
+    // The GameTest suite as a test-only mod (immersive_brewing_gametest) with its own datapack fixtures, loaded only by
+    // runGameTestServer. Reference players shared with the unit tests come from src/testShared. Never shipped.
+    gameTest {
+        java {
+            srcDir 'src/testShared/java'
+        }
+    }
+}
+
+configurations {
+    gameTestImplementation.extendsFrom implementation
+    gameTestCompileOnly.extendsFrom compileOnly
+    gameTestRuntimeOnly.extendsFrom runtimeOnly
 }
 
 neoForge {
@@ -28,17 +43,39 @@ neoForge {
         minecraftVersion = project.parchment_minecraft_version
     }
 
+    // Declared before the runs, which pick the mods they load.
+    mods {
+        "${mod_id}" {
+            sourceSet sourceSets.main
+        }
+        "${mod_id}_gametest" {
+            sourceSet sourceSets.gameTest
+        }
+    }
+
     runs {
         client {
             client()
             gameDirectory = project.file('run')
-            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+            loadedMods = [mods."${mod_id}"]
         }
 
         server {
             server()
             gameDirectory = project.file('run-server')
             programArgument '--nogui'
+            loadedMods = [mods."${mod_id}"]
+        }
+
+        gameTestServer {
+            type = 'gameTestServer'
+            gameDirectory = gameTestDir
+            sourceSet = sourceSets.gameTest
+            loadedMods = [mods."${mod_id}", mods."${mod_id}_gametest"]
+            systemProperty 'neoforge.enabledGameTestNamespaces', project.mod_id
+            if (project.hasProperty('apothecaryConfigFixture')) systemProperty 'immersive_brewing.apothecaryConfigFixture', 'true'
+            systemProperty 'immersive_brewing.reportDir', file('docs/reports').absolutePath
+            systemProperty 'immersive_brewing.inventoryOut', new File(gameTestDir, 'mod-inventory.json').absolutePath
         }
 
         configureEach {
@@ -47,15 +84,11 @@ neoForge {
         }
     }
 
-    mods {
-        "${mod_id}" {
-            sourceSet sourceSets.main
-        }
-    }
-
     unitTest {
         enable()
         testedMod = mods."${mod_id}"
+        // Not the GameTest mod: both carry the shared reference players (src/testShared).
+        loadedMods = [mods."${mod_id}"]
     }
 }
 
@@ -101,6 +134,8 @@ dependencies {
         runtimeOnly "maven.modrinth:playeranimator:${playeranimator_modrinth_id}"
         runtimeOnly "mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}"
     }
+
+    gameTestImplementation sourceSets.main.output
 
     testImplementation "org.junit.jupiter:junit-jupiter:${junit_version}"
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
@@ -170,6 +205,8 @@ idea {
         downloadJavadoc = true
     }
 }
+
+neoForge.addModdingDependenciesTo(sourceSets.gameTest)
 
 tasks.matching { it.name == 'runServer' }.configureEach {
     standardInput = System.in

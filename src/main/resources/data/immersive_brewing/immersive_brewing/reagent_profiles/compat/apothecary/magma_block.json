@@ -2,17 +2,8 @@
   "schema_version": 1,
   "neoforge:conditions": [
     {
-      "type": "neoforge:or",
-      "values": [
-        {
-          "type": "neoforge:mod_loaded",
-          "modid": "apothecary"
-        },
-        {
-          "type": "neoforge:mod_loaded",
-          "modid": "morepotions"
-        }
-      ]
+      "type": "neoforge:mod_loaded",
+      "modid": "apothecary"
     }
   ],
   "priority": 100,

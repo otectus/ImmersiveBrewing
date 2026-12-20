@@ -32,6 +32,7 @@ public final class ConfigEvents {
         if (server == null) {
             EffectPolicies.invalidate();
             PlanIndex.invalidate();
+            com.otectus.immersivebrewing.data.BrewingDefinitions.clientChanged.run();
             return;
         }
         server.execute(() -> {

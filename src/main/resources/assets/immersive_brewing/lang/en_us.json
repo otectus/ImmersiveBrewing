@@ -758,6 +758,8 @@
   "staging.immersive_brewing.carrier": "Carrier: none",
   "staging.immersive_brewing.carrier_missing": "The selected carrier is no longer in that inventory slot.",
   "staging.immersive_brewing.carrier_selected": "Carrier: slot %s",
+  "staging.immersive_brewing.carrier_offhand": "Carrier: offhand",
+  "staging.immersive_brewing.carrier_curios": "Carrier: Curios",
   "staging.immersive_brewing.changed": "Inventory changed. Review the refreshed preview and try again.",
   "staging.immersive_brewing.collect": "Collect batch",
   "staging.immersive_brewing.collected": "Items moved to your inventory.",

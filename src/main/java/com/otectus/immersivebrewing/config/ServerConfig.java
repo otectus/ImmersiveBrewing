@@ -286,7 +286,7 @@ public final class ServerConfig {
 
     public static boolean isCompatEnabled(String modId) {
         if (!enableBuiltInCompat()) return false;
-        if (modId == null || modId.isEmpty() || "shared".equals(modId)) return true;
+        if (modId == null || modId.isEmpty()) return true;
         return !disabledCompatMods().contains(modId.toLowerCase(Locale.ROOT));
     }
 

@@ -249,6 +249,40 @@ public final class PotionContentsService {
         return java.util.Objects.equals(canonical(a).getComponentsPatch(), canonical(b).getComponentsPatch());
     }
 
+    /** Name and lore: cosmetic display components (the Forge build's {@code display} tag), never contents. */
+    public static boolean isDisplayComponent(DataComponentType<?> type) {
+        return type == DataComponents.CUSTOM_NAME || type == DataComponents.ITEM_NAME || type == DataComponents.LORE;
+    }
+
+    /**
+     * A one-item canonical copy with cosmetic display components reset to the item's defaults (for canonical
+     * {@link com.otectus.immersivebrewing.recipe.PotionSpec} checks). Resetting rather than removing matters: lore is a
+     * default item component, so removing it would leave a removal in the patch.
+     */
+    public static ItemStack canonicalWithoutDisplay(ItemStack stack) {
+        if (stack.isEmpty()) return ItemStack.EMPTY;
+        ItemStack canon = canonical(stack);
+        return new ItemStack(canon.getItemHolder(), 1, canon.getComponentsPatch().forget(PotionContentsService::isDisplayComponent));
+    }
+
+    /** True when both stacks carry the same canonical component patch apart from display components, whatever their item. */
+    public static boolean sameContentsIgnoringDisplay(ItemStack a, ItemStack b) {
+        if (a.isEmpty() || b.isEmpty()) return a.isEmpty() && b.isEmpty();
+        return java.util.Objects.equals(canonicalWithoutDisplay(a).getComponentsPatch(), canonicalWithoutDisplay(b).getComponentsPatch());
+    }
+
+    /** True when the stack carries only its registered {@link Potion} (and optional cosmetic display components / mod metadata). */
+    public static boolean isCanonical(ItemStack stack) {
+        if (stack.isEmpty()) return false;
+        ItemStack actual = canonicalWithoutDisplay(stack);
+        Optional<Holder<Potion>> potion = potionHolder(stack);
+        ItemStack clean = potion.map(p -> PotionContents.createItemStack(stack.getItem(), p)).orElseGet(() -> new ItemStack(stack.getItem()));
+        if (ItemStack.isSameItemSameComponents(actual, clean)) return true;
+        // An explicit empty potion contents on an item without that default is still no potion at all.
+        return potion.isEmpty() && PotionContents.EMPTY.equals(actual.get(DataComponents.POTION_CONTENTS))
+                && actual.getComponentsPatch().size() == 1;
+    }
+
     /**
      * A stable 64-bit fingerprint of item id plus canonical component patch, independent of this mod's metadata and
      * of stack size. Stable across restarts, so ledgers may persist it.

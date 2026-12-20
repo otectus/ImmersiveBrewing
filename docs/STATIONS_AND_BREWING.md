@@ -59,8 +59,9 @@ The Kettle brews **1 to 6 bottles** of one potion type in a single batch and gen
 1. **Load the Kettle:**
    - **Bottle Rail (front):** `1`–`6` matching base bottles (Water Bottles, Awkward Potions, or existing potions to extend/corrupt/convert). Empty `Glass Bottles` can be filled in an idle Kettle rail by right-clicking with a **Water Bucket** (fills up to 4 bottles at `250 mB` each) or via water pipes.
    - **Dose Tray (left):** Place the reagents for your desired chain in order.
-   - **Fuel Hatch (front-left):** Place **Blaze Powder** (`20` charges each by default; `1` charge per reagent step per 3 servings).
+   - **Fuel Hatch (low on firebox front):** Place **Blaze Powder** (`20` charges each by default; `1` charge per reagent step per 3 servings). In `1.4.3+`, the ember glow sits behind the firebox grate so embers remain visible through the slits as heat rises.
    - **Paddle Rest (right):** Place a **Wooden** or **Iron Brewing Paddle**.
+   - **Lid (rear):** Full-width copper lid leaning behind the vessel when open; click (`L`) to seal the batch.
 2. **Pick or Cycle Route:** The small recipe page on the **book stand** previews what your staged supplies can brew, highlights missing items with translucent ghosts, and shows exact costs. Click the book stand to turn pages if multiple routes fit, or `Right-Click` (`K`) to open the full searchable recipe planner.
    - Plans automatically chain up to `8` steps (e.g., `Water → Awkward → Swiftness → Extended Swiftness → Splash`). Starting from an intermediate potion only charges the remaining steps.
 3. **Pour Bottles (`CHARGING`):** Lift a bottle from the rail (`Left-Click`) and click over the Kettle opening to tip it in—or `Shift+Click` (`C`) to pour all staged bottles in sequence. Pouring starts and reserves the batch.
@@ -95,11 +96,13 @@ When turning already-brewed potions into **Splash** (`Gunpowder`) or **Lingering
 2. Close the fitting and wait for the settle duration (`7` seconds by default).
 3. Collect your bottles—all original quality scores, labels, and custom tags are preserved without re-scoring.
 
+> **Finished bottles remaining on the rack (`1.4.2+`):** When finished bottles sit on the Kettle rack and `quickFinishing = true`, the Kettle plan list filters down to only the container-finishing routes that can finish those bottles in place; all other routes wait behind the `"collect the finished bottles"` prompt instead of appearing grayed out.
+
 ---
 
 ## 3. Alembic
 
-The Alembic has two modes selectable via the **Mode Fitting** on top of the charge funnel while idle (and previews the outcome of both operations before you commit):
+The Alembic has two modes selectable via the **Mode Fitting** on the side of the onion head while idle (and previews the outcome of both operations before you commit):
 
 ### Mode A: Purification (`3 → 2` or `6 → 4`)
 Purifies **3 identical, unrefined potions** (same canonical potion, same quality) into **2 higher-quality bottles** (or **6 into 4**), returning the sacrificed glass bottles (`1` or `2` bottles).

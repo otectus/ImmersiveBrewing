@@ -33,6 +33,9 @@ public record PlanListS2C(BlockPos pos, ItemStack input, int servings, @Nullable
     public static final StreamCodec<RegistryFriendlyByteBuf, PlanListS2C> STREAM_CODEC =
             StreamCodec.ofMember(PlanListS2C::encode, PlanListS2C::decode);
     public static final int MAX_ENTRIES = 256;
+    public static final int MAX_STEPS = 8;
+    public static final int MAX_COSTS = 8;
+    public static final int MAX_REMAINDERS = 32;
 
     @Override
     public Type<? extends CustomPacketPayload> type() {
@@ -44,6 +47,36 @@ public record PlanListS2C(BlockPos pos, ItemStack input, int servings, @Nullable
         this(pos,input,servings,problem,entries,0,0,0,entries.size(),false,0,"");
     }
 
+    /**
+     * Collapses display-only remainder lines when non-stackable remainders exceed {@link #MAX_REMAINDERS}
+     * (e.g., 6 servings across 6 steps), capping merged counts at 64 so the item stream codec
+     * never overflows its signed byte count.
+     */
+    public static List<ItemStack> boundDisplayRemainders(List<ItemStack> remainders) {
+        List<ItemStack> copies = new ArrayList<>();
+        for (ItemStack r : remainders) {
+            if (!r.isEmpty()) copies.add(r.copy());
+        }
+        if (copies.size() <= MAX_REMAINDERS) return List.copyOf(copies);
+        List<ItemStack> merged = new ArrayList<>();
+        for (ItemStack stack : copies) {
+            int left = stack.getCount();
+            for (ItemStack existing : merged) {
+                if (left <= 0) break;
+                if (!ItemStack.isSameItemSameComponents(existing, stack) || existing.getCount() >= 64) continue;
+                int move = Math.min(left, 64 - existing.getCount());
+                existing.grow(move);
+                left -= move;
+            }
+            while (left > 0 && merged.size() < MAX_REMAINDERS) {
+                int move = Math.min(left, 64);
+                merged.add(stack.copyWithCount(move));
+                left -= move;
+            }
+        }
+        return List.copyOf(merged);
+    }
+
     public record Step(Item reagent, KettlePhase phase, KettleSetup.Role role, ItemStack after) {}
 
     /** One reagent line: needed for this batch, loaded raw, and serving groups covered by prepared kits. */
@@ -53,6 +86,12 @@ public record PlanListS2C(BlockPos pos, ItemStack input, int servings, @Nullable
                         List<ItemStack> remainders, boolean available, @Nullable Component missing, boolean contextual, int tier,
                         int seconds, boolean qualityAffectsEffects, int servingLimit, int expectedExtraction,
                         int finishingSeconds, boolean finishReady) {
+        public Entry {
+            steps = steps.size() <= MAX_STEPS ? List.copyOf(steps) : List.copyOf(steps.subList(0, MAX_STEPS));
+            costs = costs.size() <= MAX_COSTS ? List.copyOf(costs) : List.copyOf(costs.subList(0, MAX_COSTS));
+            remainders = boundDisplayRemainders(remainders);
+        }
+
         public Entry(PlanKey key, ItemStack output, List<Step> steps, List<Cost> costs, int fuelNeeded, int fuelAvailable,
                      List<ItemStack> remainders, boolean available, Component missing, boolean contextual, int tier,
                      int seconds, boolean qualityAffectsEffects, int servingLimit, int expectedExtraction) {
@@ -75,15 +114,19 @@ public record PlanListS2C(BlockPos pos, ItemStack input, int servings, @Nullable
             Entry e = entries.get(i);
             e.key().write(buf);
             ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, e.output());
-            buf.writeByte(e.steps().size());
-            for (Step s : e.steps()) {
+            int stepCount = Math.min(MAX_STEPS, e.steps().size());
+            buf.writeByte(stepCount);
+            for (int sIdx = 0; sIdx < stepCount; sIdx++) {
+                Step s = e.steps().get(sIdx);
                 itemCodec.encode(buf, s.reagent());
                 buf.writeEnum(s.phase());
                 buf.writeEnum(s.role());
                 ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, s.after());
             }
-            buf.writeByte(e.costs().size());
-            for (Cost c : e.costs()) {
+            int costCount = Math.min(MAX_COSTS, e.costs().size());
+            buf.writeByte(costCount);
+            for (int cIdx = 0; cIdx < costCount; cIdx++) {
+                Cost c = e.costs().get(cIdx);
                 itemCodec.encode(buf, c.item());
                 buf.writeVarInt(c.needed());
                 buf.writeVarInt(c.loaded());
@@ -92,8 +135,9 @@ public record PlanListS2C(BlockPos pos, ItemStack input, int servings, @Nullable
             }
             buf.writeVarInt(e.fuelNeeded());
             buf.writeVarInt(e.fuelAvailable());
-            buf.writeByte(e.remainders().size());
-            for (ItemStack r : e.remainders()) ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, r);
+            int remCount = Math.min(MAX_REMAINDERS, e.remainders().size());
+            buf.writeByte(remCount);
+            for (int rIdx = 0; rIdx < remCount; rIdx++) ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, e.remainders().get(rIdx));
             buf.writeBoolean(e.available());
             buf.writeBoolean(e.missing() != null);
             if (e.missing() != null) ComponentSerialization.TRUSTED_STREAM_CODEC.encode(buf, e.missing());
@@ -123,13 +167,13 @@ public record PlanListS2C(BlockPos pos, ItemStack input, int servings, @Nullable
             PlanKey key = PlanKey.read(buf);
             ItemStack output = ItemStack.OPTIONAL_STREAM_CODEC.decode(buf);
             int stepCount = buf.readUnsignedByte();
-            if (stepCount > 8) throw new IllegalArgumentException("plan stepCount bounds");
+            if (stepCount > MAX_STEPS) throw new IllegalArgumentException("plan stepCount bounds");
             List<Step> steps = new ArrayList<>(stepCount);
             for (int j = 0; j < stepCount; j++) {
                 steps.add(new Step(itemCodec.decode(buf), buf.readEnum(KettlePhase.class), buf.readEnum(KettleSetup.Role.class), ItemStack.OPTIONAL_STREAM_CODEC.decode(buf)));
             }
             int costCount = buf.readUnsignedByte();
-            if (costCount > 8) throw new IllegalArgumentException("plan costCount bounds");
+            if (costCount > MAX_COSTS) throw new IllegalArgumentException("plan costCount bounds");
             List<Cost> costs = new ArrayList<>(costCount);
             for (int j = 0; j < costCount; j++) {
                 costs.add(new Cost(itemCodec.decode(buf), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readBoolean()));
@@ -137,7 +181,7 @@ public record PlanListS2C(BlockPos pos, ItemStack input, int servings, @Nullable
             int fuelNeeded = buf.readVarInt();
             int fuelAvailable = buf.readVarInt();
             int remCount = buf.readUnsignedByte();
-            if (remCount > 32) throw new IllegalArgumentException("plan remCount bounds");
+            if (remCount > MAX_REMAINDERS) throw new IllegalArgumentException("plan remCount bounds");
             List<ItemStack> remainders = new ArrayList<>(remCount);
             for (int j = 0; j < remCount; j++) remainders.add(ItemStack.OPTIONAL_STREAM_CODEC.decode(buf));
             boolean available = buf.readBoolean();

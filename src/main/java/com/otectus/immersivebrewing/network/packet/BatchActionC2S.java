@@ -22,7 +22,10 @@ public record BatchActionC2S(BlockPos pos,Action action,String plan,int count,Ba
     public void encode(FriendlyByteBuf b) { b.writeBlockPos(pos);b.writeEnum(action);b.writeUtf(plan,2048);b.writeByte(count);b.writeEnum(kits);b.writeVarInt(carrier);b.writeLong(revision); }
     public static BatchActionC2S decode(FriendlyByteBuf b) { return new BatchActionC2S(b.readBlockPos(),b.readEnum(Action.class),b.readUtf(2048),b.readUnsignedByte(),b.readEnum(BatchStaging.Kits.class),b.readVarInt(),b.readLong()); }
     public void handle(IPayloadContext ctx) {
-        ServerPlayer player = ctx.player() instanceof ServerPlayer sp ? sp : null; if(player==null||count<1||count>6||carrier< -1||carrier>=36) return;
+        ServerPlayer player = ctx.player() instanceof ServerPlayer sp ? sp : null;
+        boolean validCarrier = carrier == BatchStaging.NO_CARRIER || (carrier >= 0 && carrier < 36)
+                || carrier == BatchStaging.OFFHAND_CARRIER || carrier == BatchStaging.CURIOS_CARRIER;
+        if(player==null||count<1||count>6||!validCarrier) return;
         if(!(StationMenu.openStation(player,pos) instanceof BrewersKettleBlockEntity kettle))return;
         if(action==Action.COLLECT||action==Action.RETURN) {
             long before = BatchStaging.revision(kettle, player);

@@ -527,8 +527,12 @@ for _ore in PM_ORES:
     COMPAT_REAGENTS[f'potionsmaster:calcinated{_ore}_powder'] = (('potionsmaster',), 'crystalline', 0.05)
 
 
-def compat_reaction(item):
+def compat_reaction(item, preferred_mod=None):
     """The reaction a reagent decides on its own (contextual queries): the family of the first potion it brews."""
+    if preferred_mod in COMPAT:
+        for src, reagent, dst in COMPAT[preferred_mod][1]:
+            if reagent == item:
+                return compat_family(preferred_mod, dst)
     for mod, (_, mixes, _) in COMPAT.items():
         for src, reagent, dst in mixes:
             if reagent == item:
@@ -536,20 +540,21 @@ def compat_reaction(item):
     raise KeyError(item)
 
 
-def compat_profile_id(item):
+def compat_profile_id(item, mod=None):
     mods = COMPAT_REAGENTS[item][0]
-    return f'{MOD}:compat/{mods[0] if len(mods) == 1 else "shared"}/{item.split(":")[1]}'
+    owner = mod if mod in mods else mods[0]
+    return f'{MOD}:compat/{owner}/{item.split(":")[1]}'
 
 
-def compat_reagent_profile(item):
-    mods, mode, cooling = COMPAT_REAGENTS[item]
-    out = {'schema_version': 1, 'conditions': mod_loaded(*mods), 'priority': 100, 'selector': {'items': [item]}}
+def compat_reagent_profile(item, mod, priority=100):
+    _, mode, cooling = COMPAT_REAGENTS[item]
+    out = {'schema_version': 1, 'conditions': mod_loaded(mod), 'priority': priority, 'selector': {'items': [item]}}
     sensitivity = 1.0
     if mode:
         duration, endpoint, limit, overwork, sensitivity = PREP[mode]
         out['preparation'] = {'mode': mode, 'duration_ticks': duration, 'endpoint': endpoint, 'pressure_limit': limit,
                               'overwork_threshold': overwork}
-    out['reaction'] = {'profile': f'{MOD}:{compat_reaction(item)}', 'addition_cooling': cooling, 'foam_sensitivity': sensitivity}
+    out['reaction'] = {'profile': f'{MOD}:{compat_reaction(item, mod)}', 'addition_cooling': cooling, 'foam_sensitivity': sensitivity}
     return out
 
 
@@ -566,7 +571,7 @@ def compat_infusion(mod, src, reagent, dst, container):
     step = {'reagent': {'item': reagent}, 'phase': phase, 'role': rl}
     if rl in ('effect', 'corruption'):
         if reagent in COMPAT_REAGENTS and COMPAT_REAGENTS[reagent][1]:
-            step['preparation_profile'] = compat_profile_id(reagent)
+            step['preparation_profile'] = compat_profile_id(reagent, mod)
         elif reagent.removeprefix('minecraft:') in PREPARABLE:
             step['preparation_profile'] = f'{MOD}:{reagent.removeprefix("minecraft:")}'
     return {'conditions': mod_loaded(mod), 'type': f'{MOD}:infusion', 'schema_version': 1, 'adapter': f'{MOD}:forge_registry',
@@ -1310,7 +1315,9 @@ def compat_files():
             out[DATA / f'recipes/compat/{mod}/{kind}.json'] = recipe
         out[DATA / f'{MOD}/effect_policies/compat/{mod}.json'] = compat_effect_policy(mod)
     for item in COMPAT_REAGENTS:
-        out[DATA / f'{MOD}/reagent_profiles/{compat_profile_id(item).split(":")[1]}.json'] = compat_reagent_profile(item)
+        for idx, mod in enumerate(COMPAT_REAGENTS[item][0]):
+            out[DATA / f'{MOD}/reagent_profiles/{compat_profile_id(item, mod).split(":")[1]}.json'] = compat_reagent_profile(
+                item, mod, 100 - idx)
 
     # Conditional Apothecary + Iron's Spellbooks routes
     both = mods_all_loaded('apothecary', 'irons_spellbooks')
@@ -1337,18 +1344,19 @@ def compat_files():
 
     # Extended 1.4.1 mod packs under compat/<modid>/
     for item, (mods, mode, fam, cooling, prio, extra_cond) in EXTENDED_REAGENTS.items():
-        pid = f'compat/{mods[0]}/{item.split(":")[1]}'
-        conds = mod_loaded(*mods) + (extra_cond or [])
-        prof = {'schema_version': 1, 'conditions': conds, 'priority': prio, 'selector': {'items': [item]}}
-        sens = 1.0
-        if mode:
-            dur, endp, lim, over, sens = PREP[mode]
-            prof['preparation'] = {'mode': mode, 'duration_ticks': dur, 'endpoint': endp,
-                                   'pressure_limit': lim, 'overwork_threshold': over}
-        prof['reaction'] = {'profile': f'{MOD}:{fam}', 'addition_cooling': cooling, 'foam_sensitivity': sens}
-        p_path = DATA / f'{MOD}/reagent_profiles/{pid}.json'
-        assert p_path not in out, p_path
-        out[p_path] = prof
+        for idx, mod in enumerate(mods):
+            pid = f'compat/{mod}/{item.split(":")[1]}'
+            conds = mod_loaded(mod) + (extra_cond or [])
+            prof = {'schema_version': 1, 'conditions': conds, 'priority': prio - idx, 'selector': {'items': [item]}}
+            sens = 1.0
+            if mode:
+                dur, endp, lim, over, sens = PREP[mode]
+                prof['preparation'] = {'mode': mode, 'duration_ticks': dur, 'endpoint': endp,
+                                       'pressure_limit': lim, 'overwork_threshold': over}
+            prof['reaction'] = {'profile': f'{MOD}:{fam}', 'addition_cooling': cooling, 'foam_sensitivity': sens}
+            p_path = DATA / f'{MOD}/reagent_profiles/{pid}.json'
+            assert p_path not in out, p_path
+            out[p_path] = prof
 
     for mod, (containers, mixes, _) in EXTENDED_COMPAT.items():
         for container in containers:
@@ -1357,10 +1365,11 @@ def compat_files():
                 step = {'reagent': {'item': reagent}, 'phase': phase, 'role': rl}
                 if rl in ('effect', 'corruption'):
                     if reagent in EXTENDED_REAGENTS and EXTENDED_REAGENTS[reagent][1]:
-                        owner = EXTENDED_REAGENTS[reagent][0][0]
+                        mods = EXTENDED_REAGENTS[reagent][0]
+                        owner = mod if mod in mods else mods[0]
                         step['preparation_profile'] = f'{MOD}:compat/{owner}/{reagent.split(":")[1]}'
                     elif reagent in COMPAT_REAGENTS and COMPAT_REAGENTS[reagent][1]:
-                        step['preparation_profile'] = compat_profile_id(reagent)
+                        step['preparation_profile'] = compat_profile_id(reagent, mod)
                     elif reagent.removeprefix('minecraft:') in PREPARABLE:
                         step['preparation_profile'] = f'{MOD}:{reagent.removeprefix("minecraft:")}'
                 prefix = 'water_' if src == WATER else (src.split(':')[1] + '__')
@@ -1383,7 +1392,8 @@ def compat_files():
         if prep_prof:
             step['preparation_profile'] = prep_prof
         elif 'item' in reag and reag['item'] in EXTENDED_REAGENTS and EXTENDED_REAGENTS[reag['item']][1]:
-            owner = EXTENDED_REAGENTS[reag['item']][0][0]
+            mods = EXTENDED_REAGENTS[reag['item']][0]
+            owner = mod if mod in mods else mods[0]
             step['preparation_profile'] = f'{MOD}:compat/{owner}/{reag["item"].split(":")[1]}'
         path = DATA / f'recipes/compat/{rel}.json'
         assert path not in out, path
@@ -1478,6 +1488,7 @@ TAGS = {
 }
 VANILLA_TAGS = {
     'blocks/mineable/pickaxe': [f'{MOD}:apothecary_mortar', f'{MOD}:brewers_kettle', f'{MOD}:alembic'],
+    'blocks/mineable/axe': [f'{MOD}:apothecary_rack'],
 }
 
 STATIONS = ['apothecary_mortar', 'brewers_kettle', 'alembic']

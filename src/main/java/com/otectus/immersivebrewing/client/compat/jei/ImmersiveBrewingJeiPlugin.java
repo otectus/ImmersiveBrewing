@@ -1,11 +1,16 @@
 package com.otectus.immersivebrewing.client.compat.jei;
 
 import com.otectus.immersivebrewing.ImmersiveBrewing;
+import com.otectus.immersivebrewing.client.ServerCatalog;
+import com.otectus.immersivebrewing.config.ServerConfig;
 import com.otectus.immersivebrewing.data.BrewingDefinitions;
 import com.otectus.immersivebrewing.data.ReagentProfile;
+import com.otectus.immersivebrewing.integration.PotionMods;
 import com.otectus.immersivebrewing.item.KitData;
+import com.otectus.immersivebrewing.recipe.DistillationRecipe;
 import com.otectus.immersivebrewing.recipe.InfusionRecipe;
 import com.otectus.immersivebrewing.recipe.PlanIndex;
+import com.otectus.immersivebrewing.recipe.ReclamationRecipe;
 import com.otectus.immersivebrewing.registry.ModItems;
 import com.otectus.immersivebrewing.registry.ModRecipeTypes;
 import mezz.jei.api.IModPlugin;
@@ -13,6 +18,8 @@ import mezz.jei.api.JeiPlugin;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.ingredients.subtypes.ISubtypeInterpreter;
 import mezz.jei.api.ingredients.subtypes.UidContext;
+import mezz.jei.api.recipe.IRecipeManager;
+import mezz.jei.api.recipe.RecipeType;
 import mezz.jei.api.registration.IRecipeCatalystRegistration;
 import mezz.jei.api.registration.IRecipeCategoryRegistration;
 import mezz.jei.api.registration.IRecipeRegistration;
@@ -24,14 +31,19 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.RecipeHolder;
 import net.minecraft.world.item.crafting.RecipeManager;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * JEI (spec 18): Preparation, Brewing, Distillation and Reclamation categories built from the synced recipes and
@@ -42,10 +54,24 @@ import java.util.Map;
 @JeiPlugin
 public class ImmersiveBrewingJeiPlugin implements IModPlugin {
     private static final ResourceLocation UID = ImmersiveBrewing.id("jei_plugin");
+    private record PrepKey(Item item, ReagentProfile profile) {}
+
     private final Map<ResourceLocation, PlanIndex.Status> statuses = new HashMap<>();
+    /** 1.21 recipes carry no id of their own; the categories and the transfer handler read it here. */
     private final Map<InfusionRecipe, ResourceLocation> recipeIds = new IdentityHashMap<>();
+    private final Map<PrepKey, PreparationCategory.Entry> prepCache = new HashMap<>();
+    private final Set<InfusionRecipe> knownBrewing = new HashSet<>();
+    private final Set<PreparationCategory.Entry> knownPrep = new HashSet<>();
+    private final Set<DistillationRecipe> knownDistill = new HashSet<>();
+    private final Set<ReclamationRecipe> knownReclaim = new HashSet<>();
+    private List<InfusionRecipe> visibleBrewing = List.of();
+    private List<PreparationCategory.Entry> visiblePrep = List.of();
+    private List<DistillationRecipe> visibleDistill = List.of();
+    private List<ReclamationRecipe> visibleReclaim = List.of();
     private mezz.jei.api.runtime.IJeiRuntime runtime;
-    private List<InfusionRecipe> visible=List.of();
+    private boolean listenerRegistered;
+    private List<PreparationCategory.Entry> prepComputed;
+    private String prepComputedFor;
 
     @Override
     public ResourceLocation getPluginUid() {
@@ -74,39 +100,103 @@ public class ImmersiveBrewingJeiPlugin implements IModPlugin {
                 new ReclamationCategory(helper));
     }
 
+    private static boolean compatEnabled(ResourceLocation id) {
+        String mod = PotionMods.compatModOf(id);
+        return mod == null || ServerConfig.isCompatEnabled(mod);
+    }
+
+    private List<InfusionRecipe> computeBrewing(RecipeManager recipes, BrewingDefinitions defs) {
+        statuses.clear();
+        if (ServerConfig.disabled()) return List.of();
+        List<InfusionRecipe> shown = new ArrayList<>();
+        for (RecipeHolder<InfusionRecipe> holder : recipes.getAllRecipesFor(ModRecipeTypes.INFUSION.get())) {
+            InfusionRecipe recipe = holder.value();
+            ResourceLocation id = holder.id();
+            if (defs.exclusions().excludesRecipe(id) || !compatEnabled(id)) continue;
+            PlanIndex.Entry entry = ServerCatalog.entry(id);
+            if (entry == null || entry.status() == PlanIndex.Status.UNSUPPORTED || entry.status() == PlanIndex.Status.EXCLUDED) continue;
+            statuses.put(id, entry.status());
+            // Kept for recipes hidden later: JEI still holds those instances. Cleared when JEI re-registers.
+            recipeIds.put(recipe, id);
+            shown.add(recipe);
+        }
+        shown.sort(Comparator.comparing(r -> String.valueOf(recipeIds.get(r))));
+        return List.copyOf(shown);
+    }
+
+    private List<PreparationCategory.Entry> computePreparation(BrewingDefinitions defs) {
+        if (ServerConfig.disabled()) return List.of();
+        // Walking the whole item registry is the expensive part of a refresh, and refreshes fire on every catalog,
+        // definitions and recipe sync: reuse the last result while the definitions and the compat switches are unchanged.
+        String key = defs.generation() + "|" + System.identityHashCode(defs) + "|" + ServerConfig.enableBuiltInCompat() + "|"
+                + new java.util.TreeSet<>(ServerConfig.disabledCompatMods());
+        if (key.equals(prepComputedFor) && prepComputed != null) return prepComputed;
+        List<PreparationCategory.Entry> out = new ArrayList<>();
+        var items = BuiltInRegistries.ITEM.entrySet().stream()
+                .filter(e -> e.getValue() != Items.AIR)
+                .sorted(Comparator.comparing(e -> e.getKey().location().toString()))
+                .toList();
+        for (var e : items) {
+            Item item = e.getValue();
+            var choice = defs.reagentProfile(item, null, null);
+            if (choice == null || choice.value().preparation() == null || !compatEnabled(choice.value().id())) continue;
+            ReagentProfile profile = choice.value();
+            out.add(prepCache.computeIfAbsent(new PrepKey(item, profile), k -> new PreparationCategory.Entry(new ItemStack(k.item()), k.profile())));
+        }
+        prepComputed = List.copyOf(out);
+        prepComputedFor = key;
+        return prepComputed;
+    }
+
+    private static List<DistillationRecipe> computeDistillation(RecipeManager recipes, BrewingDefinitions defs) {
+        if (ServerConfig.disabled() || !ServerConfig.get(ServerConfig.ALLOW_PURIFICATION)) return List.of();
+        return recipes.getAllRecipesFor(ModRecipeTypes.DISTILLATION.get()).stream()
+                .filter(h -> !defs.exclusions().excludesRecipe(h.id()) && compatEnabled(h.id()))
+                .sorted(Comparator.comparing(h -> h.id().toString()))
+                .map(RecipeHolder::value)
+                .toList();
+    }
+
+    private static List<ReclamationRecipe> computeReclamation(RecipeManager recipes, BrewingDefinitions defs) {
+        if (ServerConfig.disabled() || !ServerConfig.get(ServerConfig.ALLOW_RECLAMATION)) return List.of();
+        return recipes.getAllRecipesFor(ModRecipeTypes.RECLAMATION.get()).stream()
+                .filter(h -> !defs.exclusions().excludesRecipe(h.id()) && compatEnabled(h.id()))
+                .sorted(Comparator.comparing(h -> h.id().toString()))
+                .map(RecipeHolder::value)
+                .toList();
+    }
+
     @Override
     public void registerRecipes(IRecipeRegistration registration) {
         var level = Minecraft.getInstance().level;
         if (level == null) return;
         RecipeManager recipes = level.getRecipeManager();
         BrewingDefinitions defs = BrewingDefinitions.client();
-        statuses.clear();
+        knownBrewing.clear();
+        knownPrep.clear();
+        knownDistill.clear();
+        knownReclaim.clear();
         recipeIds.clear();
-        List<InfusionRecipe> shown = new ArrayList<>();
-        for (RecipeHolder<InfusionRecipe> holder : recipes.getAllRecipesFor(ModRecipeTypes.INFUSION.get())) {
-            InfusionRecipe recipe = holder.value();
-            PlanIndex.Entry entry = com.otectus.immersivebrewing.client.ServerCatalog.entry(holder.id());
-            if (entry == null || entry.status() == PlanIndex.Status.UNSUPPORTED || entry.status() == PlanIndex.Status.EXCLUDED) continue;
-            statuses.put(holder.id(), entry.status());
-            recipeIds.put(recipe, holder.id());
-            shown.add(recipe);
-        }
-        shown.sort(java.util.Comparator.comparing(r -> String.valueOf(recipeIds.get(r))));
-        registration.addRecipes(BrewingCategory.TYPE, shown);
-        visible=List.copyOf(shown);
-        List<PreparationCategory.Entry> preparation = new ArrayList<>();
-        for (ReagentProfile profile : defs.reagentProfiles()) {
-            if (profile.preparation() == null) continue;
-            for (ResourceLocation id : profile.selector().ids()) {
-                Item item = BuiltInRegistries.ITEM.getOptional(id).orElse(null);
-                if (item != null && !defs.exclusions().excludesItem(item)) preparation.add(new PreparationCategory.Entry(new ItemStack(item), profile));
-            }
-        }
-        registration.addRecipes(PreparationCategory.TYPE, preparation);
-        registration.addRecipes(DistillationCategory.TYPE, recipes.getAllRecipesFor(ModRecipeTypes.DISTILLATION.get()).stream()
-                .filter(h -> !defs.exclusions().excludesRecipe(h.id())).map(RecipeHolder::value).toList());
-        registration.addRecipes(ReclamationCategory.TYPE, recipes.getAllRecipesFor(ModRecipeTypes.RECLAMATION.get()).stream()
-                .filter(h -> !defs.exclusions().excludesRecipe(h.id())).map(RecipeHolder::value).toList());
+        prepCache.clear();
+        prepComputed = null;
+        prepComputedFor = null;
+
+        visibleBrewing = computeBrewing(recipes, defs);
+        knownBrewing.addAll(visibleBrewing);
+        registration.addRecipes(BrewingCategory.TYPE, visibleBrewing);
+
+        visiblePrep = computePreparation(defs);
+        knownPrep.addAll(visiblePrep);
+        registration.addRecipes(PreparationCategory.TYPE, visiblePrep);
+
+        visibleDistill = computeDistillation(recipes, defs);
+        knownDistill.addAll(visibleDistill);
+        registration.addRecipes(DistillationCategory.TYPE, visibleDistill);
+
+        visibleReclaim = computeReclamation(recipes, defs);
+        knownReclaim.addAll(visibleReclaim);
+        registration.addRecipes(ReclamationCategory.TYPE, visibleReclaim);
+
         info(registration, ModItems.BREWERS_KETTLE.get(), "kettle");
         info(registration, ModItems.APOTHECARY_MORTAR.get(), "mortar");
         info(registration, ModItems.ALEMBIC.get(), "alembic");
@@ -135,34 +225,76 @@ public class ImmersiveBrewingJeiPlugin implements IModPlugin {
 
     @Override
     public void onRuntimeAvailable(mezz.jei.api.runtime.IJeiRuntime runtime) {
-        this.runtime=runtime;
-        com.otectus.immersivebrewing.client.ServerCatalog.changed=this::refresh;
-        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(this::recipesUpdated);
-        refresh();
-        java.util.Map<String, Long> counts = new java.util.LinkedHashMap<>();
-        for (mezz.jei.api.recipe.RecipeType<?> type : List.of(BrewingCategory.TYPE, PreparationCategory.TYPE, DistillationCategory.TYPE, ReclamationCategory.TYPE)) {
-            counts.put(type.getUid().getPath(), runtime.getRecipeManager().createRecipeLookup(type).get().count());
+        this.runtime = runtime;
+        ServerCatalog.changed = () -> Minecraft.getInstance().execute(this::refresh);
+        BrewingDefinitions.clientChanged = () -> Minecraft.getInstance().execute(this::refresh);
+        if (!listenerRegistered) {
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(this::recipesUpdated);
+            listenerRegistered = true;
         }
-        JeiStatus.record(counts);
+        refresh();
     }
 
-    private void recipesUpdated(net.neoforged.neoforge.client.event.RecipesUpdatedEvent event) { refresh(); }
+    @Override
+    public void onRuntimeUnavailable() {
+        this.runtime = null;
+        JeiStatus.record(Map.of());
+    }
+
+    private void recipesUpdated(net.neoforged.neoforge.client.event.RecipesUpdatedEvent event) {
+        // A reload can change item tags, which reagent profiles may select by.
+        prepComputed = null;
+        prepComputedFor = null;
+        refresh();
+    }
+
+    private static <T> List<T> syncCategory(IRecipeManager manager, RecipeType<T> type, Set<T> known,
+                                            List<T> currentVisible, List<T> desired) {
+        Set<T> visibleSet = new HashSet<>(currentVisible);
+        Set<T> desiredSet = new HashSet<>(desired);
+        List<T> toHide = new ArrayList<>();
+        for (T entry : currentVisible) {
+            if (!desiredSet.contains(entry)) toHide.add(entry);
+        }
+        if (!toHide.isEmpty()) manager.hideRecipes(type, toHide);
+
+        List<T> toAdd = new ArrayList<>();
+        List<T> toUnhide = new ArrayList<>();
+        for (T entry : desired) {
+            if (known.add(entry)) {
+                toAdd.add(entry);
+            } else if (!visibleSet.contains(entry)) {
+                toUnhide.add(entry);
+            }
+        }
+        if (!toAdd.isEmpty()) manager.addRecipes(type, toAdd);
+        if (!toUnhide.isEmpty()) manager.unhideRecipes(type, toUnhide);
+        return List.copyOf(desired);
+    }
 
     private void refresh() {
-        var level=Minecraft.getInstance().level;
-        if(runtime==null||level==null)return;
-        var manager=runtime.getRecipeManager();
-        manager.hideRecipes(BrewingCategory.TYPE,visible);
-        List<InfusionRecipe> next=new ArrayList<>(); statuses.clear(); recipeIds.clear();
-        for(var holder:level.getRecipeManager().getAllRecipesFor(ModRecipeTypes.INFUSION.get())) {
-            var recipe = holder.value();
-            var entry=com.otectus.immersivebrewing.client.ServerCatalog.entry(holder.id());
-            if(entry==null||entry.status()==PlanIndex.Status.UNSUPPORTED||entry.status()==PlanIndex.Status.EXCLUDED)continue;
-            statuses.put(holder.id(),entry.status()); recipeIds.put(recipe, holder.id()); next.add(recipe);
-            if(!visible.contains(recipe)) manager.addRecipes(BrewingCategory.TYPE,List.of(recipe));
+        var level = Minecraft.getInstance().level;
+        if (runtime == null || level == null) {
+            JeiStatus.record(Map.of());
+            return;
         }
-        manager.unhideRecipes(BrewingCategory.TYPE,next); visible=List.copyOf(next);
-        java.util.Map<String,Long> counts=new java.util.LinkedHashMap<>(JeiStatus.counts());
-        counts.put("brewing",(long)visible.size()); JeiStatus.record(counts);
+        RecipeManager recipes = level.getRecipeManager();
+        BrewingDefinitions defs = BrewingDefinitions.client();
+        IRecipeManager manager = runtime.getRecipeManager();
+
+        visibleBrewing = syncCategory(manager, BrewingCategory.TYPE, knownBrewing, visibleBrewing, computeBrewing(recipes, defs));
+        visiblePrep = syncCategory(manager, PreparationCategory.TYPE, knownPrep, visiblePrep, computePreparation(defs));
+        visibleDistill = syncCategory(manager, DistillationCategory.TYPE, knownDistill, visibleDistill, computeDistillation(recipes, defs));
+        visibleReclaim = syncCategory(manager, ReclamationCategory.TYPE, knownReclaim, visibleReclaim, computeReclamation(recipes, defs));
+
+        if (!ServerCatalog.ready() || defs.generation() <= 0) {
+            JeiStatus.record(Map.of());
+            return;
+        }
+        Map<String, Long> counts = new LinkedHashMap<>();
+        for (RecipeType<?> type : List.of(BrewingCategory.TYPE, PreparationCategory.TYPE, DistillationCategory.TYPE, ReclamationCategory.TYPE)) {
+            counts.put(type.getUid().getPath(), manager.createRecipeLookup(type).get().count());
+        }
+        JeiStatus.record(counts);
     }
 }

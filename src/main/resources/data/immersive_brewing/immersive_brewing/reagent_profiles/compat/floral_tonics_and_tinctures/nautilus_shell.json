@@ -2,17 +2,8 @@
   "schema_version": 1,
   "neoforge:conditions": [
     {
-      "type": "neoforge:or",
-      "values": [
-        {
-          "type": "neoforge:mod_loaded",
-          "modid": "floral_tonics_and_tinctures"
-        },
-        {
-          "type": "neoforge:mod_loaded",
-          "modid": "eidolon"
-        }
-      ]
+      "type": "neoforge:mod_loaded",
+      "modid": "floral_tonics_and_tinctures"
     }
   ],
   "priority": 95,
