@@ -25,4 +25,4 @@ Read these in order when starting out; each page stands on its own as a referenc
 
 | Page | What it covers |
 | --- | --- |
-| [Java & Modder API](API.md) | Public API v1 registration (`BrewingAdapter`, `IEffectQualityHandler`), incremental catalog queries, Forge events, NBT schema |
+| [Java & Modder API](API.md) | Public API v1 registration (`BrewingAdapter`, `IEffectQualityHandler`), incremental catalog queries, Forge/NeoForge events, NBT & `ModDataComponents` schema |

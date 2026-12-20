@@ -1,10 +1,10 @@
 # Configuration
 
-Immersive Brewing splits its configuration into three Forge TOML files created after the corresponding side launches once:
+Immersive Brewing splits its configuration into three Forge / NeoForge TOML files created after the corresponding side launches once:
 
 | Scope | File Location | Managed By | Reload & Sync Behavior |
 | --- | --- | --- | --- |
-| **Server** | `<world>/serverconfig/immersive_brewing-server.toml` | World / Server operator | Reloaded live by Forge when edited; invalidates effect-policy and plan caches automatically and syncs values to connected clients. New batches read updated settings; active jobs keep their snapshotted parameters. |
+| **Server** | `<world>/serverconfig/immersive_brewing-server.toml` | World / Server operator | Reloaded live by Forge / NeoForge when edited; invalidates effect-policy and plan caches automatically and syncs values to connected clients. New batches read updated settings; active jobs keep their snapshotted parameters. |
 | **Client** | `config/immersive_brewing-client.toml` | Each player | Live controls, camera, HUD, audio, and accessibility preferences. Can never change server validation or quality scores (except `assistance.requestAssist`, which asks the server within server caps). |
 | **Common** | `config/immersive_brewing-common.toml` | Pack / Instance | Optional sister-mod recipe/integration switches evaluated during startup and datapack load. Restart recommended after changes (run `/reload` for recipe conditions). |
 
@@ -136,7 +136,7 @@ To add Mortar grinding and Kettle reaction handling for Alex's Mobs' Bear Fur (`
   5. **Tag** layer (`tags` in datapacks and `#tag` config mappings without `override=true`)
   6. **Namespace** layer (`namespaces` in datapacks)
 - **What wins on overlaps:** An exact item datapack profile beats a non-override `#tag` config mapping (`ID > TAG`), while `override=true` on a config mapping beats datapack recipe/ID/tag/namespace layers (unless a recipe step explicitly pins `preparation_profile`).
-- **Preparation vs. Chemistry:** Mapping an item makes it grindable in the Mortar and defines how its Kettle reaction behaves, **without inventing recipes**. A Kettle step still requires a real transformation registered in the active brewing adapter (see [alternate ingredient walkthrough](examples/1.4.1/alternate_ingredient_guide.md)). Ready-to-copy server config and custom family files live in [`docs/examples/1.4.1/`](examples/1.4.1/custom_family_pack/README.md).
+- **Preparation vs. Chemistry:** Mapping an item makes it grindable in the Mortar and defines how its Kettle reaction behaves, **without inventing recipes**. A Kettle step still requires a real transformation registered in the active brewing adapter (see `docs/examples/1.4.1/alternate_ingredient_guide.md` in the repository). Ready-to-copy server config and custom family files live under `docs/examples/1.4.1/custom_family_pack/`.
 
 ---
 
@@ -177,7 +177,7 @@ To add Mortar grinding and Kettle reaction handling for Alex's Mobs' Bear Fur (`
 | Key | Default | Allowed | Effect |
 | --- | --- | --- | --- |
 | `display.palette` | `STANDARD` | `STANDARD`, `HIGH_CONTRAST`, `COLORBLIND_SAFE` | Color palette for indicators and UI accents (text/shape cues always remain visible). |
-| `display.largeMarkers` | `false` | boolean | Enlarges apparatus markers and target band indicators. |
+| `display.largeMarkers` | `false` | boolean | Enlarges apparatus markers (`markerThickness = 3` vs `1`), increases meter pointer size (`4` vs `3` px), and upgrades hovered part outlines from corner brackets to full bounding-box outlines. |
 | `display.reducedMotion` | `false` | boolean | Calms liquid/rig motion, disables screen shake, turns `AUTO` camera to `INSTANT`, and calms body poses. |
 | `display.screenShake` | `false` | boolean | Optional subtle shake on boiling over / burner flares (overridden by `reducedMotion`). |
 | `display.particleDensity` | `1.0` | `0.0–1.0` | Multiplier on station particle emission (`0` disables). |
@@ -211,7 +211,7 @@ To add Mortar grinding and Kettle reaction handling for Alex's Mobs' Bear Fur (`
 | Key | Default | Allowed | Effect |
 | --- | --- | --- | --- |
 | `integrations.smithing` | `true` | boolean | Enables the **Immersive Smithing** iron paddle recipe (disables crafting fallback when Immersive Smithing is loaded). |
-| `integrations.tanning` | `true` | boolean | Enables the **Immersive Tanning** Strapped Batch Carrier recipe (`#forge:leather`). |
+| `integrations.tanning` | `true` | boolean | Enables the **Immersive Tanning** Strapped Batch Carrier recipe (`#forge:leather` on `1.20.1`; `#c:leathers` on `1.21.1`). |
 | `integrations.enchanting` | `true` | boolean | Allows wooden and iron brewing paddles to accept **Unbreaking** and **Mending** at enchanting tables, anvils, and Immersive Enchanting / Immersive Enchantment rituals. |
 
 ---

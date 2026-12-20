@@ -8,6 +8,8 @@ Immersive Brewing integrates tightly with Patchouli, Ponder, JEI, Jade, and vani
 
 You receive the **Brewer's Notebook** (`immersive_brewing:brewers_notebook`) automatically once when you craft or pick up an **Apothecary's Mortar** or **Brewer's Kettle**, or you can craft one anytime from `Book + Glass Bottle`.
 
+![Open Brewer's Notebook guide explaining station fundamentals on parchment pages](/screenshots/docs/immersive-brewing/brewers-notebook-guide.webp "In-game Brewer's Notebook chronicles reaction hints, workstation tips, and discovered brews.")
+
 - **Hold a brewed potion in the other hand + `Right-Click`:** Opens the **Label Editor** (`48`-char label, `120`-char note).
 - **Empty off-hand + `Right-Click`:** Opens the **Patchouli Reference Book** (or the classic operational workspace if `display.notebookClassic = true`).
 - **Inside a Station Working View (`J`):** Jumps straight to the chapter covering the station and state in front of you. If a batch is actively running, the game asks whether to **1. Seal the batch and read** or **2. Keep the batch running while reading** (your held tool is placed down; helpers are unaffected; closing the book returns you to the working view).
@@ -20,8 +22,10 @@ Accessible from the book's **Workspace** buttons (or directly with `notebookClas
 - **Searchable Recipe Catalog:** Searches every server-validated brewing route, shows exact reagent counts, fuel charges, and returned containers for `1–6` servings, and lets you stage supplies from your inventory, open Kettle, or a Batch Carrier.
 - **Favorites & Pinned Checklist:** Star frequently brewed routes so they sort first at the Kettle and optionally pin a supply checklist to your HUD (`display.pinnedHudAnchor`, `pinnedHudCompact`, etc.).
 - **Batch Journal (`32` entries):** Tracks recent completions with component breakdowns (Extraction, Control, Heat %, Circulation %, Additions %) and a single actionable improvement tip targeting your largest score loss.
-- **Compatibility Report:** Displays server-authoritative status (`SUPPORTED`, `METADATA_ONLY`, `EXCLUDED`, `UNSUPPORTED`) and warns if another datapack overwrote `minecraft:tipped_arrow`.
+- **Compatibility Report:** Displays server-authoritative status (`SUPPORTED`, `METADATA_ONLY`, `EXCLUDED`, `UNSUPPORTED`) and warns if another datapack overwrote `minecraft:tipped_arrow` (`data/minecraft/recipes/tipped_arrow.json` on `1.20.1`; `data/minecraft/recipe/tipped_arrow.json` on `1.21.1`).
 - **Free Practice Launcher:** Launch guided practice sessions for Preparation, Brewing, or Distillation.
+
+![Brewer's Notebook catalog view displaying unlocked potion trees and reaction families](/screenshots/docs/immersive-brewing/brewers-notebook-recipe-catalog.webp "Search discovered recipes and check reaction heat bands right inside the Notebook.")
 
 ### Free Practice Mode
 Press **`P`** in any idle station's working view—or use `/immersivebrewing practice preparation|brewing|distillation`—to run a **client-only Practice session** at a real station.
@@ -64,7 +68,7 @@ When Jade is installed, looking at stations shows live, server-synced details (h
 
 ## Automation & Redstone
 
-Hoppers, pipes, and fluid conduits interact strictly with **idle, public slots**. Materials belonging to an active, sealed, or recovery job ledger are locked out of public slots and cannot be extracted mid-batch. Automation can be globally gated in server config via `batches.allowAutomationInputs` and `batches.allowAutomationOutputs`.
+Hoppers, pipes, and fluid conduits interact strictly with **idle, public slots**. Materials belonging to an active, sealed, or recovery job ledger are locked out of public slots and cannot be extracted mid-batch. Automation can be globally gated in server config via `batches.allowAutomationInputs` and `batches.allowAutomationOutputs`. When both `allowAutomationInputs` and `allowAutomationOutputs` are `false`, **Batch Carriers** also hide their item-handler capability so sorters and backpacks do not treat carriers as containers (and any previously obtained handler re-checks both switches).
 
 ### Item & Fluid Face Rules
 
