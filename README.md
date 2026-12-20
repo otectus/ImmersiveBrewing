@@ -14,7 +14,7 @@ server, though Ponder's own network check does (see the note under the table). T
 dependency contract and checked against every release jar, so it is exactly what the jar accepts:
 
 <!-- dependency-contract:begin (NeoForge 1.21.1 dependencies matching META-INF/neoforge.mods.toml and gradle.properties) -->
-Immersive Brewing 1.4.2 for Minecraft 1.21.1 and NeoForge `[21.1.150,21.2)` (tested on 21.1.268), Java 21:
+Immersive Brewing 1.4.4 for Minecraft 1.21.1 and NeoForge `[21.1.150,21.2)` (tested on 21.1.268), Java 21:
 
 | Library | Needed | Install on | Accepted versions | Recommended / tested file |
 | --- | --- | --- | --- | --- |

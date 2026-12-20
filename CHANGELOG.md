@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.4 - 2026-12-20
+
+- **Fixed station block model Z-fighting (`alembic`, `apothecary_mortar`, `apothecary_mortar_item`, `apothecary_rack`, `brewers_kettle`, `brewers_kettle_lit`):** Eliminated coplanar overlapping faces across boiler straps/cross-sections, mortar base/bowl walls, apothecary rack rear posts and shelf dividers, and brewer's kettle corner brackets to stop texture flickering (especially under Iris/Oculus shaders).
+
+## 1.4.3
+
+- **Fixed the Brewer's Kettle firebox texture when turning up the heat.** The ember glow now sits behind the grate, so it
+  stays visible through the slits as the burner gets hotter.
+
 ## 1.4.2
 
 A fix release for the close-up workshop and 1.4.1. No world migration, network protocol change (still `9`) or datapack change

@@ -144,6 +144,15 @@ public final class RenderBits {
         uvFaceQuad(pose, vc, argb, light, 0, 1, 0, x0, y, z0, x0, y, z1, x1, y, z1, x1, y, z0, su0, sv0, su1, sv1, type == opaque());
     }
 
+    /** One north-facing quad with UVs in the sprite's 0..16 range. */
+    public static void opaqueNorthFace(PoseStack pose, MultiBufferSource buffers, TextureAtlasSprite sprite,
+                                       float x0, float y0, float x1, float y1, float z,
+                                       float u0, float v0, float u1, float v1, int argb, int light) {
+        uvFaceQuad(pose, buffers.getBuffer(opaque()), argb, light, 0, 0, -1,
+                x1, y1, z, x1, y0, z, x0, y0, z, x0, y1, z,
+                sprite.getU(u0 / 16F), sprite.getV(v0 / 16F), sprite.getU(u1 / 16F), sprite.getV(v1 / 16F), true);
+    }
+
     private static void uvFaceQuad(PoseStack pose, VertexConsumer vc, int color, int light, float nx, float ny, float nz,
                                    float ax, float ay, float az, float bx, float by, float bz,
                                    float cx, float cy, float cz, float dx, float dy, float dz,

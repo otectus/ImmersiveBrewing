@@ -716,8 +716,9 @@ public class KettleRenderer implements BlockEntityRenderer<BrewersKettleBlockEnt
     private static void drawEmberSlits(PoseStack pose, MultiBufferSource buffers, int burner) {
         float brightness = 0.45F + 0.55F * (Mth.clamp(burner, 1, KettleProcess.BURNER_STEPS) / (float) KettleProcess.BURNER_STEPS);
         int emberTint = BrewingPalette.withAlpha(BrewingPalette.darken(BrewingPalette.WHITE, brightness), 255);
-        WorkshopRenderBits.sheetBox(pose, buffers, RenderBits.emberBed(), 5.0, 2.8, 1.92, 11.0, 4.8, 2.02,
-                0, 0, 16, 16, 16, 16, emberTint, BrewingPalette.FULL_BRIGHT);
+        // Overlay only the front of the baked ember bed at z=2. A box's top face overlaps the grate tops at y=4.8.
+        RenderBits.opaqueNorthFace(pose, buffers, RenderBits.emberBed(), 5 / 16F, 2.8F / 16F, 11 / 16F, 4.8F / 16F, 1.875F / 16F,
+                5, 8, 11, 10, emberTint, BrewingPalette.FULL_BRIGHT);
     }
 
     /** The plain burner knob (fallback when rig unavailable). */
