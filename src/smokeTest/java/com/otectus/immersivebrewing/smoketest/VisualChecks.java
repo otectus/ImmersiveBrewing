@@ -95,12 +95,16 @@ final class VisualChecks {
             boolean panel=widgets.stream().allMatch(widget->widget.getX()>=left&&widget.getY()>=top
                     &&widget.getX()+widget.getWidth()<=left+width&&widget.getY()+widget.getHeight()<=top+height);
             boolean clear=true;
+            boolean slotsMasked = screen instanceof com.otectus.immersivebrewing.client.screen.AlembicScreen
+                    && Boolean.TRUE.equals(field(screen, "comparePage"));
             int titleX=(Integer)inherited(screen,"titleLabelX"),titleY=(Integer)inherited(screen,"titleLabelY");
             int inventoryX=(Integer)inherited(screen,"inventoryLabelX"),inventoryY=(Integer)inherited(screen,"inventoryLabelY");
-            for(var slot:container.getMenu().slots) {
-                for(var widget:widgets) if(overlap(left+slot.x,top+slot.y,16,16,widget.getX(),widget.getY(),widget.getWidth(),widget.getHeight())) clear=false;
-                if(overlap(slot.x,slot.y,16,16,titleX,titleY,Math.min(Ui.font().width(screen.getTitle()),width-16),9)) clear=false;
-                if(overlap(slot.x,slot.y,16,16,inventoryX,inventoryY,Ui.font().width(Component.translatable("container.inventory")),9)) clear=false;
+            if (!slotsMasked) {
+                for(var slot:container.getMenu().slots) {
+                    for(var widget:widgets) if(overlap(left+slot.x,top+slot.y,16,16,widget.getX(),widget.getY(),widget.getWidth(),widget.getHeight())) clear=false;
+                    if(overlap(slot.x,slot.y,16,16,titleX,titleY,Math.min(Ui.font().width(screen.getTitle()),width-16),9)) clear=false;
+                    if(overlap(slot.x,slot.y,16,16,inventoryX,inventoryY,Ui.font().width(Component.translatable("container.inventory")),9)) clear=false;
+                }
             }
             checks.put("widgets_inside_inventory_"+name,panel);
             checks.put("inventory_slots_clear_"+name,clear);
@@ -131,8 +135,8 @@ final class VisualChecks {
         } catch(ReflectiveOperationException | RuntimeException error) { throw new IllegalStateException("Missing field "+name, error); }
     }
 
-    static boolean click(Screen screen, String key) {
-        String label = Component.translatable(key).getString();
+    static boolean click(Screen screen, String key, Object... args) {
+        String label = Component.translatable(key, args).getString();
         for (var child : screen.children()) if (child instanceof Button b && b.visible && b.active && b.getMessage().getString().equals(label)) {
             return screen.mouseClicked(b.getX() + b.getWidth() / 2.0, b.getY() + b.getHeight() / 2.0, 0);
         }
@@ -191,6 +195,46 @@ final class VisualChecks {
         List<EditBox> resized = screen.children().stream().filter(EditBox.class::isInstance).map(EditBox.class::cast).toList();
         checks.put("edits_survive_resize_" + name, resized.size() == 2 && resized.get(0).getValue().equals(boxes.get(0).getValue())
                 && resized.get(1).getValue().equals(boxes.get(1).getValue()));
+    }
+
+    /** Verifies 1.5.0 narrow AlembicScreen (<312 px) toggle opens comparison page and masks slot interactions cleanly. */
+    static void alembicNarrowCheck(Minecraft mc, com.otectus.immersivebrewing.client.screen.AlembicScreen screen, Map<String, Object> checks) {
+        int prevW = screen.width, prevH = screen.height;
+        screen.resize(mc, 300, 220);
+        widgets(screen, checks, "alembic_narrow_base");
+        boolean togglePresent = click(screen, "screen.immersive_brewing.alembic.preview");
+        boolean open = (Boolean) field(screen, "comparePage");
+        widgets(screen, checks, "alembic_narrow_open");
+        boolean closedBack = click(screen, "gui.back");
+        boolean closed = !(Boolean) field(screen, "comparePage");
+        screen.resize(mc, prevW, prevH);
+        checks.put("alembic_narrow_toggle_works", togglePresent && open && closedBack && closed);
+    }
+
+    /** Verifies 1.5.0 PlanLayout breakpoint (479x299 compact vs 480x300 wide) and resize persistence without overlap. */
+    static void planBoundaryResize(Minecraft mc, KettlePlanScreen screen, Map<String, Object> checks) {
+        int prevW = screen.width, prevH = screen.height;
+        screen.resize(mc, 479, 299);
+        boolean compact479 = (Boolean) field(screen, "compact");
+        widgets(screen, checks, "plans_479x299");
+        screen.resize(mc, 480, 300);
+        boolean wide480 = !(Boolean) field(screen, "compact");
+        widgets(screen, checks, "plans_480x300");
+        screen.resize(mc, 179, 120);
+        widgets(screen, checks, "plans_179x120_resize");
+        screen.resize(mc, prevW, prevH);
+        checks.put("plan_breakpoint_479_480", compact479 && wide480);
+    }
+
+    /** Verifies 1.5.0 BatchCarrierScreen moves advance state into label and caps inventory title before x=184. */
+    static void carrierControls(com.otectus.immersivebrewing.client.screen.BatchCarrierScreen screen, Map<String, Object> checks, String name) {
+        String on = Component.translatable("screen.immersive_brewing.carrier.advance_on").getString();
+        String off = Component.translatable("screen.immersive_brewing.carrier.advance_off").getString();
+        boolean hasAdvanceLabel = screen.children().stream().filter(Button.class::isInstance).map(Button.class::cast)
+                .anyMatch(b -> b.visible && (b.getMessage().getString().equals(on) || b.getMessage().getString().equals(off)));
+        int invX = (Integer) inherited(screen, "inventoryLabelX");
+        checks.put("carrier_advance_label_" + name, hasAdvanceLabel);
+        checks.put("carrier_inv_title_bounds_" + name, invX < 184);
     }
 
     private static Object field(Object owner, String name) {

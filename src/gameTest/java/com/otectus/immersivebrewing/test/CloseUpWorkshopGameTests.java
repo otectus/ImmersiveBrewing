@@ -327,4 +327,96 @@ public final class CloseUpWorkshopGameTests {
         h.assertTrue(alembic.inventory().getStackInSlot(AlembicBlockEntity.INPUT).is(Items.POTION), "the bottles are where they were");
         h.succeed();
     }
+
+    @GameTest(template = "empty")
+    public static void practiceRequestsProduceValidSetupsWithZeroMutations(GameTestHelper h) {
+        BrewersKettleBlockEntity kettle = staged(h, new ItemStack(Items.NETHER_WART), new ItemStack(Items.SUGAR));
+        ApothecaryMortarBlockEntity mortar = TestSupport.mortar(h, STATION.east());
+        mortar.inventory().setStackInSlot(ApothecaryMortarBlockEntity.INPUT, new ItemStack(Items.SUGAR, 2));
+        h.setBlock(STATION.west(), com.otectus.immersivebrewing.registry.ModBlocks.ALEMBIC.get());
+        AlembicBlockEntity alembic = (AlembicBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(STATION.west()));
+        alembic.inventory().setStackInSlot(AlembicBlockEntity.FUEL, new ItemStack(Items.BLAZE_POWDER, 2));
+        TestSupport.coolant(alembic, 500);
+        for (int i = 0; i < 3; i++) {
+            alembic.inventory().setStackInSlot(AlembicBlockEntity.INPUT + i,
+                    PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.STRENGTH));
+        }
+        FakePlayer player = TestSupport.player(h, "Practiser");
+        int xpBefore = player.totalExperience;
+        int kettleFuelBefore = kettle.fuelCharges();
+        int alembicFuelBefore = alembic.fuelCharges();
+        int alembicCoolantBefore = alembic.coolantMb();
+        for (com.otectus.immersivebrewing.session.SessionKind kind : com.otectus.immersivebrewing.session.SessionKind.values()) {
+            com.otectus.immersivebrewing.guide.PlayerGuide.apply(player,
+                    new com.otectus.immersivebrewing.network.packet.NotebookPrefsC2S(
+                            com.otectus.immersivebrewing.network.packet.NotebookPrefsC2S.Action.PRACTICE_KIND,
+                            "", ItemStack.EMPTY, kind.ordinal()));
+        }
+        var packets = TestSupport.messages(player).stream()
+                .filter(m -> m instanceof com.otectus.immersivebrewing.network.packet.OpenPracticeS2C)
+                .map(m -> (com.otectus.immersivebrewing.network.packet.OpenPracticeS2C) m).toList();
+        h.assertTrue(packets.size() == 3, "one OpenPracticeS2C per station kind: " + packets.size());
+        for (var p : packets) {
+            h.assertTrue(p.practice().contains("setup"), p.kind() + " carries real setup");
+            if (p.kind() == com.otectus.immersivebrewing.session.SessionKind.DISTILLATION) {
+                ItemStack sample = ItemStack.of(p.practice().getCompound("input"));
+                h.assertTrue(!sample.isEmpty() && !sample.is(Items.GLASS_BOTTLE), "distillation sample is a filled potion: " + sample);
+            }
+        }
+        h.assertTrue(kettle.ledger() == null && mortar.ledger() == null && alembic.ledger() == null, "practice creates no real ledgers");
+        h.assertTrue(kettle.fuelCharges() == kettleFuelBefore && alembic.fuelCharges() == alembicFuelBefore
+                && alembic.coolantMb() == alembicCoolantBefore, "practice consumes no fuel or coolant");
+        h.assertTrue(count(kettle, RACK, 6) == 3 && count(kettle, TRAY, 6) == 2
+                && mortar.inventory().getStackInSlot(ApothecaryMortarBlockEntity.INPUT).getCount() == 2, "practice leaves all items untouched");
+        h.assertTrue(player.totalExperience == xpBefore, "practice grants no XP");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void kettleSetupProblemAndDisplayStackOmissionsAreReported(GameTestHelper h) {
+        BrewersKettleBlockEntity kettle = TestSupport.kettle(h);
+        kettle.inventory().setStackInSlot(RACK, PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.WATER));
+        kettle.inventory().setStackInSlot(RACK + 1, new ItemStack(Items.GLASS_BOTTLE));
+        KettleSetupService.Preview page = page(kettle);
+        h.assertTrue(page.status() == KettleSetupService.Status.PROBLEM && page.problem() != null,
+                "mixed/empty bottles report PROBLEM with an actionable message: " + page.status());
+        net.minecraft.nbt.CompoundTag snap = kettle.buildWorkshopSnapshot();
+        h.assertTrue(snap.getCompound("setup").getByte("status") == KettleSetupService.Status.PROBLEM.ordinal(),
+                "workshop snapshot carries PROBLEM status");
+
+        // §9.3/§7 Phase 5: 48 distinct non-stackable returns summarize to 32 icons + 16 omitted kinds/units.
+        java.util.List<ItemStack> distinct = new java.util.ArrayList<>();
+        for (int i = 0; i < 48; i++) {
+            ItemStack s = new ItemStack(Items.POTION);
+            s.getOrCreateTag().putInt("UniqueBottle", i);
+            distinct.add(s);
+        }
+        com.otectus.immersivebrewing.network.DisplayStacks.Summary summary =
+                com.otectus.immersivebrewing.network.DisplayStacks.summarize(distinct);
+        h.assertTrue(summary.entries().size() == 32 && summary.omittedKinds() == 16 && summary.omittedUnits() == 16,
+                "48 distinct items yield 32 icons + 16 omitted kinds/units: " + summary.entries().size() + "/" + summary.omittedKinds());
+        net.minecraft.network.FriendlyByteBuf buf = new net.minecraft.network.FriendlyByteBuf(io.netty.buffer.Unpooled.buffer());
+        try {
+            summary.write(buf);
+            var decoded = com.otectus.immersivebrewing.network.DisplayStacks.Summary.read(buf);
+            h.assertTrue(decoded.entries().size() == 32 && decoded.omittedKinds() == 16 && decoded.omittedUnits() == 16,
+                    "omitted totals round-trip cleanly");
+        } finally {
+            buf.release();
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void stationMineableTagsMatchAssignedTools(GameTestHelper h) {
+        h.assertTrue(com.otectus.immersivebrewing.registry.ModBlocks.APOTHECARY_RACK.get().defaultBlockState()
+                .is(net.minecraft.tags.BlockTags.MINEABLE_WITH_AXE), "rack is mineable with axe");
+        h.assertTrue(com.otectus.immersivebrewing.registry.ModBlocks.BREWERS_KETTLE.get().defaultBlockState()
+                .is(net.minecraft.tags.BlockTags.MINEABLE_WITH_PICKAXE), "kettle is mineable with pickaxe");
+        h.assertTrue(com.otectus.immersivebrewing.registry.ModBlocks.APOTHECARY_MORTAR.get().defaultBlockState()
+                .is(net.minecraft.tags.BlockTags.MINEABLE_WITH_PICKAXE), "mortar is mineable with pickaxe");
+        h.assertTrue(com.otectus.immersivebrewing.registry.ModBlocks.ALEMBIC.get().defaultBlockState()
+                .is(net.minecraft.tags.BlockTags.MINEABLE_WITH_PICKAXE), "alembic is mineable with pickaxe");
+        h.succeed();
+    }
 }

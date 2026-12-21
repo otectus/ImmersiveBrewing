@@ -22,6 +22,9 @@ public final class KettleSurface {
     public static final int NX = 12, NZ = 14;
     public static final int MAX_FRAGMENTS = 10;
     private static final int MAX_SURFACES = 16;
+    public static final float SIMMER_PEAK = 0.18F;
+    public static final float BOIL_PEAK = 0.35F;
+    public static final float REST_PEAK = 0.05F;
     private static final float STEP = 1F / 40F;
     private static final float SPEED2 = 38F, DAMPING = 2.6F, RESTORE = 4F;
 
@@ -144,11 +147,20 @@ public final class KettleSurface {
      * from the server's snapshot.
      */
     public void step(@Nullable float[] paddle, double circulation, int heat, double undissolved, double motion) {
-        step(paddle, circulation, heat, undissolved, motion, false);
+        step(paddle, circulation, heat, undissolved, motion, false, false, 0.0);
     }
 
     /** As above; {@code coarse} (a distant kettle) advances at most 20 times a second, catching up on the elapsed time. */
     public void step(@Nullable float[] paddle, double circulation, int heat, double undissolved, double motion, boolean coarse) {
+        step(paddle, circulation, heat, undissolved, motion, coarse, false, 0.0);
+    }
+
+    /**
+     * Full step entry with resting fade and §5.1 peak clamps (≤0.18 simmer, ≤0.35 boil, ≤0.05 rest, all scaled by
+     * {@code motion}).
+     */
+    public void step(@Nullable float[] paddle, double circulation, int heat, double undissolved, double motion,
+                     boolean coarse, boolean resting, double restProgress) {
         long now = com.otectus.immersivebrewing.client.presentation.PresentationScope.nanos();
         if (now < lastNanos) {
             // A demonstration seeked backwards: a bounded reset, then it plays forward again from the scene's state.
@@ -164,25 +176,36 @@ public final class KettleSurface {
         lastNanos = now;
         if (dt <= 0) return; // a paused demonstration, or a second draw in the same frame: nothing advances
         if (motion <= 0) {
-            // Reduced motion keeps the level, contact and material but no rippling of its own.
+            // Reduced motion or liquidMotion == 0 keeps the level, contact and material with zero surface ripple.
             java.util.Arrays.fill(height, 0);
             java.util.Arrays.fill(velocity, 0);
             paddleSpeed = 0;
             updateFragments(dt, paddle, circulation, undissolved, 0);
             return;
         }
+        float clampedRest = (float) Mth.clamp(restProgress, 0.0, 1.0);
+        float peakCap = peakCap(heat, resting, motion, clampedRest);
         pending += dt;
         int steps = 0;
         while (pending >= STEP && steps < 6) {
             pending -= STEP;
             steps++;
-            simulate(STEP, paddle, circulation, heat, (float) motion);
+            simulate(STEP, paddle, circulation, heat, (float) motion, resting, clampedRest, peakCap);
         }
         if (steps == 6) pending = 0;
         updateFragments(dt, paddle, circulation, undissolved, motion);
     }
 
-    private void simulate(float dt, @Nullable float[] paddle, double circulation, int heat, float motion) {
+    /** Binding §5.1 ripple peak ceiling in model pixels. */
+    public static float peakCap(int heat, boolean resting, double motion, double restProgress) {
+        if (motion <= 0.0) return 0F;
+        float base = resting ? REST_PEAK : (heat >= 3 ? BOIL_PEAK : SIMMER_PEAK);
+        float restFade = resting ? (float) (1.0 - 0.8 * Mth.clamp(restProgress, 0.0, 1.0)) : 1F;
+        return Math.max(0F, base * (float) Mth.clamp(motion, 0.0, 1.0) * restFade);
+    }
+
+    private void simulate(float dt, @Nullable float[] paddle, double circulation, int heat, float motion,
+                          boolean resting, float restProgress, float peakCap) {
         if (paddle != null) {
             float px = paddle[0], pz = paddle[1];
             if (!Float.isNaN(lastPaddleX)) {
@@ -200,8 +223,8 @@ public final class KettleSurface {
             lastPaddleX = Float.NaN;
             paddleSpeed *= 0.9F;
         }
-        // Heat: bubbles rise and break where the flame is, more and larger as it boils.
-        if (heat >= 2) {
+        // Heat: bubbles rise and break where the flame is, more and larger as it boils; calm during rest.
+        if (!resting && heat >= 2) {
             bubbleTimer -= dt * heat * heat * 0.9F;
             if (bubbleTimer <= 0) {
                 bubbleTimer = 1;
@@ -209,11 +232,12 @@ public final class KettleSurface {
                 float bx = x0() + 0.8F + (seed >>> 8 & 1023) / 1023F * (x1() - x0() - 1.6F);
                 seed = seed * 1103515245 + 12345;
                 float bz = z0() + 0.8F + (seed >>> 8 & 1023) / 1023F * (z1() - z0() - 1.6F);
-                impulse(bx, bz, -0.025F * heat, 0.7F);
+                impulse(bx, bz, -0.025F * heat * motion, 0.7F);
             }
         }
-        swirl += (float) circulation * dt * 2.4F;
+        swirl += (float) circulation * dt * 2.4F * (resting ? (1F - 0.7F * restProgress) : 1F);
         float cw2 = 1F;
+        float damping = resting ? DAMPING * 2.2F : DAMPING;
         for (int j = 0; j < NZ; j++) {
             for (int i = 0; i < NX; i++) {
                 int k = j * NX + i;
@@ -222,10 +246,12 @@ public final class KettleSurface {
                 float u = j > 0 ? height[k - NX] : c, d = j < NZ - 1 ? height[k + NX] : c;
                 float lap = (l + r + u + d - 4 * c) / cw2;
                 velocity[k] += (lap * SPEED2 - c * RESTORE) * dt;
-                velocity[k] *= 1 - Math.min(1, DAMPING * dt);
+                velocity[k] *= 1 - Math.min(1, damping * dt);
             }
         }
-        for (int k = 0; k < height.length; k++) height[k] = Mth.clamp(height[k] + velocity[k] * dt, -0.6F, 0.6F);
+        for (int k = 0; k < height.length; k++) {
+            height[k] = Mth.clamp(height[k] + velocity[k] * dt, -peakCap, peakCap);
+        }
     }
 
     /** Dose representatives: drift with the circulation, are pushed aside by the blade, keep off the rim, sink and shrink. */

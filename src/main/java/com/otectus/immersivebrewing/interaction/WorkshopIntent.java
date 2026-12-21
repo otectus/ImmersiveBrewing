@@ -22,39 +22,58 @@ import java.util.UUID;
  */
 public record WorkshopIntent(int part, WorkshopAction action, int argument, double x, double z, boolean contact, Effort effort,
                              InteractionHand hand, boolean batch, UUID job, int sequence, int epoch, long expected, boolean deep,
-                             boolean setup) {
+                             boolean setup, int assistTimeHundredths, int assistBandHundredths) {
     public static final UUID ANY_JOB = new UUID(0, 0);
     public static final int ANY_EPOCH = 0;
     public static final long NO_REVISION = -1;
 
+    public WorkshopIntent(int part, WorkshopAction action, int argument, double x, double z, boolean contact, Effort effort,
+                          InteractionHand hand, boolean batch, UUID job, int sequence, int epoch, long expected, boolean deep,
+                          boolean setup) {
+        this(part, action, argument, x, z, contact, effort, hand, batch, job, sequence, epoch, expected, deep, setup, 0, 0);
+    }
+
+    public double requestedAssistTime() {
+        return 1.0 + Math.max(0, Math.min(50, assistTimeHundredths)) / 100.0;
+    }
+
+    public double requestedAssistBand() {
+        return 1.0 + Math.max(0, Math.min(25, assistBandHundredths)) / 100.0;
+    }
+
     public static WorkshopIntent of(int part, WorkshopAction action, int argument) {
         return new WorkshopIntent(part, action, argument, 0, 0, false, Effort.NORMAL, InteractionHand.MAIN_HAND, false, ANY_JOB, 0,
-                ANY_EPOCH, NO_REVISION, false, false);
+                ANY_EPOCH, NO_REVISION, false, false, 0, 0);
     }
 
     public static WorkshopIntent sample(int part, double x, double z, boolean contact, Effort effort) {
         return new WorkshopIntent(part, WorkshopAction.SAMPLE, 0, x, z, contact, effort, InteractionHand.MAIN_HAND, false, ANY_JOB, 0,
-                ANY_EPOCH, NO_REVISION, false, false);
+                ANY_EPOCH, NO_REVISION, false, false, 0, 0);
     }
 
     public WorkshopIntent batched() {
-        return new WorkshopIntent(part, action, argument, x, z, contact, effort, hand, true, job, sequence, epoch, expected, deep, setup);
+        return new WorkshopIntent(part, action, argument, x, z, contact, effort, hand, true, job, sequence, epoch, expected, deep, setup, assistTimeHundredths, assistBandHundredths);
     }
 
     public WorkshopIntent withEffort(Effort value) {
-        return new WorkshopIntent(part, action, argument, x, z, contact, value, hand, batch, job, sequence, epoch, expected, deep, setup);
+        return new WorkshopIntent(part, action, argument, x, z, contact, value, hand, batch, job, sequence, epoch, expected, deep, setup, assistTimeHundredths, assistBandHundredths);
     }
 
     public WorkshopIntent inHand(InteractionHand value) {
-        return new WorkshopIntent(part, action, argument, x, z, contact, effort, value, batch, job, sequence, epoch, expected, deep, setup);
+        return new WorkshopIntent(part, action, argument, x, z, contact, effort, value, batch, job, sequence, epoch, expected, deep, setup, assistTimeHundredths, assistBandHundredths);
     }
 
     public WorkshopIntent deepened(boolean value) {
-        return new WorkshopIntent(part, action, argument, x, z, contact, effort, hand, batch, job, sequence, epoch, expected, value, setup);
+        return new WorkshopIntent(part, action, argument, x, z, contact, effort, hand, batch, job, sequence, epoch, expected, value, setup, assistTimeHundredths, assistBandHundredths);
     }
 
     /** The same action accepting the recipe page the client saw at {@code revision}. */
     public WorkshopIntent accepting(long revision) {
-        return new WorkshopIntent(part, action, argument, x, z, contact, effort, hand, batch, job, sequence, epoch, revision, deep, true);
+        return new WorkshopIntent(part, action, argument, x, z, contact, effort, hand, batch, job, sequence, epoch, revision, deep, true, assistTimeHundredths, assistBandHundredths);
+    }
+
+    public WorkshopIntent withAssist(int timeHundredths, int bandHundredths) {
+        return new WorkshopIntent(part, action, argument, x, z, contact, effort, hand, batch, job, sequence, epoch, expected, deep, setup,
+                Math.max(0, Math.min(50, timeHundredths)), Math.max(0, Math.min(25, bandHundredths)));
     }
 }

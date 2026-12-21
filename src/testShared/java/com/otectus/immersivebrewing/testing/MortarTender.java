@@ -54,9 +54,10 @@ public final class MortarTender {
         }
         if (p == null) return;
         MortarProcess.Evaluation e = p.evaluate();
+        double targetEndpoint = (p.setup().endpointLow() + p.setup().endpointHigh()) * 0.5;
         boolean done = style == Style.COMPETENT
-                ? e.processed() >= p.setup().endpointLow() + 0.03 && e.spread() <= 0.1 && e.clump() < 0.1
-                : e.processed() >= p.setup().endpointHigh() + 0.05;
+                ? e.processed() >= Math.min(targetEndpoint, p.setup().endpointLow() + 0.03) && e.spread() <= 0.1 && e.clump() < 0.1
+                : e.processed() >= Math.min(0.98, p.setup().overworkStart() + 0.02);
         if (done && e.usable()) {
             if (tool >= 0) {
                 hand.act(tool, WorkshopAction.RELEASE, 0);
@@ -93,7 +94,23 @@ public final class MortarTender {
             if (hand.act(WorkshopParts.M_PESTLE, WorkshopAction.GRAB, 0).accepted()) tool = WorkshopParts.M_PESTLE;
             return;
         }
-        Effort effort = style == Style.ROUGH ? Effort.FIRM : Effort.NORMAL;
+        // Choose effort closest to the setup's actual useful effort midpoint for competent play.
+        Effort effort;
+        if (style == Style.ROUGH) {
+            effort = Effort.FIRM;
+        } else {
+            double midEffort = (p.setup().usefulLow() + p.setup().usefulHigh()) * 0.5;
+            Effort best = Effort.NORMAL;
+            double bestDist = Math.abs(Effort.NORMAL.value - midEffort);
+            for (Effort cand : Effort.values()) {
+                double d = Math.abs(cand.value - midEffort);
+                if (d < bestDist) {
+                    bestDist = d;
+                    best = cand;
+                }
+            }
+            effort = best;
+        }
         double[] z = style == Style.ROUGH ? ZONES[0] : ZONES[(tick / 30) % ZONES.length];
         boolean held;
         if (tick % 30 < 2) {

@@ -27,7 +27,10 @@ public abstract class StationScreen<M extends StationMenu> extends AbstractConta
     }
 
     protected void action(StationActionC2S.Action action, int argument) {
-        ModNetwork.sendToServer(new StationActionC2S(menu.pos(), action, argument));
+        StationBlockEntity station = station();
+        java.util.UUID inc = station == null ? com.otectus.immersivebrewing.blockentity.StationVisual.NONE : station.incarnation();
+        long rev = station == null ? -1L : station.stateRevision();
+        ModNetwork.sendToServer(new StationActionC2S(menu.pos(), menu.containerId, 0, inc, rev, action, argument));
     }
 
     @Override

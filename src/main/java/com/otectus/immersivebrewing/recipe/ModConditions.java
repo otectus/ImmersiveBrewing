@@ -54,11 +54,11 @@ public final class ModConditions {
     public static final ResourceLocation TANNING_ENABLED = ImmersiveBrewing.id("tanning_enabled");
 
     public static boolean smithingActive() {
-        return ModList.get().isLoaded("immersive_smithing") && CommonConfig.get(CommonConfig.SMITHING_INTEGRATION);
+        return ModList.get().isLoaded("immersive_smithing") && CommonConfig.smithingEnabled();
     }
 
     public static boolean tanningActive() {
-        return ModList.get().isLoaded("immersive_tanning") && CommonConfig.get(CommonConfig.TANNING_INTEGRATION);
+        return ModList.get().isLoaded("immersive_tanning") && CommonConfig.tanningEnabled();
     }
 
     public static void onRegister(RegisterEvent event) {

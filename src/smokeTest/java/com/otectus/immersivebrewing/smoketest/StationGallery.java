@@ -149,8 +149,8 @@ public final class StationGallery {
         }
         BrewersKettleBlockEntity held = (BrewersKettleBlockEntity) level.getBlockEntity(at(2));
         if (held != null && held.ledger() != null) {
-            // A reason the periodic re-check can not clear on its own (a faked missing adapter is released at once).
-            held.ledger().hold("recovery.immersive_brewing.source_changed");
+            // A reason the periodic re-check can not clear on its own (missing adapters and valid source_changed auto-release).
+            held.ledger().hold("recovery.immersive_brewing.vetoed");
             held.changed();
         }
     }

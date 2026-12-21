@@ -412,4 +412,64 @@ class ReactionFamilyDefinitionTest {
         assertFalse(clean.getString().contains("%1$s") || clean.getString().contains("%s"),
                 "clean tip component must not leave raw format tokens: " + clean.getString());
     }
+
+    @Test
+    void customSettlingWithoutAgitationAppliesRestDecayAndStrictValidationRejectsMalformedSpecs() {
+        ReactionFamilyDefinition customSettlingOnly = parse(new ResourceLocation("pack", "calm_decay_only"), """
+                {
+                  "schema_version": 1,
+                  "preset": "light_foam",
+                  "accent": "#000000",
+                  "settling": { "rest_decay": 0.65, "rest_seconds": 3.5 }
+                }
+                """);
+        assertNull(customSettlingOnly.agitation());
+        assertNotNull(customSettlingOnly.settling());
+        assertEquals(0x000000, customSettlingOnly.accentColor());
+        // Calm non-reacting path must use custom rest_decay (-0.65 * mix), honoring custom calmLimit.
+        assertEquals(-0.65 * 0.40, customSettlingOnly.mixRate(0.18, 0.5, 0.0, 0.5, 0.40, false, 0.5, 0.20), 1e-9);
+        assertEquals(-0.65 * 0.40, customSettlingOnly.mixRate(0.05, 0.5, 0.0, 0.5, 0.40, false), 1e-9);
+
+        // Validated snapshot loader round-trips valid spec including black accent, and rejects malformed specs.
+        CompoundTag saved = customSettlingOnly.saveSpec();
+        ReactionFamilyDefinition loaded = ReactionFamilyDefinition.loadSpecValidated(saved);
+        assertEquals(0x000000, loaded.accentColor());
+        assertEquals(0.65, loaded.settling().restDecay(), 1e-9);
+
+        CompoundTag badPreset = saved.copy();
+        badPreset.putString("preset", "not_a_real_preset");
+        assertThrows(IllegalArgumentException.class, () -> ReactionFamilyDefinition.loadSpecValidated(badPreset));
+
+        CompoundTag badId = saved.copy();
+        badId.putString("id", "NOT VALID RL!!");
+        assertThrows(IllegalArgumentException.class, () -> ReactionFamilyDefinition.loadSpecValidated(badId));
+
+        CompoundTag nanKick = saved.copy();
+        nanKick.putDouble("doseKick", Double.NaN);
+        assertThrows(IllegalArgumentException.class, () -> ReactionFamilyDefinition.loadSpecValidated(nanKick));
+
+        // Network reader rejects narrow ideal band (< 0.06).
+        io.netty.buffer.ByteBuf raw = io.netty.buffer.Unpooled.buffer();
+        net.minecraft.network.FriendlyByteBuf buf = new net.minecraft.network.FriendlyByteBuf(raw);
+        try {
+            buf.writeResourceLocation(new ResourceLocation("pack", "too_narrow"));
+            buf.writeEnum(ReactionFamily.GENERIC);
+            buf.writeEnum(ReactionFamily.GENERIC);
+            buf.writeBoolean(false);
+            buf.writeBoolean(false);
+            buf.writeBoolean(false);
+            buf.writeDouble(0.50);
+            buf.writeDouble(0.52); // width 0.02 < 0.06
+            buf.writeBoolean(true);
+            buf.writeDouble(0.20);
+            buf.writeBoolean(false);
+            buf.writeBoolean(false);
+            buf.writeBoolean(false);
+            buf.writeBoolean(false);
+            buf.writeBoolean(false);
+            assertThrows(IllegalArgumentException.class, () -> ReactionFamilyDefinition.read(buf));
+        } finally {
+            buf.release();
+        }
+    }
 }

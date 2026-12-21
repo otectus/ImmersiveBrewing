@@ -72,6 +72,9 @@ public final class ClientSetup {
         modBus.addListener(ClientSetup::registerRenderers);
         modBus.addListener(ClientSetup::registerParticles);
         MinecraftForge.EVENT_BUS.addListener(ClientSetup::onLogout);
+        MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.event.TickEvent.ClientTickEvent event) -> {
+            if (event.phase == net.minecraftforge.event.TickEvent.Phase.END) ClientPacketHandler.tickSync();
+        });
         MinecraftForge.EVENT_BUS.addListener(Keys::tick);
         MinecraftForge.EVENT_BUS.addListener(com.otectus.immersivebrewing.client.sound.StationSoundManager::tick);
         modBus.addListener((net.minecraftforge.client.event.RegisterClientReloadListenersEvent event) -> {
@@ -82,10 +85,15 @@ public final class ClientSetup {
             var mc=Minecraft.getInstance();
             var key=com.otectus.immersivebrewing.recipe.PlanKey.parse(request.plan());
             var focused=com.otectus.immersivebrewing.client.workshop.ClientWorkshop.focus();
+            long epoch = ClientPacketHandler.committedSyncEpoch();
+            int reqId = ClientPacketHandler.nextClientRequestId();
             if(mc.player!=null&&mc.player.containerMenu instanceof com.otectus.immersivebrewing.menu.KettleMenu menu&&key!=null) {
-                com.otectus.immersivebrewing.network.ModNetwork.sendToServer(new com.otectus.immersivebrewing.network.packet.SelectPlanC2S(menu.pos(),key,request.servings()));
+                com.otectus.immersivebrewing.network.ModNetwork.sendToServer(
+                        new com.otectus.immersivebrewing.network.packet.SelectPlanC2S(menu.pos(), epoch, menu.containerId, 0, reqId, key, request.servings()));
             } else if(focused!=null&&key!=null&&com.otectus.immersivebrewing.client.workshop.ClientWorkshop.kind()==com.otectus.immersivebrewing.workshop.WorkshopKind.KETTLE) {
-                com.otectus.immersivebrewing.network.ModNetwork.sendToServer(new com.otectus.immersivebrewing.network.packet.SelectPlanC2S(focused,key,request.servings()));
+                com.otectus.immersivebrewing.network.ModNetwork.sendToServer(
+                        new com.otectus.immersivebrewing.network.packet.SelectPlanC2S(focused, epoch, com.otectus.immersivebrewing.menu.StationMenu.FOCUS_MENU_ID,
+                                com.otectus.immersivebrewing.client.workshop.ClientWorkshop.epoch(), reqId, key, request.servings()));
             } else StationNotices.show(net.minecraft.network.chat.Component.translatable("staging.immersive_brewing.open_station"),true);
         });
         GuideHooks.install((otherHand, hand) -> {
@@ -131,8 +139,11 @@ public final class ClientSetup {
             };
             com.otectus.immersivebrewing.network.packet.StationVisualS2C.clientHandler = packet -> {
                 var level = Minecraft.getInstance().level;
-                if (level != null && level.hasChunkAt(packet.pos()) && level.getBlockEntity(packet.pos())
-                        instanceof com.otectus.immersivebrewing.blockentity.StationBlockEntity station) station.acceptVisual(packet.visual());
+                if (level != null && level.dimension().location().equals(packet.dimension())
+                        && level.hasChunkAt(packet.pos()) && level.getBlockEntity(packet.pos())
+                        instanceof com.otectus.immersivebrewing.blockentity.StationBlockEntity station) {
+                    station.acceptVisual(packet.dimension(), packet.visual(), packet.stateRevision());
+                }
             };
             com.otectus.immersivebrewing.network.packet.StationEffectEvent.clientHandler = effectEvent -> {
                 com.otectus.immersivebrewing.client.sound.StationSoundManager.accepted(effectEvent);
@@ -166,9 +177,9 @@ public final class ClientSetup {
     }
 
     private static void onLogout(ClientPlayerNetworkEvent.LoggingOut event) {
-        BrewingDefinitions.resetClient();
         ClientPacketHandler.resetDefinitions();
         ClientSession.clear();
+        com.otectus.immersivebrewing.client.workshop.PracticeBench.clear();
         com.otectus.immersivebrewing.client.workshop.ClientWorkshop.clear();
         ClientGuide.clear();
         BrewingSounds.stop();
@@ -176,6 +187,7 @@ public final class ClientSetup {
     }
 
     private static void clearPresentation() {
+        BrewingSounds.stop();
         com.otectus.immersivebrewing.client.sound.StationSoundManager.clear();
         KettleRenderer.clearPresentationCache();
         com.otectus.immersivebrewing.client.render.MortarRenderer.clearPresentationCache();

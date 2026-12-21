@@ -108,4 +108,34 @@ public final class Presentation111GameTests {
             h.succeed();
         });
     }
+
+    @GameTest(template = "empty")
+    public static void customBlackPotionColorAndVisualRoundtripMatch(GameTestHelper h) {
+        int[] samples = {0x000000, 0x000FFF, 0x001000, 0x80ABEF, 0xFFFFFF};
+        var buffer = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            for (int rgb : samples) {
+                buffer.clear();
+                var base = new StationVisual(1, 0, 0.5F, 0.2F, 0F, 0.5F, true)
+                        .details(StationVisual.Mortar.EMPTY,
+                                new StationVisual.Kettle(4, 0, 1, 2, rgb, rgb, 0.5F),
+                                StationVisual.Alembic.EMPTY, 42, Operation.BREW)
+                        .withContext(new StationVisual.Context(UUID.randomUUID(), UUID.randomUUID(), 5, 100, 42,
+                                Operation.BREW, StationVisual.Activity.WORKING, UUID.randomUUID(), 3));
+                base.write(buffer);
+                var read = StationVisual.read(buffer);
+                h.assertTrue(read.kettle().currentColor() == rgb && read.kettle().nextColor() == rgb,
+                        "expected exact 24-bit RGB " + Integer.toHexString(rgb) + " got "
+                                + Integer.toHexString(read.kettle().currentColor()));
+            }
+        } finally {
+            buffer.release();
+        }
+        ItemStack blackPotion = net.minecraft.world.item.alchemy.PotionUtils.setPotion(
+                new ItemStack(Items.POTION), net.minecraft.world.item.alchemy.Potions.AWKWARD);
+        blackPotion.getOrCreateTag().putInt("CustomPotionColor", 0x000000);
+        int[] stage = StationPresentations.computeStageColors(blackPotion, new net.minecraft.nbt.ListTag());
+        h.assertTrue(stage.length == 1 && stage[0] == 0x000000, "black CustomPotionColor must not collapse to default water");
+        h.succeed();
+    }
 }

@@ -76,8 +76,10 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
     private UUID incarnation = UUID.randomUUID();
     private long visualRevision;
     private long effectSequence;
+    private long stateRevision;
+    private boolean brokenDropped;
     private UUID colorJob = StationVisual.NONE;
-    private int[] stageColors = new int[] {0x385DC6};
+    private int[] stageColors = new int[] {StationPresentations.DEFAULT_WATER_COLOR};
     private boolean syncQueued;
     /** A full update owed to tracking clients, flushed by the next server tick (see {@link #sendUpdate()}). */
     private boolean updatePending;
@@ -183,6 +185,14 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
         return controllerName;
     }
 
+    public UUID incarnation() {
+        return incarnation;
+    }
+
+    public long stateRevision() {
+        return stateRevision;
+    }
+
     public void setController(@Nullable String name) {
         if (java.util.Objects.equals(controllerName, name)) return;
         controllerName = name;
@@ -201,16 +211,31 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
         else if (ledger.state() == JobState.RECOVERY) activity = StationVisual.Activity.RECOVERY;
         else if (ledger.state() == JobState.SEALED && activity != StationVisual.Activity.RESUME_COUNT_IN
                 && activity != StationVisual.Activity.HELP_PAUSED) activity = StationVisual.Activity.SEALED;
-        if (ledger != null && (operation == Operation.BREW || operation == Operation.FINISH)) {
+        if (ledger != null && !ledger.oversizedRaw() && (operation == Operation.BREW || operation == Operation.FINISH)) {
             if (!ledger.jobId().equals(colorJob)) {
                 stageColors = StationPresentations.stageColors(ledger);
                 colorJob = ledger.jobId();
             }
-            var id = ResourceLocation.tryParse(ledger.snapshot().getString("profile"));
-            var profile = com.otectus.immersivebrewing.data.BrewingDefinitions.server().brewProfile(id == null
-                    ? com.otectus.immersivebrewing.data.BrewingDefinitions.GENERIC_PROFILE : id);
-            int index = Math.min(value.kettle().additionIndex(), stageColors.length - 1);
-            value = value.appearance(profile.accentColor(), profile.particle(), stageColors[index], stageColors[Math.min(index + 1, stageColors.length - 1)]);
+            CompoundTag snap = ledger.snapshot();
+            int accent;
+            String particle;
+            if (snap.contains("accent", Tag.TAG_ANY_NUMERIC) && snap.contains("particle", Tag.TAG_STRING)) {
+                accent = snap.getInt("accent") & 0xFFFFFF;
+                particle = snap.getString("particle");
+            } else {
+                var id = ResourceLocation.tryParse(snap.getString("profile"));
+                var profile = com.otectus.immersivebrewing.data.BrewingDefinitions.server().brewProfile(id == null
+                        ? com.otectus.immersivebrewing.data.BrewingDefinitions.GENERIC_PROFILE : id);
+                accent = snap.contains("accent", Tag.TAG_ANY_NUMERIC) ? (snap.getInt("accent") & 0xFFFFFF) : profile.accentColor();
+                particle = snap.contains("particle", Tag.TAG_STRING) ? snap.getString("particle") : profile.particle();
+            }
+            if (ledger.physical()) {
+                // Physical Kettle visuals already chose their clamped color pair via StationPresentations.colorPair.
+                value = value.appearance(accent, particle, value.kettle().currentColor() & 0xFFFFFF, value.kettle().nextColor() & 0xFFFFFF);
+            } else {
+                int index = Math.min(value.kettle().additionIndex(), stageColors.length - 1);
+                value = value.appearance(accent, particle, stageColors[index], stageColors[Math.min(index + 1, stageColors.length - 1)]);
+            }
         }
         var session = SessionManager.byStation(net.minecraft.core.GlobalPos.of(level.dimension(), worldPosition)).orElse(null);
         UUID job = ledger == null ? (anyFinished() ? visual.jobId() : StationVisual.NONE) : ledger.jobId();
@@ -220,7 +245,7 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
         boolean transition = visual.activity() != next.activity() || !visual.jobId().equals(next.jobId());
         visual = next;
         com.otectus.immersivebrewing.network.ModNetwork.tracking(this,
-                new com.otectus.immersivebrewing.network.packet.StationVisualS2C(worldPosition, visual));
+                new com.otectus.immersivebrewing.network.packet.StationVisualS2C(level.dimension().location(), worldPosition, visual, stateRevision));
         if (transition) { queueSync(); sendUpdate(); }
     }
 
@@ -243,8 +268,22 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
 
     public void acceptVisual(StationVisual incoming) {
         if (level == null || !level.isClientSide) return;
+        acceptVisual(level.dimension().location(), incoming);
+    }
+
+    public void acceptVisual(ResourceLocation dimension, StationVisual incoming) {
+        acceptVisual(dimension, incoming, -1L);
+    }
+
+    public void acceptVisual(ResourceLocation dimension, StationVisual incoming, long incomingStateRevision) {
+        if (level == null || !level.isClientSide) return;
+        if (dimension == null || !level.dimension().location().equals(dimension)) return;
         StationVisual old = view.visual();
-        if (!old.incarnation().equals(incoming.incarnation()) || incoming.revision() <= old.revision()) return;
+        if (!incarnation.equals(incoming.incarnation())) return;
+        if (incomingStateRevision >= 0L) {
+            stateRevision = Math.max(stateRevision, incomingStateRevision);
+        }
+        if (old.incarnation().equals(incoming.incarnation()) && incoming.revision() <= old.revision()) return;
         view = view.withVisual(incoming);
         if (this instanceof BrewersKettleBlockEntity && incoming.kettle().draft() != old.kettle().draft()) {
             level.getChunkSource().getLightEngine().checkBlock(worldPosition);
@@ -358,12 +397,17 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
             return;
         }
         JobLedger restored = RecoveryBatchItem.ledger(held).orElse(null);
-        if (restored == null) {
+        if (restored == null || restored.oversizedRaw()) {
             notice(player, Component.translatable("notice.immersive_brewing.recovery.damaged"), true);
+            return;
+        }
+        if (restored.unknownSchema() == null && !RecoveryBatchItem.operationMatchesStation(stationId(), restored.operation())) {
+            notice(player, Component.translatable("notice.immersive_brewing.recovery.wrong_station"), true);
             return;
         }
         // Consume first, then adopt: the ledger exists in exactly one place at every point.
         player.setItemInHand(hand, ItemStack.EMPTY);
+        leases.clear();
         ledger = restored;
         if (restored.operation().interactive() && restored.state() == JobState.RESERVED) {
             // Packaged before its reaction began: cancel before start (spec 20.2) returns everything to this station.
@@ -371,11 +415,13 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
             notice(player, Component.translatable("notice.immersive_brewing.recovery.released"), false);
             return;
         }
-        // An interrupted session resumes from its stored state; a passive job simply carries on.
-        if (restored.operation().interactive() && restored.state() == JobState.RUNNING) restored.setState(JobState.SEALED);
+        // An interrupted session or physical batch resumes from its stored state; a passive RECLAIM carries on.
+        if ((restored.operation().interactive() || restored.physical()) && restored.state() == JobState.RUNNING) {
+            restored.setState(JobState.SEALED);
+        }
         afterRecoveryInstalled();
-        effect(com.otectus.immersivebrewing.network.packet.StationEffectEvent.Kind.RECOVERY_INSTALL, restored.jobId(), 0, 0, 0);
         changed();
+        effect(com.otectus.immersivebrewing.network.packet.StationEffectEvent.Kind.RECOVERY_INSTALL, restored.jobId(), 0, 0, 0);
         notice(player, Component.translatable("notice.immersive_brewing.recovery.installed"), false);
     }
 
@@ -395,16 +441,23 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
 
     // ---- breaking ----
 
-    /** Called once when the block is removed. */
+    /** Called once when the block is removed. Guarded against repeated removal calls so nothing drops twice. */
     public void onBroken() {
-        if (level == null || level.isClientSide) return;
+        if (brokenDropped || level == null || level.isClientSide) return;
+        brokenDropped = true;
         SessionManager.stationRemoved(this);
         flushProcess();
         leases.clear();
         if (level.getServer() != null) com.otectus.immersivebrewing.interaction.WorkshopPresence.stationRemoved(level.dimension(), worldPosition, level.getServer());
         if (ledger != null) {
-            ItemStack recovery = RecoveryBatchItem.create(new ItemStack(ModItems.RECOVERY_BATCH.get()), stationId(), ledger, recoverySummary());
-            Containers.dropItemStack(level, worldPosition.getX() + 0.5, worldPosition.getY() + 0.5, worldPosition.getZ() + 0.5, recovery);
+            if (ledger.oversizedRaw()) {
+                com.otectus.immersivebrewing.ImmersiveBrewing.LOGGER.error(
+                        "Immersive Brewing: station {} at {} held an oversized opaque ledger; refused unsafe Recovery Batch extraction",
+                        stationId(), worldPosition);
+            } else {
+                ItemStack recovery = RecoveryBatchItem.create(new ItemStack(ModItems.RECOVERY_BATCH.get()), stationId(), ledger, recoverySummary());
+                Containers.dropItemStack(level, worldPosition.getX() + 0.5, worldPosition.getY() + 0.5, worldPosition.getZ() + 0.5, recovery);
+            }
             ledger = null;
         }
         for (int i = 0; i < inventory.getSlots(); i++) {
@@ -466,7 +519,7 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
         }
         if (ledger != null && ledger.physical() && ledger.state() == JobState.RUNNING) {
             if (participantInRange()) workshopGrace = 0;
-            else if (++workshopGrace >= GRACE_TICKS) {
+            else if (++workshopGrace >= ServerConfig.unattendedGraceTicks()) {
                 sealPhysical(null, "workshop.immersive_brewing.seal.unattended");
             }
             if (ledger != null && ledger.state() == JobState.RUNNING) {
@@ -486,7 +539,8 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
             snapshotUrgent = false;
             snapshotCooldown = SNAPSHOT_TICKS;
             com.otectus.immersivebrewing.network.ModNetwork.tracking(this,
-                    new com.otectus.immersivebrewing.network.packet.WorkshopSnapshotS2C(worldPosition, ++snapshotRevision, buildWorkshopSnapshot()));
+                    new com.otectus.immersivebrewing.network.packet.WorkshopSnapshotS2C(
+                            level.dimension().location(), worldPosition, incarnation, ++snapshotRevision, boundedWorkshopSnapshot()));
             com.otectus.immersivebrewing.workshop.WorkshopMetrics.snapshot();
         }
     }
@@ -539,6 +593,27 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
                 .thenComparingInt(s -> s.worldPosition.getY())
                 .thenComparingInt(s -> s.worldPosition.getZ()));
         return out;
+    }
+
+    /** Refreshes setup previews, recoverable jobs and workshop snapshots on all loaded stations after a reload. */
+    public static void onPolicyOrDataReloaded(net.minecraft.server.MinecraftServer server) {
+        if (server == null) return;
+        java.util.List<StationBlockEntity> snapshot;
+        synchronized (LOADED_SERVER_STATIONS) {
+            snapshot = new java.util.ArrayList<>(LOADED_SERVER_STATIONS);
+        }
+        for (StationBlockEntity s : snapshot) {
+            if (s == null || s.isRemoved() || s.level == null || s.level.isClientSide) continue;
+            if (s.level.getServer() != server) continue;
+            if (!s.level.isLoaded(s.worldPosition) || s.level.getBlockEntity(s.worldPosition) != s) continue;
+            if (s instanceof BrewersKettleBlockEntity kettle) {
+                kettle.setup().markDirty();
+            }
+            if (s.ledger != null && s.ledger.state() == JobState.RECOVERY) {
+                s.revalidateRecovery();
+            }
+            s.markWorkshopDirty(true);
+        }
     }
 
     /** Whether {@code playerId} is the brewer, productive assistant, lease holder, or active viewer of this running physical job. */
@@ -680,6 +755,7 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
     public net.minecraft.nbt.CompoundTag buildWorkshopSnapshot() {
         net.minecraft.nbt.CompoundTag t = new net.minecraft.nbt.CompoundTag();
         t.putByte("kind", (byte) workshopKind().ordinal());
+        t.putLong("stateRev", stateRevision);
         if (ledger != null) {
             t.putByte("state", (byte) ledger.state().ordinal());
             t.putByte("op", (byte) ledger.operation().ordinal());
@@ -687,6 +763,15 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
             t.putBoolean("legacy", ledger.legacy());
             t.putUUID("job", ledger.jobId());
             if (ledger.brewerName() != null) t.putString("brewer", ledger.brewerName());
+            if (ledger.state() == JobState.RECOVERY) {
+                t.putString("recoveryReason", ledger.recoveryReason() == null ? "recovery.immersive_brewing.unknown" : ledger.recoveryReason());
+                if (!ledger.oversizedRaw()) writeRecoveryDetails(t);
+            }
+            if (ledger.oversizedRaw()) {
+                // Omit live internals for oversized opaque saves until operator recovery.
+                t.putBoolean("oversized", true);
+                return t;
+            }
         }
         net.minecraft.nbt.ListTag held = new net.minecraft.nbt.ListTag();
         long now = level == null ? 0 : level.getGameTime();
@@ -703,6 +788,33 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
         writeWorkshopSnapshot(t);
         return t;
     }
+
+    /** Bounded snapshot guaranteed to fit inside {@link com.otectus.immersivebrewing.network.packet.WorkshopSnapshotS2C#MAX_BYTES}. */
+    protected CompoundTag boundedWorkshopSnapshot() {
+        CompoundTag t = buildWorkshopSnapshot();
+        if (com.otectus.immersivebrewing.network.DisplayStacks.measuredNbtSize(t) <= com.otectus.immersivebrewing.network.packet.WorkshopSnapshotS2C.MAX_BYTES) {
+            return t;
+        }
+        // Strip optional item exemplars if oversized; keep authoritative stage/control/recovery metadata.
+        t.remove("portionItems");
+        t.remove("jobOutput");
+        t.remove("reagent");
+        t.remove("charge");
+        t.remove("reclaimResult");
+        if (com.otectus.immersivebrewing.network.DisplayStacks.measuredNbtSize(t) <= com.otectus.immersivebrewing.network.packet.WorkshopSnapshotS2C.MAX_BYTES) {
+            return t;
+        }
+        CompoundTag minimal = new CompoundTag();
+        minimal.putByte("kind", t.getByte("kind"));
+        minimal.putLong("stateRev", stateRevision);
+        if (t.contains("state")) minimal.putByte("state", t.getByte("state"));
+        if (t.contains("op")) minimal.putByte("op", t.getByte("op"));
+        if (t.contains("recoveryReason")) minimal.putString("recoveryReason", t.getString("recoveryReason"));
+        return minimal;
+    }
+
+    /** Station hook: bounded recovery diagnostics (blocking slot, required/available slots). */
+    protected void writeRecoveryDetails(CompoundTag tag) {}
 
     /** Station hook: the live pose of a leased tool (normalised x/z, contact). */
     protected void writeToolPose(int part, net.minecraft.nbt.CompoundTag tag) {}
@@ -725,12 +837,22 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
         workshopView = snapshot.copy();
     }
 
-    /** Client: accepts a newer snapshot (stale revisions from a reordered or late packet are ignored). */
+    /** Client: accepts a newer snapshot matching dimension and incarnation (stale or mismatched envelopes are ignored). */
     public void acceptWorkshopSnapshot(long revision, net.minecraft.nbt.CompoundTag snapshot) {
         if (level == null || !level.isClientSide) return;
+        acceptWorkshopSnapshot(level.dimension().location(), incarnation, revision, snapshot);
+    }
+
+    public void acceptWorkshopSnapshot(ResourceLocation dimension, UUID incomingIncarnation, long revision, net.minecraft.nbt.CompoundTag snapshot) {
+        if (level == null || !level.isClientSide) return;
+        if (dimension == null || !level.dimension().location().equals(dimension)) return;
+        if (incomingIncarnation == null || !incarnation.equals(incomingIncarnation)) return;
         if (revision <= workshopViewRevision) return;
         workshopViewRevision = revision;
         workshopView = snapshot;
+        if (snapshot.contains("stateRev", Tag.TAG_ANY_NUMERIC)) {
+            stateRevision = Math.max(stateRevision, Math.max(0L, snapshot.getLong("stateRev")));
+        }
     }
 
     /** Client-side ambient effects, installed by client setup (common code never loads client classes). */
@@ -828,6 +950,7 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
 
     /** Marks the station dirty, refreshes comparators and queues a client sync. */
     public void changed() {
+        if (level == null || !level.isClientSide) stateRevision++;
         setChanged();
         if (level != null && !level.isClientSide) {
             level.updateNeighbourForOutputSignal(worldPosition, getBlockState().getBlock());
@@ -954,7 +1077,21 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
     @Override
     public void load(CompoundTag tag) {
         super.load(tag);
-        if (tag.hasUUID("Incarnation")) incarnation = tag.getUUID("Incarnation");
+        if (tag.hasUUID("Incarnation")) {
+            UUID loadedInc = tag.getUUID("Incarnation");
+            if (!incarnation.equals(loadedInc)) {
+                incarnation = loadedInc;
+                if (level != null && level.isClientSide) {
+                    workshopViewRevision = -1;
+                    visualRevision = 0;
+                    stateRevision = 0;
+                    view = StationView.EMPTY;
+                }
+            }
+        }
+        if (tag.contains("StateRevision", Tag.TAG_ANY_NUMERIC)) {
+            stateRevision = Math.max(stateRevision, Math.max(0L, tag.getLong("StateRevision")));
+        }
         visualRevision = Math.max(visualRevision, tag.getLong("VisualRevision"));
         effectSequence = Math.max(effectSequence, tag.getLong("EffectSequence"));
         if (tag.contains("Inventory", Tag.TAG_COMPOUND)) inventory.deserializeNBT(tag.getCompound("Inventory"));
@@ -964,6 +1101,10 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
         } else if (tag.contains("Inventory", Tag.TAG_COMPOUND)) {
             ledger = null;
         }
+        if (level == null || !level.isClientSide) {
+            leases.clear();
+            workshopGrace = 0;
+        }
         if (tag.contains("LastResult", Tag.TAG_COMPOUND)) lastResult = StationResult.load(tag.getCompound("LastResult"));
         statusComparator = tag.getBoolean("StatusComparator");
         if (tag.contains("Finished", Tag.TAG_BYTE_ARRAY)) {
@@ -971,11 +1112,11 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
             for (int i = 0; i < finished.length; i++) finished[i] = i < bytes.length && bytes[i] != 0;
         }
         if (tag.contains("Workshop", Tag.TAG_COMPOUND) && level != null && level.isClientSide) {
-            acceptWorkshopSnapshot(tag.getLong("WorkshopRevision"), tag.getCompound("Workshop"));
+            acceptWorkshopSnapshot(level.dimension().location(), incarnation, tag.getLong("WorkshopRevision"), tag.getCompound("Workshop"));
         }
         if (tag.contains("View", Tag.TAG_COMPOUND)) {
             StationView incoming = StationView.load(tag.getCompound("View"));
-            // Full inventory updates may race a compact visual packet; retain the newest pose.
+            // Full inventory updates may race a compact visual packet; retain the newest pose within the same incarnation.
             if (incoming.visual().incarnation().equals(view.visual().incarnation())
                     && incoming.visual().revision() < view.visual().revision()) incoming = incoming.withVisual(view.visual());
             view = incoming;
@@ -992,7 +1133,7 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
         flushProcess();
         tag.put("Inventory", inventory.serializeNBT());
         tag.putInt("FuelCharges", fuelCharges);
-        if (ledger != null) tag.put("Ledger", LedgerCodec.save(ledger));
+        if (ledger != null) tag.put("Ledger", LedgerCodec.saveForDisk(ledger));
         if (lastResult != null) tag.put("LastResult", lastResult.save());
         tag.putBoolean("StatusComparator", statusComparator);
         byte[] bytes = new byte[finished.length];
@@ -1023,7 +1164,9 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
     @Override
     public CompoundTag getUpdateTag() {
         CompoundTag tag = new CompoundTag();
-        tag.put("Inventory", inventory.serializeNBT());
+        tag.putUUID("Incarnation", incarnation);
+        tag.putLong("StateRevision", stateRevision);
+        tag.put("Inventory", boundedObserverInventory());
         tag.putInt("FuelCharges", fuelCharges);
         tag.put("View", buildView().save());
         byte[] bytes = new byte[finished.length];
@@ -1031,10 +1174,27 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
         tag.putByteArray("Finished", bytes);
         tag.putBoolean("StatusComparator", statusComparator);
         if (level != null && !level.isClientSide) {
-            tag.put("Workshop", buildWorkshopSnapshot());
+            tag.put("Workshop", boundedWorkshopSnapshot());
             tag.putLong("WorkshopRevision", ++snapshotRevision);
         }
         return tag;
+    }
+
+    /** Observer-only inventory projection bounded within {@link com.otectus.immersivebrewing.network.DisplayStacks#MAX_UPDATE_TAG_BYTES}. */
+    private CompoundTag boundedObserverInventory() {
+        CompoundTag raw = inventory.serializeNBT();
+        if (com.otectus.immersivebrewing.network.DisplayStacks.measuredNbtSize(raw) <= com.otectus.immersivebrewing.network.DisplayStacks.MAX_UPDATE_TAG_BYTES - 16384) {
+            return raw;
+        }
+        net.minecraftforge.items.ItemStackHandler projected = new net.minecraftforge.items.ItemStackHandler(inventory.getSlots());
+        for (int i = 0; i < inventory.getSlots(); i++) {
+            ItemStack s = inventory.getStackInSlot(i);
+            if (s.isEmpty()) continue;
+            ItemStack bounded = com.otectus.immersivebrewing.network.DisplayStacks.boundDisplayStack(s);
+            if (!bounded.isEmpty()) bounded.setCount(Math.min(s.getCount(), Math.max(1, bounded.getMaxStackSize())));
+            projected.setStackInSlot(i, bounded);
+        }
+        return projected.serializeNBT();
     }
 
     @Override
@@ -1084,6 +1244,11 @@ public abstract class StationBlockEntity extends BlockEntity implements MenuProv
     public void reviveCaps() {
         super.reviveCaps();
         createHandlers();
+    }
+
+    boolean automationOwnerValid() {
+        return !isRemoved() && level != null && level.isLoaded(worldPosition)
+                && (ledger == null || ledger.unknownSchema() == null);
     }
 
     boolean automationAllowedIn() {

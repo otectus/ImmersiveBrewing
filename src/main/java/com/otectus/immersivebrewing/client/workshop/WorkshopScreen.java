@@ -517,10 +517,17 @@ public class WorkshopScreen extends Screen {
         };
     }
 
-    /** Starts or ends a client-only practice at this idle station; the server supplies the setup (and nothing else). */
+    /** Starts, retries or ends a client-only practice at this idle station; the server supplies the setup (and nothing else). */
     private void practice(@Nullable BlockEntity be) {
         if (PracticeBench.active(pos)) {
             PracticeBench.stop(Component.translatable("practice.immersive_brewing.workshop.ended"));
+            return;
+        }
+        if (PracticeBench.hasPending()) {
+            PracticeBench.cancelPending(Component.translatable("practice.immersive_brewing.workshop.ended"));
+            return;
+        }
+        if (PracticeBench.canRetry(pos) && PracticeBench.retryAt(pos)) {
             return;
         }
         if (kind == WorkshopKind.RACK || be == null) return;
@@ -533,8 +540,12 @@ public class WorkshopScreen extends Screen {
         net.minecraft.world.item.ItemStack hint = kind == WorkshopKind.MORTAR && be instanceof com.otectus.immersivebrewing.blockentity.ApothecaryMortarBlockEntity mortar
                 ? mortar.inventory().getStackInSlot(com.otectus.immersivebrewing.blockentity.ApothecaryMortarBlockEntity.INPUT).copyWithCount(1)
                 : net.minecraft.world.item.ItemStack.EMPTY;
+        boolean assist = ClientConfig.get(ClientConfig.REQUEST_ASSIST);
+        int timeOff = assist ? (int) Math.round(Math.max(0.0, Math.min(0.50, ClientConfig.get(ClientConfig.ASSIST_TIME) - 1.0)) * 100.0) : 0;
+        int bandOff = assist ? (int) Math.round(Math.max(0.0, Math.min(0.25, ClientConfig.get(ClientConfig.ASSIST_BAND) - 1.0)) * 100.0) : 0;
         com.otectus.immersivebrewing.network.ModNetwork.sendToServer(new com.otectus.immersivebrewing.network.packet.NotebookPrefsC2S(
-                com.otectus.immersivebrewing.network.packet.NotebookPrefsC2S.Action.PRACTICE_KIND, "", hint, sessionKind.ordinal()));
+                com.otectus.immersivebrewing.network.packet.NotebookPrefsC2S.Action.PRACTICE_KIND, "", hint, sessionKind.ordinal(),
+                com.otectus.immersivebrewing.client.ClientPacketHandler.nextClientRequestId(), timeOff, bandOff));
     }
 
     /**
@@ -614,6 +625,19 @@ public class WorkshopScreen extends Screen {
             Component banner=Component.translatable("practice.immersive_brewing.workshop.banner",be.getBlockState().getBlock().getName(),WorkshopKeys.name(WorkshopKeys.PRACTICE));
             tag(g,banner,6,headerY,0xC0402818,0xFFFFE6B0);
             headerY+=font.split(banner,Math.min(width-12,360)).size()*11+4;
+        } else if (PracticeBench.hasPending()) {
+            Component pendingBanner = PracticeBench.pendingNotice();
+            if (pendingBanner != null) {
+                Component line = pendingBanner.copy().append(" (" + WorkshopKeys.name(WorkshopKeys.PRACTICE) + ")");
+                tag(g, line, 6, headerY, 0xC0302818, 0xFFFFE6B0);
+                headerY += font.split(line, Math.min(width - 12, 360)).size() * 11 + 4;
+            }
+        } else if (PracticeBench.canRetry(pos)) {
+            Component retryBanner = PracticeBench.retryPrompt(pos);
+            if (retryBanner != null) {
+                tag(g, retryBanner, 6, headerY, 0xC0203020, 0xFFE6FFE0);
+                headerY += font.split(retryBanner, Math.min(width - 12, 360)).size() * 11 + 4;
+            }
         }
         Component hand=handLine(guidance);
         long handAge=Util.getMillis()-ClientWorkshop.handChangedAt();
@@ -629,8 +653,9 @@ public class WorkshopScreen extends Screen {
         if(help||guidance==ClientConfig.Guidance.DETAILED)
             headerBottom=Math.max(headerBottom,controls(g,p,headerY,reading==null?Math.min(width-20,420):Math.min(420,width-readingWidth-24),help));
 
-        WorkshopTutorial.Prompt prompt=guidance==ClientConfig.Guidance.MINIMAL?null:WorkshopTutorial.prompt(v,ClientWorkshop.hand());
-        Component hint=guidance==ClientConfig.Guidance.MINIMAL?null:prompt!=null?prompt.text():WorkshopGuidance.hint(v,ClientWorkshop.hand());
+        boolean tipsAllowed = !PracticeBench.active(pos) || ClientConfig.get(ClientConfig.PRACTICE_TIPS);
+        WorkshopTutorial.Prompt prompt = !tipsAllowed || guidance == ClientConfig.Guidance.MINIMAL ? null : WorkshopTutorial.prompt(v, ClientWorkshop.hand());
+        Component hint = !tipsAllowed || guidance == ClientConfig.Guidance.MINIMAL ? null : prompt != null ? prompt.text() : WorkshopGuidance.hint(v, ClientWorkshop.hand());
         int anchor=prompt!=null?prompt.part():WorkshopGuidance.anchor(v,ClientWorkshop.hand());
         Component urgent=WorkshopGuidance.urgent(v);
         boolean sameHint=target!=null&&hint!=null&&anchor==target.part().id();

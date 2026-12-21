@@ -1,17 +1,27 @@
 #!/usr/bin/env python3
-"""Authors the shared 1.5.0 common texture sheet (apparatus_common.png) and initial particle sprites.
+"""Authors the shared 1.5.0 common texture sheet (apparatus_common.png) and particle sprites.
 
 Every pixel is authored as an explicit grid (zero random/noise calls). Opaque and glass pixels in
 apparatus_common.png come strictly from section 5.1 palette ramps; tintable particle sprites use strict
 greyscale (R == G == B) with explicit alpha profiles.
+
+Usage:
+  python3 art/author_common.py                  # --check (default): verify against repo without writing
+  python3 art/author_common.py --check          # verify against repo (or --out <root>)
+  python3 art/author_common.py --write          # write outputs to repo (or --out <root>)
+  python3 art/author_common.py --write --out /tmp/isolated
 """
 from __future__ import annotations
 
+import argparse
+import io
+import sys
 from pathlib import Path
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
-RES = ROOT / "src/main/resources/assets/immersive_brewing"
+ASSET_REL = "src/main/resources/assets/immersive_brewing"
+RES = ROOT / ASSET_REL
 
 # Exact Section 5.1 palette RGBA tuples
 P = {
@@ -66,7 +76,7 @@ def blit(img: Image.Image, ox: int, oy: int, rows: list[list[str]]) -> None:
             px[ox + x, oy + y] = P[tok]
 
 
-def author_common_sheet() -> None:
+def build_common_sheet() -> Image.Image:
     img = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
 
     # (0, 0) 8x8: Glass body / edge / glint
@@ -176,14 +186,11 @@ def author_common_sheet() -> None:
 
     # (8, 16) 8x8: Glass body 30% alpha uniform patch
     blit(img, 8, 16, [["g"] * 8 for _ in range(8)])
-
-    out = RES / "textures/block/apparatus_common.png"
-    out.parent.mkdir(parents=True, exist_ok=True)
-    img.save(out)
+    return img
 
 
-def write_grey_grid(path: Path, grid: list[list[tuple[int, int]]]) -> None:
-    """Writes an RGBA sprite where every visible pixel has R==G==B==v and alpha==a."""
+def make_grey_grid(grid: list[list[tuple[int, int]]]) -> Image.Image:
+    """Builds an RGBA sprite where every visible pixel has R==G==B==v and alpha==a."""
     h = len(grid)
     w = len(grid[0])
     img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
@@ -191,22 +198,17 @@ def write_grey_grid(path: Path, grid: list[list[tuple[int, int]]]) -> None:
     for y in range(h):
         for x in range(w):
             v, a = grid[y][x]
-            if a == 0:
-                px[x, y] = (0, 0, 0, 0)
-            else:
-                px[x, y] = (v, v, v, a)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    img.save(path)
+            px[x, y] = (0, 0, 0, 0) if a == 0 else (v, v, v, a)
+    return img
 
 
 def mask_from_ascii(rows: list[str], legend: dict[str, tuple[int, int]]) -> list[list[tuple[int, int]]]:
     return [[legend[ch] for ch in row] for row in rows]
 
 
-def author_particles() -> None:
-    pdir = RES / "textures/particle"
+def build_particles() -> dict[str, Image.Image]:
+    out: dict[str, Image.Image] = {}
 
-    # Steam (8x8, 6 frames, fading & widening greyscale puff)
     steam_alphas = [220, 185, 150, 115, 80, 45]
     steam_shapes = [
         [
@@ -277,9 +279,8 @@ def author_particles() -> None:
             "#": (242, alpha),
             "+": (255, alpha),
         }
-        write_grey_grid(pdir / f"steam_{i}.png", mask_from_ascii(shape, legend))
+        out[f"steam_{i}.png"] = make_grey_grid(mask_from_ascii(shape, legend))
 
-    # Bubble (8x8, 4 frames, rising then popping)
     bubble_shapes = [
         [
             "........",
@@ -324,18 +325,16 @@ def author_particles() -> None:
     ]
     bubble_legend = {".": (0, 0), "O": (210, 175), "#": (235, 210), "+": (255, 250)}
     for i, shape in enumerate(bubble_shapes):
-        write_grey_grid(pdir / f"bubble_{i}.png", mask_from_ascii(shape, bubble_legend))
+        out[f"bubble_{i}.png"] = make_grey_grid(mask_from_ascii(shape, bubble_legend))
 
-    # Droplet (4x4, greyscale tintable)
     droplet = [
         ".OO.",
         "O++O",
         "O##O",
         ".OO.",
     ]
-    write_grey_grid(pdir / "droplet.png", mask_from_ascii(droplet, bubble_legend))
+    out["droplet.png"] = make_grey_grid(mask_from_ascii(droplet, bubble_legend))
 
-    # Dust (8x8, 4 frames, gentle settling specks)
     dust_shapes = [
         [
             "........",
@@ -381,9 +380,8 @@ def author_particles() -> None:
     dust_alphas = [230, 190, 130, 75]
     for i, (shape, alpha) in enumerate(zip(dust_shapes, dust_alphas)):
         legend = {".": (0, 0), "O": (215, max(25, alpha // 2)), "#": (238, alpha), "+": (255, alpha)}
-        write_grey_grid(pdir / f"dust_{i}.png", mask_from_ascii(shape, legend))
+        out[f"dust_{i}.png"] = make_grey_grid(mask_from_ascii(shape, legend))
 
-    # Chip (4x4, crisp angular shard, greyscale tintable)
     chip = [
         ".++.",
         "+##O",
@@ -391,9 +389,8 @@ def author_particles() -> None:
         ".O..",
     ]
     chip_legend = {".": (0, 0), "O": (205, 220), "#": (235, 245), "+": (255, 255)}
-    write_grey_grid(pdir / "chip.png", mask_from_ascii(chip, chip_legend))
+    out["chip.png"] = make_grey_grid(mask_from_ascii(chip, chip_legend))
 
-    # Ember (4x4, section 5.1 Ember ramp)
     ember_img = Image.new("RGBA", (4, 4), (0, 0, 0, 0))
     blit(ember_img, 0, 0, [
         [".",  "m1", "m2", "."],
@@ -401,9 +398,8 @@ def author_particles() -> None:
         ["m0", "m3", "m2", "m0"],
         [".",  "m0", "m1", "."],
     ])
-    ember_img.save(pdir / "ember.png")
+    out["ember.png"] = ember_img
 
-    # Glint (8x8, 3 frames, Brass + Glint)
     glint_shapes = [
         [
             "........",
@@ -436,21 +432,93 @@ def author_particles() -> None:
             "........",
         ],
     ]
-    glint_map = {".": (0, 0, 0, 0), "b": P["b3"], "W": P["GLASS_GLINT"] if "GLASS_GLINT" in P else P["W"]}
+    glint_map = {".": (0, 0, 0, 0), "b": P["b3"], "W": P["W"]}
     for i, shape in enumerate(glint_shapes):
         gimg = Image.new("RGBA", (8, 8), (0, 0, 0, 0))
         gpx = gimg.load()
         for y, row in enumerate(shape):
             for x, ch in enumerate(row):
                 gpx[x, y] = glint_map[ch]
-        gimg.save(pdir / f"glint_{i}.png")
+        out[f"glint_{i}.png"] = gimg
+
+    return out
 
 
-def main() -> None:
-    author_common_sheet()
-    author_particles()
-    print("Wrote apparatus_common.png (32x32) and 20 particle sprites")
+def outputs() -> dict[str, Image.Image | str]:
+    files: dict[str, Image.Image | str] = {
+        f"{ASSET_REL}/textures/block/apparatus_common.png": build_common_sheet(),
+    }
+    for name, img in build_particles().items():
+        files[f"{ASSET_REL}/textures/particle/{name}"] = img
+    return files
+
+
+def same_png(path: Path, expected: Image.Image) -> bool:
+    try:
+        with Image.open(path) as current:
+            a = current.convert("RGBA")
+            b = expected.convert("RGBA")
+            return a.size == b.size and a.tobytes() == b.tobytes()
+    except OSError:
+        return False
+
+
+def run_cli(
+    label: str,
+    build_outputs,
+    argv: list[str] | None = None,
+) -> int:
+    parser = argparse.ArgumentParser(description=f"Author or verify {label}.")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="verify outputs match disk without writing (default)")
+    mode.add_argument("--write", action="store_true", help="write authored outputs to disk")
+    parser.add_argument("--out", type=Path, default=ROOT, help="repository root to read/write (default: repo root)")
+    args = parser.parse_args(argv)
+    out_root = args.out.resolve()
+    files = build_outputs()
+
+    if args.write:
+        for rel, content in sorted(files.items()):
+            dest = (out_root / rel).resolve()
+            dest.relative_to(out_root)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            if isinstance(content, Image.Image):
+                content.save(dest, format="PNG")
+            elif isinstance(content, bytes):
+                dest.write_bytes(content)
+            else:
+                dest.write_text(content, encoding="utf-8")
+        print(f"{label}: wrote {len(files)} file(s) under {out_root}")
+        return 0
+
+    differing: list[str] = []
+    for rel, content in sorted(files.items()):
+        dest = (out_root / rel).resolve()
+        dest.relative_to(out_root)
+        if not dest.is_file():
+            differing.append(f"{rel} (missing)")
+            continue
+        if isinstance(content, Image.Image):
+            if not same_png(dest, content):
+                differing.append(rel)
+        elif isinstance(content, bytes):
+            if dest.read_bytes() != content:
+                differing.append(rel)
+        else:
+            if dest.read_text(encoding="utf-8") != content:
+                differing.append(rel)
+    if differing:
+        for item in differing:
+            print(f"DIFF {item}")
+        print(f"{label}: {len(files) - len(differing)}/{len(files)} up to date")
+        return 1
+    print(f"{label}: {len(files)}/{len(files)} up to date")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    return run_cli("author_common", outputs, argv)
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

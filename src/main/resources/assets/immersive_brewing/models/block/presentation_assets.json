@@ -3,6 +3,8 @@
     "apparatus_common": "immersive_brewing:block/apparatus_common",
     "station_kettle": "immersive_brewing:block/station_kettle",
     "station_alembic": "immersive_brewing:block/station_alembic",
+    "station_mortar": "immersive_brewing:block/station_mortar",
+    "station_rack": "immersive_brewing:block/station_rack",
     "ember_bed": "immersive_brewing:block/ember_bed",
     "brew_still": "immersive_brewing:block/brew_still",
     "brew_flow": "immersive_brewing:block/brew_flow",
@@ -12,6 +14,9 @@
     "apparatus_neutral": "immersive_brewing:block/apparatus_neutral",
     "apparatus_steel": "immersive_brewing:block/apparatus_steel",
     "apparatus_wood": "immersive_brewing:block/apparatus_wood",
+    "mortar_stone": "immersive_brewing:block/mortar_stone",
+    "mortar_pestle": "immersive_brewing:block/mortar_pestle",
+    "alembic_glass": "immersive_brewing:block/alembic_glass",
     "fx_bubble": "immersive_brewing:block/fx_bubble",
     "fx_ripple": "immersive_brewing:block/fx_ripple",
     "fx_foam": "immersive_brewing:block/fx_foam",
@@ -81,6 +86,52 @@
       "faces": {
         "north": {
           "texture": "#station_alembic",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        0
+      ],
+      "faces": {
+        "north": {
+          "texture": "#station_mortar",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        0
+      ],
+      "faces": {
+        "north": {
+          "texture": "#station_rack",
           "uv": [
             0,
             0,
@@ -288,6 +339,75 @@
       "faces": {
         "north": {
           "texture": "#apparatus_wood",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        0
+      ],
+      "faces": {
+        "north": {
+          "texture": "#mortar_stone",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        0
+      ],
+      "faces": {
+        "north": {
+          "texture": "#mortar_pestle",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    },
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        0
+      ],
+      "faces": {
+        "north": {
+          "texture": "#alembic_glass",
           "uv": [
             0,
             0,

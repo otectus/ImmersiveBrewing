@@ -15,7 +15,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'tools'))
+import art_ownership  # noqa: E402
 import dependency_contract as contract  # noqa: E402
+import lint_art  # noqa: E402
 
 CJK = re.compile(r'[ᄀ-ᇿ⺀-㏿㐀-䶿一-鿿ꀀ-꓏ꥠ-꥿'
                  r'가-퟿豈-﫿︐-︟︰-﹏ｦ-ﾟ\U0001b000-\U0001b2ff\U00020000-\U0003ffff]')
@@ -52,6 +54,13 @@ def check_locales(failures):
                 for key, text in baseline.items():
                     failures.check(placeholders(text) == placeholders(translated[key]), f'{path}: {key}: format placeholders differ')
     print(f'Locales: {len(english)} keys in all five maintained languages; placeholders match')
+    sounds_manifest = ROOT / 'src/main/resources/assets/immersive_brewing/sounds.json'
+    if failures.check(sounds_manifest.is_file(), 'Missing sounds.json'):
+        sounds_data = json.loads(sounds_manifest.read_text(encoding='utf-8'))
+        for event_name, spec in sorted(sounds_data.items()):
+            sub = spec.get('subtitle')
+            failures.check(isinstance(sub, str) and sub in english,
+                           f'sounds.json event {event_name}: missing subtitle key {sub!r} in en_us.json')
     for path in locale_files:
         check_locale_content(path.stem, json.loads(path.read_text()), path.relative_to(ROOT), failures)
     print(f'Locale content: {len(locale_files)} source files checked; CJK only in Chinese locales')
@@ -104,19 +113,68 @@ def check_jar(jar_path, failures, release=False):
 
 
 def check_presentation(jar, names, failures):
-    """The 1.3.0 presentation assets in the jar match the source tree, and mods.toml declares the libraries as ADR-7 says."""
-    resources = ROOT / 'src/main/resources'
-    families = ('assets/immersive_brewing/geo/', 'assets/immersive_brewing/animations/', 'assets/immersive_brewing/textures/rig/',
-                'assets/immersive_brewing/player_animation/',
-                'assets/immersive_brewing/ponder/', 'assets/immersive_brewing/patchouli_books/brewers_notebook/',
-                'data/immersive_brewing/patchouli_books/brewers_notebook/')
-    for family in families:
-        expected = {p.relative_to(resources).as_posix() for p in (resources / family).rglob('*') if p.is_file()}
-        if family == 'assets/immersive_brewing/textures/rig/' and not expected:
+    """Verify full art lint, exact byte parity of packaged presentation/manifest/audio/model/particle assets, and mods.toml."""
+    lint_findings = lint_art.run_lint(only_authored=False)
+    for finding in lint_findings:
+        failures.messages.append(f'lint_art: {finding}')
+
+    resources = (ROOT / 'src/main/resources').resolve()
+    expected_entries: set[str] = set()
+
+    # Every resource entry owned or protected by art/authored_manifest.json (plus inferred animations and .mcmeta sidecars).
+    try:
+        owned = art_ownership.authored_paths(root=ROOT, include_inferred=True, include_protected=True, include_java=False)
+    except art_ownership.OwnershipError as exc:
+        failures.messages.append(f'art_ownership: {exc}')
+        owned = set()
+    for rel_repo in sorted(owned):
+        src_path = (ROOT / rel_repo).resolve()
+        try:
+            rel_res = src_path.relative_to(resources).as_posix()
+        except ValueError:
             continue
-        if failures.check(expected, f'No source files under {family}'):
-            missing = expected - names
-            failures.check(not missing, f'{family}: not in the jar: {sorted(missing)[:5]}')
+        if failures.check(src_path.is_file(), f'Manifest resource missing in source tree: {rel_repo}'):
+            expected_entries.add(rel_res)
+
+    families = (
+        'assets/immersive_brewing/textures/',
+        'assets/immersive_brewing/models/',
+        'assets/immersive_brewing/particles/',
+        'assets/immersive_brewing/geo/',
+        'assets/immersive_brewing/animations/',
+        'assets/immersive_brewing/player_animation/',
+        'assets/immersive_brewing/sounds/',
+        'assets/immersive_brewing/ponder/',
+        'assets/immersive_brewing/patchouli_books/brewers_notebook/',
+        'data/immersive_brewing/patchouli_books/brewers_notebook/',
+    )
+    for family in families:
+        fam_root = resources / family
+        found = {p.relative_to(resources).as_posix() for p in fam_root.rglob('*') if p.is_file()} if fam_root.is_dir() else set()
+        if failures.check(bool(found), f'No source files under {family}'):
+            expected_entries.update(found)
+
+    for single in ('assets/immersive_brewing/sounds.json', 'logo.png'):
+        if failures.check((resources / single).is_file(), f'Missing source resource {single}'):
+            expected_entries.add(single)
+
+    # Exact byte comparison of every expected resource inside the packaged JAR (§5.3 item 5).
+    for rel_res in sorted(expected_entries):
+        if not failures.check(rel_res in names, f'Packaged jar missing resource: {rel_res}'):
+            continue
+        src_bytes = (resources / rel_res).read_bytes()
+        jar_bytes = jar.read(rel_res)
+        failures.check(jar_bytes == src_bytes, f'Packaged jar resource differs from source tree: {rel_res}')
+
+    # Subtitles in packaged sounds.json must resolve in packaged en_us.json.
+    if 'assets/immersive_brewing/sounds.json' in names and 'assets/immersive_brewing/lang/en_us.json' in names:
+        jar_sounds = json.loads(jar.read('assets/immersive_brewing/sounds.json').decode('utf-8'))
+        jar_en = json.loads(jar.read('assets/immersive_brewing/lang/en_us.json').decode('utf-8'))
+        for event_name, spec in sorted(jar_sounds.items()):
+            sub = spec.get('subtitle')
+            failures.check(isinstance(sub, str) and sub in jar_en,
+                           f'Packaged sounds.json event {event_name}: missing subtitle {sub!r} in packaged en_us.json')
+
     failures.check('META-INF/licenses/THIRD-PARTY-MIT.txt' in names, 'The third-party MIT notice is missing')
     toml = jar.read('META-INF/mods.toml').decode()
     blocks = re.findall(r'\[\[dependencies\.immersive_brewing\]\](.*?)(?=\n\[\[|\Z)', toml, re.S)

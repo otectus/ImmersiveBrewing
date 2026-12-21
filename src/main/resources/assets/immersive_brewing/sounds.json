@@ -107,6 +107,14 @@
       }
     ]
   },
+  "kettle.settle": {
+    "subtitle": "subtitles.immersive_brewing.kettle.settle",
+    "sounds": [
+      {
+        "name": "immersive_brewing:kettle/settle"
+      }
+    ]
+  },
   "kettle.simmer": {
     "subtitle": "subtitles.immersive_brewing.kettle.simmer",
     "sounds": [
@@ -164,6 +172,14 @@
     "sounds": [
       {
         "name": "immersive_brewing:mortar/mash"
+      }
+    ]
+  },
+  "mortar.scrape": {
+    "subtitle": "subtitles.immersive_brewing.mortar.scrape",
+    "sounds": [
+      {
+        "name": "immersive_brewing:mortar/scrape"
       }
     ]
   }

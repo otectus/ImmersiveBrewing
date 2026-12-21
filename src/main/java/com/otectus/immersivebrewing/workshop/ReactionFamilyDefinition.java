@@ -206,20 +206,32 @@ public record ReactionFamilyDefinition(
     }
 
     public double mixRate(double v, double t, double u, double broad, double mix, boolean reacting) {
-        if (agitation == null) {
-            return preset.mixRate(v, t, u, broad, mix, reacting);
-        }
-        return customMixRate(v, broad, mix, reacting, 0.5, false);
+        return mixRate(v, t, u, broad, mix, reacting, 0.5, false, KettleProcess.CALM);
     }
 
     public double mixRate(double v, double t, double u, double broad, double mix, boolean reacting, double depth) {
-        if (agitation == null) {
-            return preset.mixRate(v, t, u, broad, mix, reacting, depth);
-        }
-        return customMixRate(v, broad, mix, reacting, depth, true);
+        return mixRate(v, t, u, broad, mix, reacting, depth, true, KettleProcess.CALM);
     }
 
-    private double customMixRate(double v, double broad, double mix, boolean reacting, double depth, boolean version2) {
+    public double mixRate(double v, double t, double u, double broad, double mix, boolean reacting, double depth, double calmLimit) {
+        return mixRate(v, t, u, broad, mix, reacting, depth, true, calmLimit);
+    }
+
+    private double mixRate(double v, double t, double u, double broad, double mix, boolean reacting,
+                           double depth, boolean version2, double calmLimit) {
+        if (!reacting && v <= calmLimit && (agitation != null || settling != null)) {
+            // Guaranteed positive settling path at rest, honoring custom rest_decay even without an agitation block.
+            return -restDecay() * mix;
+        }
+        if (agitation == null) {
+            return version2
+                    ? preset.mixRate(v, t, u, broad, mix, reacting, depth)
+                    : preset.mixRate(v, t, u, broad, mix, reacting);
+        }
+        return customMixRate(v, broad, mix, reacting, depth, version2, calmLimit);
+    }
+
+    private double customMixRate(double v, double broad, double mix, boolean reacting, double depth, boolean version2, double calmLimit) {
         double d = Credit.clamp01(depth);
         double align;
         if (!version2 || agitation.posture() == 0) {
@@ -230,7 +242,7 @@ public record ReactionFamilyDefinition(
             align = 1.0 - d;
         }
 
-        if (!reacting && v <= KettleProcess.CALM) {
+        if (!reacting && v <= calmLimit) {
             // Guaranteed positive settling path at rest so no batch can ever deadlock.
             return -restDecay() * mix;
         }
@@ -431,40 +443,57 @@ public record ReactionFamilyDefinition(
         ReactionFamily preset = buf.readEnum(ReactionFamily.class);
         ReactionFamily visualPreset = buf.readEnum(ReactionFamily.class);
         Integer accent = buf.readBoolean() ? (buf.readInt() & 0xFFFFFF) : null;
-        String displayName = buf.readBoolean() ? buf.readUtf(MAX_NAME_LEN) : null;
-        String cue = buf.readBoolean() ? buf.readUtf(MAX_CUE_LEN) : null;
-        double idealLow = Json.check(buf.readDouble(), "temperature.ideal[0]", 0.20, 0.95);
-        double idealHigh = Json.check(buf.readDouble(), "temperature.ideal[1]", idealLow, 0.95);
+        String displayName = buf.readBoolean() ? validateOptionalText(buf.readUtf(MAX_NAME_LEN), MAX_NAME_LEN, id + ": display_name") : null;
+        String cue = buf.readBoolean() ? validateOptionalText(buf.readUtf(MAX_CUE_LEN), MAX_CUE_LEN, id + ": cue") : null;
+        double idealLow = Json.check(buf.readDouble(), id + ": temperature.ideal[0]", 0.20, 0.95);
+        double idealHigh = Json.check(buf.readDouble(), id + ": temperature.ideal[1]", idealLow, 0.95);
+        if (idealHigh - idealLow < 0.06 - 1e-9) {
+            throw new IllegalArgumentException(id + ": temperature.ideal narrower than 0.06");
+        }
         boolean explicitTemp = buf.readBoolean();
-        double doseKick = Json.check(buf.readDouble(), "dose_kick", 0.0, 0.85);
+        double doseKick = Json.check(buf.readDouble(), id + ": dose_kick", 0.0, 0.85);
         Agitation agitation = null;
         if (buf.readBoolean()) {
-            agitation = new Agitation(
-                    Json.check(buf.readDouble(), "calm_ceiling", 0.15, 0.85),
-                    Json.check(buf.readDouble(), "overstir_gain", 0.0, 2.0),
-                    Json.check(buf.readDouble(), "minimum_circulation", 0.0, 0.45),
-                    Json.check(buf.readDouble(), "still_gain", 0.0, 0.40),
-                    Json.check(buf.readDouble(), "incorporation_rate", 0.08, 1.5),
-                    buf.readByte(),
-                    Json.check(buf.readDouble(), "posture_weight", 0.0, 0.85));
+            double calmCeiling = Json.check(buf.readDouble(), id + ": agitation.calm_ceiling", 0.15, 0.85);
+            double overstirGain = Json.check(buf.readDouble(), id + ": agitation.overstir_gain", 0.0, 2.0);
+            double minCirc = Json.check(buf.readDouble(), id + ": agitation.minimum_circulation", 0.0, 0.45);
+            if (minCirc > calmCeiling - 0.08 + 1e-9) {
+                throw new IllegalArgumentException(id + ": agitation.minimum_circulation must be at least 0.08 below calm_ceiling");
+            }
+            double stillGain = Json.check(buf.readDouble(), id + ": agitation.still_gain", 0.0, 0.40);
+            double incRate = Json.check(buf.readDouble(), id + ": agitation.incorporation_rate", 0.08, 1.5);
+            int posture = buf.readByte();
+            if (posture < -1 || posture > 1) {
+                throw new IllegalArgumentException(id + ": agitation.posture out of range: " + posture);
+            }
+            double postureWeight = Json.check(buf.readDouble(), id + ": agitation.posture_weight", 0.0, 0.85);
+            agitation = new Agitation(calmCeiling, overstirGain, minCirc, stillGain, incRate, posture, postureWeight);
         }
         HeatResponse heatResponse = null;
         if (buf.readBoolean()) {
             heatResponse = new HeatResponse(
-                    Json.check(buf.readDouble(), "onset", 0.55, 0.95),
-                    Json.check(buf.readDouble(), "growth", 0.05, 1.5),
-                    Json.check(buf.readDouble(), "decay", 0.15, 1.0));
+                    Json.check(buf.readDouble(), id + ": heat_response.onset", 0.55, 0.95),
+                    Json.check(buf.readDouble(), id + ": heat_response.growth", 0.05, 1.5),
+                    Json.check(buf.readDouble(), id + ": heat_response.decay", 0.15, 1.0));
         }
         Settling settling = null;
         if (buf.readBoolean()) {
             settling = new Settling(
-                    Json.check(buf.readDouble(), "rest_decay", 0.08, 1.0),
-                    Json.check(buf.readDouble(), "rest_seconds", 1.0, 10.0));
+                    Json.check(buf.readDouble(), id + ": settling.rest_decay", 0.08, 1.0),
+                    Json.check(buf.readDouble(), id + ": settling.rest_seconds", 1.0, 10.0));
         }
         boolean explicitRest = buf.readBoolean();
         boolean builtIn = buf.readBoolean();
         return new ReactionFamilyDefinition(id, preset, visualPreset, accent, displayName, cue,
                 idealLow, idealHigh, explicitTemp, doseKick, agitation, heatResponse, settling, explicitRest, builtIn);
+    }
+
+    private static String validateOptionalText(String raw, int max, String field) {
+        String trimmed = raw == null ? "" : raw.trim();
+        if (trimmed.isEmpty() || trimmed.length() > max) {
+            throw new IllegalArgumentException(field + ": must be 1.." + max + " non-blank characters");
+        }
+        return trimmed;
     }
 
     // ---- ledger / process snapshotting ----
@@ -553,6 +582,87 @@ public record ReactionFamilyDefinition(
         boolean explicitRest = t.getBoolean("explicitRest");
         return new ReactionFamilyDefinition(id, preset, visualPreset, accent, displayName, cue,
                 idealLow, idealHigh, explicitTemp, doseKick, agitation, heat, settling, explicitRest, false);
+    }
+
+    /**
+     * Validates a snapshotted {@code familySpec} tag strictly on required fields while tolerating historically optional
+     * sub-blocks. Throws {@link IllegalArgumentException} on malformed specs so callers can distinguish invalid
+     * snapshots from absent ones without silently substituting {@code generic}.
+     */
+    public static ReactionFamilyDefinition loadSpecValidated(CompoundTag t) {
+        if (t == null || t.isEmpty()) {
+            throw new IllegalArgumentException("familySpec: empty compound");
+        }
+        ResourceLocation id = ResourceLocation.tryParse(t.getString("id"));
+        if (id == null) {
+            throw new IllegalArgumentException("familySpec: invalid id '" + t.getString("id") + "'");
+        }
+        ReactionFamily preset = ReactionFamily.parse(t.getString("preset"));
+        if (preset == null) {
+            throw new IllegalArgumentException(id + ": unknown preset '" + t.getString("preset") + "'");
+        }
+        ReactionFamily visualPreset = t.contains("visualPreset", Tag.TAG_STRING)
+                ? ReactionFamily.parse(t.getString("visualPreset")) : preset;
+        if (visualPreset == null) {
+            throw new IllegalArgumentException(id + ": unknown visualPreset '" + t.getString("visualPreset") + "'");
+        }
+        Integer accent = t.contains("accent", Tag.TAG_ANY_NUMERIC) ? (t.getInt("accent") & 0xFFFFFF) : null;
+        String displayName = t.contains("displayName", Tag.TAG_STRING)
+                ? validateOptionalText(t.getString("displayName"), MAX_NAME_LEN, id + ": displayName") : null;
+        String cue = t.contains("cue", Tag.TAG_STRING)
+                ? validateOptionalText(t.getString("cue"), MAX_CUE_LEN, id + ": cue") : null;
+        double idealLow = strictNumber(t, "idealLow", preset.idealLow, 0.20, 0.95, id + ": idealLow");
+        double idealHigh = strictNumber(t, "idealHigh", preset.idealHigh, idealLow + 0.04, 0.95, id + ": idealHigh");
+        boolean explicitTemp = t.getBoolean("explicitTemp");
+        double doseKick = strictNumber(t, "doseKick", preset.kick, 0.0, 0.85, id + ": doseKick");
+        Agitation agitation = null;
+        if (t.contains("agitation", Tag.TAG_COMPOUND)) {
+            CompoundTag a = t.getCompound("agitation");
+            double calmCeiling = strictNumber(a, "calmCeiling", 0.50, 0.15, 0.85, id + ": agitation.calmCeiling");
+            double overstirGain = strictNumber(a, "overstirGain", 0.85, 0.0, 2.0, id + ": agitation.overstirGain");
+            double minCirc = strictNumber(a, "minCirc", 0.0, 0.0, 0.45, id + ": agitation.minCirc");
+            if (minCirc > calmCeiling - 0.08 + 1e-9) {
+                throw new IllegalArgumentException(id + ": agitation.minCirc must be at least 0.08 below calmCeiling");
+            }
+            double stillGain = strictNumber(a, "stillGain", 0.0, 0.0, 0.40, id + ": agitation.stillGain");
+            double incRate = strictNumber(a, "incRate", 0.55, 0.08, 1.5, id + ": agitation.incRate");
+            int posture = a.getInt("posture");
+            if (posture < -1 || posture > 1) {
+                throw new IllegalArgumentException(id + ": agitation.posture out of range: " + posture);
+            }
+            double postureWeight = strictNumber(a, "postureWeight", 0.0, 0.0, 0.85, id + ": agitation.postureWeight");
+            agitation = new Agitation(calmCeiling, overstirGain, minCirc, stillGain, incRate, posture, postureWeight);
+        }
+        HeatResponse heat = null;
+        if (t.contains("heat", Tag.TAG_COMPOUND)) {
+            CompoundTag h = t.getCompound("heat");
+            heat = new HeatResponse(
+                    strictNumber(h, "onset", preset.defaultHeatOnset(), 0.55, 0.95, id + ": heat.onset"),
+                    strictNumber(h, "growth", preset.defaultHeatGrowth(), 0.05, 1.5, id + ": heat.growth"),
+                    strictNumber(h, "decay", preset.defaultHeatDecay(), 0.15, 1.0, id + ": heat.decay"));
+        }
+        Settling settling = null;
+        if (t.contains("settling", Tag.TAG_COMPOUND)) {
+            CompoundTag s = t.getCompound("settling");
+            settling = new Settling(
+                    strictNumber(s, "restDecay", 0.30, 0.08, 1.0, id + ": settling.restDecay"),
+                    strictNumber(s, "restSeconds", preset.defaultRestSeconds(), 1.0, 10.0, id + ": settling.restSeconds"));
+        }
+        boolean explicitRest = t.getBoolean("explicitRest");
+        return new ReactionFamilyDefinition(id, preset, visualPreset, accent, displayName, cue,
+                idealLow, idealHigh, explicitTemp, doseKick, agitation, heat, settling, explicitRest, false);
+    }
+
+    private static double strictNumber(CompoundTag t, String key, double fallback, double min, double max, String field) {
+        if (!t.contains(key)) return fallback;
+        if (!t.contains(key, Tag.TAG_ANY_NUMERIC)) {
+            throw new IllegalArgumentException(field + ": expected numeric value");
+        }
+        double v = t.getDouble(key);
+        if (!Double.isFinite(v) || v < min - 1e-9 || v > max + 1e-9) {
+            throw new IllegalArgumentException(field + ": " + v + " outside [" + min + ", " + max + "]");
+        }
+        return Credit.clamp(v, min, max);
     }
 
     private static double finiteOr(CompoundTag t, String key, double fallback) {

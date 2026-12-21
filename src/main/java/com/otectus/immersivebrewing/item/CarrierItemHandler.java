@@ -8,8 +8,9 @@ import org.jetbrains.annotations.NotNull;
 import java.util.List;
 
 /**
- * The narrow item handler of a Batch Carrier stack: six slots, potion containers only, item stack limits respected,
- * every change written straight back to the carrier's NBT. Simulation never writes.
+ * The narrow item handler of a Batch Carrier stack (§3.3, §3.4): six slots, potion containers only, item stack limits
+ * respected, live automation switches and carrier writability checked in validation, simulation and execution.
+ * Simulation never writes; unreadable/future-schema payloads stay untouched.
  */
 public final class CarrierItemHandler implements IItemHandler {
     private final ItemStack carrier;
@@ -19,7 +20,7 @@ public final class CarrierItemHandler implements IItemHandler {
     }
 
     private boolean accessible() {
-        return !carrier.isEmpty() && carrier.getItem() instanceof BatchCarrierItem;
+        return !carrier.isEmpty() && carrier.getItem() instanceof BatchCarrierItem && CarrierContents.isWritable(carrier);
     }
 
     @Override
@@ -50,7 +51,7 @@ public final class CarrierItemHandler implements IItemHandler {
         int moved = Math.min(limit, stack.getCount());
         if (!simulate) {
             contents.set(slot, existing.isEmpty() ? stack.copyWithCount(moved) : existing.copyWithCount(existing.getCount() + moved));
-            CarrierContents.write(carrier, contents);
+            if (!CarrierContents.tryWrite(carrier, contents)) return stack;
         }
         return moved == stack.getCount() ? ItemStack.EMPTY : stack.copyWithCount(stack.getCount() - moved);
     }
@@ -67,18 +68,19 @@ public final class CarrierItemHandler implements IItemHandler {
         int moved = Math.min(amount, existing.getCount());
         if (!simulate) {
             contents.set(slot, moved == existing.getCount() ? ItemStack.EMPTY : existing.copyWithCount(existing.getCount() - moved));
-            CarrierContents.write(carrier, contents);
+            if (!CarrierContents.tryWrite(carrier, contents)) return ItemStack.EMPTY;
         }
         return existing.copyWithCount(moved);
     }
 
     @Override
     public int getSlotLimit(int slot) {
-        return 64;
+        return slot < 0 || slot >= CarrierContents.SLOTS ? 0 : 64;
     }
 
     @Override
     public boolean isItemValid(int slot, @NotNull ItemStack stack) {
-        return accessible() && ServerConfig.get(ServerConfig.ALLOW_AUTOMATION_INPUTS) && CarrierContents.accepts(stack);
+        return accessible() && slot >= 0 && slot < CarrierContents.SLOTS
+                && ServerConfig.get(ServerConfig.ALLOW_AUTOMATION_INPUTS) && CarrierContents.accepts(stack);
     }
 }

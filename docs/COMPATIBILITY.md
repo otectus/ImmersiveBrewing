@@ -1,21 +1,22 @@
 # Compatibility & Integrations
 
-Immersive Brewing (`1.4.3` on **Forge `1.20.1`**, `1.4.2` on **NeoForge `1.21.1`**) is built to work cleanly alongside modpacks, presentation libraries, sister Immersive mods, and third-party potion expansions without hard-depending on third-party potion code.
+Immersive Brewing **`1.5.0`** for **Minecraft `1.20.1` Forge (`[47,)`, tested `47.4.23`, Java 17)** is built to work cleanly alongside modpacks, presentation libraries, Curios, sister Immersive mods, and third-party potion expansions without hard-depending on third-party potion code.
 
 ---
 
 ## Required & Optional Platform Libraries
 
-- **Protocol Version (`ModNetwork.VERSION = "9"`):** Client and server must run the same Immersive Brewing build. At login, live server-config edit, and datapack `/reload`, the server syncs active definitions (`DefinitionsSyncS2C` including custom `reaction_families` and `[reagents].mappings` profiles), server configuration, and the server support report (`CatalogSupportS2C`) in atomic chunks so client previews never drift from server rules, and clears server-specific state cleanly on disconnect.
-- **Patchouli (Required on Client & Server):** `[1.20.1-85-FORGE,1.20.1-86)` on Forge `1.20.1`, or `[1.21-87-NEOFORGE,)` (`1.21.1-93-NEOFORGE`) on NeoForge `1.21.1`. Powers the Brewer's Notebook reference book (`immersive_brewing:brewers_notebook` via `custom_book_item`).
-- **GeckoLib (Required on Client & Server):** `[4.8.4,4.9)` on Forge `1.20.1`, or `[4.8.3,5.0)` on NeoForge `1.21.1`. Drives all 5 apparatus mechanism rigs.
-- **Ponder & Flywheel (Optional):** Ponder `[1.0.91,1.1)` + Flywheel `[1.0.5,2.0)` on `1.20.1`, or Ponder `[1.0.0,2.0)` (`1.0.69`) + Flywheel `[1.0.5,2.0)` (`1.0.7`) on `1.21.1`. Powers the 20 animated lessons (`W` / Watch buttons).
+- **Protocol Version (`ModNetwork.VERSION = "10"`):** Client and server must run the same 1.5.0 build (Protocol `9 ↔ 10` connections are refused cleanly at handshake). At login, live server-config edit, and datapack `/reload`, the server atomically activates and syncs `EffectivePolicy` v1, active definitions (`DefinitionsSyncS2C` including custom `reaction_families` and `[reagents].mappings`), and the server support report (`CatalogSupportS2C`) under a single bounded epoch. Clients retry once after `200` ticks (`sync_retry`), disable starts on repeat failure (`sync_failed`) without inventing a client-only fallback catalog, and wipe all per-world caches on disconnect or server switch.
+- **Patchouli (Required on Client & Server):** `[1.20.1-85-FORGE,1.20.1-86)`. Powers the Brewer's Notebook reference book (`immersive_brewing:brewers_notebook` via `custom_book_item`).
+- **GeckoLib (Required on Client & Server):** `[4.8.4,4.9)`. Drives all 5 authored apparatus mechanism rigs (`kettle_apparatus`, `alembic_apparatus`, `mortar_station`, `mortar_tools`, `apothecary_rack`).
+- **Ponder & Flywheel (Optional):** Ponder `[1.0.91,1.1)` + Flywheel `[1.0.5,2.0)`. Powers the 20 animated lessons (`W` / Watch buttons).
   > [!IMPORTANT]
-  > **Ponder Server/Client Parity:** Immersive Brewing itself uses zero Ponder APIs on the server, **but Ponder (`1.0.91` / `1.0.69`) registers a network channel that refuses connections when only one side has Ponder**. If clients install Ponder, install Ponder on the server as well (Flywheel stays client-only).
-- **playerAnimator (Optional, Client Only):** `[1.0.2-rc1,1.0.3)` on `1.20.1`, or `[2.0.0,3.0)` (`2.0.4+1.21.1`) on `1.21.1`. Renders other brewers' arms and upper-body work poses on layer `immersive_brewing:work` (priority `1100`). Servers never need it, and first-person arms use the working view's own renderer.
-- **JEI (Optional):** `[15.0,)` (`15.20.0.135`) on `1.20.1`, or `[19,)` (`19.44.0.403`) on `1.21.1`. Adds 4 recipe categories (`Brewer's Kettle`, `Apothecary's Mortar`, `Alembic: purification`, `Alembic: reclamation`), item info tooltips, and Kettle recipe transfer.
-- **Jade (Optional):** `[11,)` on `1.20.1`, or `[15,)` on `1.21.1`. Adds live station tooltips, rack slot inspection, and `REPLACE_COVERED` stand warnings.
-- **Iris / Oculus Shaders (Optional, Client Only):** `workshop.partFill` is automatically skipped when an Iris/Oculus shader pack is active so hovered parts never render as opaque shader boxes.
+  > **Ponder Server/Client Parity:** Immersive Brewing itself uses zero Ponder APIs on the server, **but Ponder `1.0.91` registers a network channel that refuses connections when only one side has Ponder**. If clients install Ponder, install Ponder on the server as well (Flywheel stays client-only).
+- **playerAnimator (Optional, Client Only):** `[1.0.2-rc1,1.0.3)`. Renders other brewers' arms and upper-body work poses on layer `immersive_brewing:work` (priority `1100`). Servers never need it, and first-person arms use the working view's own renderer.
+- **JEI & EMI Bridges (Optional):** JEI `[15.0,)` (`15.20.0.135`). Registers 4 recipe categories (`Brewer's Kettle`, `Apothecary's Mortar`, `Alembic: purification`, `Alembic: reclamation`), item info tooltips, and Kettle recipe transfer (`KettleBatchTransfer`). Coalesces recipe, tag, policy, and catalog refreshes into one client-thread sync and clears all state on disconnect. *EMI note:* No native EMI plugin is assumed; when using EMI's JEI bridge, some bridge builds do not re-query dynamically updated JEI categories after `/reload` until reconnect.
+- **Jade, The One Probe & WTHIT (Optional):** Jade `[11,)` (`11.13.1+forge`) has a native provider for two-line station summaries, rack slot inspection, and `REPLACE_COVERED` stand warnings. Under `display.inspectionMode = AUTO`, Immersive Brewing automatically suppresses its built-in inspection panel whenever `jade`, `theoneprobe`, or `wthit` is loaded (use `ALWAYS` if you disabled the external overlay in its own settings, or `OFF` to always hide it).
+- **Curios (Optional, toggleable via `integrations.curios`):** Zero-dependency reflection bridge for Batch Carriers equipped in `#curios:belt` slots (`Quick-Equip`, planner staging, and Rack Pack/Restock). Falls back safely to hand slots if Curios is absent, disabled, incompatible, or rejects a write—never duplicating or dropping carrier contents.
+- **Embeddium / Iris / Oculus Shaders (Optional, Client Only):** `workshop.partFill` is automatically skipped when an Iris/Oculus shader pack is active (falling back safely to outline brackets if shader detection APIs are unrecognized), and apparatus rendering avoids double tinting or global depth-state leaks across Fast/Fancy/Fabulous and shader pipelines.
 
 ---
 
@@ -32,9 +33,11 @@ All sister integrations are optional and guarded by `ModList` checks and loader 
 
 ---
 
-## Built-In Potion Mod Compatibility (`compat/<modid>/`)
+## Built-In Potion Mod Compatibility (`35` Modules · `1,368` Origin-Aware Records)
 
-Immersive Brewing ships conditional datapack support (`conditions: [{ "type": "forge:mod_loaded", ... }]` on `1.20.1`; `neoforge:conditions: [{ "type": "neoforge:mod_loaded", ... }]` on `1.21.1`) for **`35`** potion and alchemy modules across **`31+`** mods without referencing any of their Java classes in code (below are the core wave-1 mods followed by the full `1.4.1` extended evaluation log):
+Immersive Brewing ships conditional datapack support (`conditions: [{ "type": "forge:mod_loaded", ... }]`) for **`35`** potion and alchemy modules (**4** wave-1 primary fixtures + **31** extended mod IDs, tracked by `1,368` generated ownership records including all `7` dual-owner `apothecary` + `irons_spellbooks` files) without referencing any of their Java classes in code. Server operators can disable built-in compat globally (`reagents.enableBuiltInCompat = false`) or per mod (`reagents.disabledCompatMods = ["<modid>"]`)—disabling either owner of a shared packaged file suppresses it cleanly without touching user-authored datapacks or `#immersive_brewing:carrier_storable` storage tags.
+
+> **Verification boundary:** The four primary potion fixtures (`Apothecary 1.5.2`, `More Potions 1.0.4`, `PotionsMaster 0.6.0`, `RPG Potions 1.2.0`) and the four sister mods (`Smithing`, `Tanning`, `Enchanting`, `Jewelry 1.1.0`) are exercised live in local GameTest matrices (`tools/run_compat_matrix.py`). All 31 extended mod IDs were audited from 1.20.1 jars and validated through generated ownership/conditional-resolution checks; live running validation of extended third-party jars depends on provisioning those jars locally via `-PextraModJars`.
 
 | Potion Mod | Tested Version | Kettle Plans | Mortar Profiles | Scaled Effects | Alembic Support & Notes |
 | --- | --- | --- | --- | --- | --- |
@@ -102,8 +105,8 @@ Any mod that registers potions through Forge's `BrewingRecipeRegistry` (`1.20.1`
 ## Vanilla Brewing Stand, Mixins & Technical Notes
 
 ### Brewing Stand Modes (`brewing.brewingMode`)
-- **`COEXIST` (Default):** Vanilla Brewing Stands operate normally. Re-brewing a graded potion at a stand drops its quality to **`50`** unless only the container changed.
-- **`REPLACE_COVERED`:** A stand holding only transformations covered by the Kettle refuses to start before consuming Blaze Powder or time (`BrewingStandBlockEntityMixin` + `PotionBrewEvent.Pre` backstop). Modifier/container steps stay allowed on stands unless `brewing.replaceModifiers = true`.
+- **`COEXIST` (Default):** Vanilla Brewing Stands operate normally. Re-brewing a graded potion at a stand drops its quality to **`50`** unless only the container changed (anvil-renamed graded potions keep quality on container-only conversions).
+- **`REPLACE_COVERED`:** A stand holding only transformations covered by the Kettle (verified against resolved step roles and live Forge `BrewingRecipeRegistry` queries, including custom NBT variants and generic containers) refuses to start before consuming Blaze Powder or time (`BrewingStandBlockEntityMixin` + `PotionBrewEvent.Pre` backstop). Modifier/container steps stay allowed on stands unless `brewing.replaceModifiers = true`, and uncovered, mixed, or third-party machine recipes remain usable (machines without a Forge `PotionBrewEvent` or vanilla stand path are independently controlled and never intercepted).
 - **`DISABLED`:** Blocks starting new station jobs; existing sealed or recovery jobs can still finish.
 
 ### Mixins & Potential Mod Conflicts

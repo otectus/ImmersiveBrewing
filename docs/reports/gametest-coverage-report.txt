@@ -1,5 +1,5 @@
 Immersive Brewing coverage report
-Generated 2026-12-08T02:54:34.625168832Z
+Generated 2026-12-21T02:34:16.499671121Z
 Mode: COEXIST
 Tipped-arrow override active: true
 
@@ -7,7 +7,7 @@ Loaded mods:
   flywheel 1.0.5
   forge 47.4.23
   geckolib 4.8.4
-  immersive_brewing 1.4.2
+  immersive_brewing 1.5.0
   jei 15.20.0.135
   minecraft 1.20.1
   patchouli 1.20.1-85-FORGE
@@ -17,7 +17,7 @@ Loaded mods:
 Adapters:
   immersive_brewing:forge_registry v1 priority 0
 
-Brewing data generation 46: 19 reagent profiles, 14 brew profiles, 1 effect policies, 13 reaction families
+Brewing data generation 19: 19 reagent profiles, 14 brew profiles, 1 effect policies, 13 reaction families
   reaction family immersive_brewing:arcane_resonance: preset aligning_glints, posture -1, name "Arcane Resonance"
   reaction family immersive_brewing:crystalline_bloom: preset dense_sediment, posture 1, name "Crystalline Bloom"
   reaction family immersive_brewing:viscous_ichor: preset magma_streaks, posture 1, name "Viscous Ichor"
@@ -43,51 +43,58 @@ Workshop profiles: 27 active (13 preparation, 13 brewing, 1 distillation); reage
   brewing immersive_brewing:volatile_spores: immersive_brewing:volatile_spores ("Volatile Spores") via immersive_brewing:brewing/volatile_spores
 
 Infusion recipes: {SUPPORTED=166, EXCLUDED=3, UNSUPPORTED=1}
-Catalog -899099453173701786: 11 supported destinations, 25 alternative routes, 0 omitted alternatives; 32 candidate inspections; search incomplete
+Catalog 6386325222618244596: 1 supported destinations, 1 alternative routes, 0 omitted alternatives; 4 candidate inspections; destination traversal finished
+Catalog -5023987108493716149: 2 supported destinations, 2 alternative routes, 0 omitted alternatives; 6 candidate inspections; destination traversal finished
+Catalog 5961289013216347459: 1 supported destinations, 1 alternative routes, 0 omitted alternatives; 4 candidate inspections; destination traversal finished
+Catalog -6925329610315834330: 0 supported destinations, 0 alternative routes, 0 omitted alternatives; 2 candidate inspections; destination traversal finished
+Catalog 6499666021994606061: 15 supported destinations, 15 alternative routes, 0 omitted alternatives; 32 candidate inspections; search incomplete
+Catalog -899099453173701786: 96 supported destinations, 125 alternative routes, 12 omitted alternatives; 288 candidate inspections; search incomplete
 Catalog -7068640016886469643: 11 supported destinations, 11 alternative routes, 0 omitted alternatives; 32 candidate inspections; search incomplete
   unsupported ib_test:infusion/wrong_result: plan.immersive_brewing.unsupported.result_differs minecraft:potion{Potion:"minecraft:swiftness"}
   excluded immersive_brewing:infusion/lingering_potion/awkward__phantom_membrane: plan.immersive_brewing.excluded.item
   excluded immersive_brewing:infusion/potion/awkward__phantom_membrane: plan.immersive_brewing.excluded.item
   excluded immersive_brewing:infusion/splash_potion/awkward__phantom_membrane: plan.immersive_brewing.excluded.item
 
-Optional potion mods (data under compat/, loaded only with its mod):
-  apothecary: not installed
-  morepotions: not installed
-  potionsmaster: not installed
-  rpg_potions: not installed
-  apotheosis: not installed
-  alexsmobs: not installed
-  alexscaves: not installed
-  irons_spellbooks: not installed
-  brewing_notes: not installed
-  floral_tonics_and_tinctures: not installed
-  ars_nouveau: not installed
-  autumnity: not installed
-  upgrade_aquatic: not installed
-  atmospheric: not installed
-  buzzier_bees: not installed
-  caverns_and_chasms: not installed
-  the_bumblezone: not installed
-  netherdepthsupgrade: not installed
-  l2complements: not installed
-  mythicupgrades: not installed
-  undergarden: not installed
-  eidolon: not installed
-  forbidden_arcanus: not installed
-  malum: not installed
-  sizeshiftingpotions: not installed
-  cyclic: not installed
-  enigmaticlegacy: not installed
-  davespotioneering: not installed
-  miners_delight: not installed
-  deeperdarker: not installed
-  illagerinvasion: not installed
-  rottencreatures: not installed
-  mowziesmobs: not installed
-  parcool: not installed
-  iceandfire: not installed
+Optional potion mods (packaged data under compat/, origin-aware filtering; 35 integrations):
+  enableBuiltInCompat=true, disabledCompatMods=[], packaged entries=1368
+  apothecary: not installed (missing dependency)
+  morepotions: not installed (missing dependency)
+  potionsmaster: not installed (missing dependency)
+  rpg_potions: not installed (missing dependency)
+  apotheosis: not installed (missing dependency)
+  alexsmobs: not installed (missing dependency)
+  alexscaves: not installed (missing dependency)
+  irons_spellbooks: not installed (missing dependency)
+  brewing_notes: not installed (missing dependency)
+  floral_tonics_and_tinctures: not installed (missing dependency)
+  ars_nouveau: not installed (missing dependency)
+  autumnity: not installed (missing dependency)
+  upgrade_aquatic: not installed (missing dependency)
+  atmospheric: not installed (missing dependency)
+  buzzier_bees: not installed (missing dependency)
+  caverns_and_chasms: not installed (missing dependency)
+  the_bumblezone: not installed (missing dependency)
+  netherdepthsupgrade: not installed (missing dependency)
+  l2complements: not installed (missing dependency)
+  mythicupgrades: not installed (missing dependency)
+  undergarden: not installed (missing dependency)
+  eidolon: not installed (missing dependency)
+  forbidden_arcanus: not installed (missing dependency)
+  malum: not installed (missing dependency)
+  sizeshiftingpotions: not installed (missing dependency)
+  cyclic: not installed (missing dependency)
+  enigmaticlegacy: not installed (missing dependency)
+  davespotioneering: not installed (missing dependency)
+  miners_delight: not installed (missing dependency)
+  deeperdarker: not installed (missing dependency)
+  illagerinvasion: not installed (missing dependency)
+  rottencreatures: not installed (missing dependency)
+  mowziesmobs: not installed (missing dependency)
+  parcool: not installed (missing dependency)
+  iceandfire: not installed (missing dependency)
+Invalid definitions/mappings (3): see error lines above
 
-Discovery: 2193 queries, 251 transformations, 0 not covered by a plan, 3 excluded by data, 0 loose (not offered)
+Discovery (contextual Forge registry queries, distinct from packaged plans): 2193 queries, 251 transformations, 0 not covered by a packaged/authored plan, 3 excluded by data, 0 loose (not offered)
 Unresolved contextual steps: 0; omitted discovery pairs: 0 in enumerated search; arbitrary handlers may remain non-enumerable
 
 Replacement-mode coverage pairs: 96

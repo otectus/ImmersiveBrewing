@@ -319,8 +319,16 @@ public final class ClientWorkshop {
                 ? station.workshopView().getUUID("job") : WorkshopIntent.ANY_JOB;
         int flags = WorkshopIntentC2S.flags(touching, false, withBatch, effort.ordinal()) | (ack ? WorkshopIntentC2S.ACK : 0)
                 | (deep && part == tool ? WorkshopIntentC2S.DEEP : 0) | (setup ? WorkshopIntentC2S.SETUP : 0);
+        int assistTimeOff = 0;
+        int assistBandOff = 0;
+        if ((setup || action == WorkshopAction.BEGIN || action == WorkshopAction.FINISH || action == WorkshopAction.SAMPLE)
+                && ClientConfig.get(ClientConfig.REQUEST_ASSIST)) {
+            assistTimeOff = (int) Math.round(Math.max(0.0, Math.min(0.50, ClientConfig.get(ClientConfig.ASSIST_TIME) - 1.0)) * 100.0);
+            assistBandOff = (int) Math.round(Math.max(0.0, Math.min(0.25, ClientConfig.get(ClientConfig.ASSIST_BAND) - 1.0)) * 100.0);
+        }
         ModNetwork.sendToServer(new WorkshopIntentC2S(mc.level.dimension().location(), focus, job, epoch, op, part & 63, action.ordinal(),
-                Math.max(-1, Math.min(4096, argument)), Mth.clamp(x, -1.5F, 1.5F), Mth.clamp(z, -1.5F, 1.5F), flags, revision));
+                Math.max(-1, Math.min(4096, argument)), Mth.clamp(x, -1.5F, 1.5F), Mth.clamp(z, -1.5F, 1.5F), flags, revision,
+                assistTimeOff, assistBandOff));
         return op;
     }
 
@@ -494,8 +502,8 @@ public final class ClientWorkshop {
         // Return to the working view when the drawer, the planner or the book closes and the station is still at hand.
         if (returnTo != null && mc.screen == null) resumeFromChild();
         WorkshopTransfers.tick();
-        if (focus == null) return;
         PracticeBench.tick();
+        if (focus == null) return;
         long now = mc.level.getGameTime();
         if (tool >= 0) {
             toolSince++;
@@ -583,9 +591,9 @@ public final class ClientWorkshop {
 
     public static void onSnapshot(WorkshopSnapshotS2C message) {
         var level = Minecraft.getInstance().level;
-        if (level == null || !level.isLoaded(message.pos())) return;
+        if (level == null || !level.dimension().location().equals(message.dimension()) || !level.isLoaded(message.pos())) return;
         if (level.getBlockEntity(message.pos()) instanceof StationBlockEntity station) {
-            station.acceptWorkshopSnapshot(message.revision(), message.snapshot());
+            station.acceptWorkshopSnapshot(message.dimension(), message.incarnation(), message.revision(), message.snapshot());
             WorkshopTransfers.observe(station);
         }
     }

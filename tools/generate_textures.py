@@ -17,6 +17,8 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'art'))
+sys.path.insert(0, str(ROOT / 'tools'))
+import art_ownership  # noqa: E402
 import brewing_art  # noqa: E402
 
 RES = ROOT / 'src/main/resources'
@@ -59,6 +61,16 @@ def main():
         label = 'project icons'
     else:
         textures = brewing_art.textures()
+    try:
+        prefix = 'src/main/resources/' if output_root == RES else ''
+        art_ownership.assert_no_overlap(
+            (f'{prefix}{rel}' for rel in textures),
+            generator_name='tools/generate_textures.py',
+            root=ROOT,
+        )
+    except art_ownership.OwnershipError as exc:
+        print(f'OWNERSHIP ERROR: {exc}', file=sys.stderr)
+        return 1
     if args.preview:
         tiles = [img for path, img in sorted(textures.items()) if img.size == (16, 16)]
         sheet = Image.new('RGBA', (len(tiles) * 136, 136), (40, 40, 40, 255))

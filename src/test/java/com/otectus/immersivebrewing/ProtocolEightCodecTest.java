@@ -52,8 +52,8 @@ class ProtocolEightCodecTest {
     }
 
     @Test
-    void protocolNineAndEffectActors() {
-        assertEquals("9", ModNetwork.VERSION);
+    void protocolTenAndEffectActors() {
+        assertEquals("10", ModNetwork.VERSION);
         UUID actor = UUID.randomUUID();
         assertEquals(EffectActor.NONE, EffectActor.current(), "an actor leaked outside an action");
         UUID seen = EffectActor.as(actor, EffectActor::current);
@@ -139,7 +139,7 @@ class ProtocolEightCodecTest {
         for (int i = 0; i < BatchCarrierScreen.PRESET_COLORS.length; i++) {
             assertEquals(BatchCarrierScreen.PRESET_COLORS[i], current);
             FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
-            new CarrierSettingsC2S(CarrierSettingsC2S.Action.SET_COLOR, current | 0xFF000000, "").encode(buf);
+            new CarrierSettingsC2S(1, CarrierSettingsC2S.Action.SET_COLOR, current | 0xFF000000, "").encode(buf);
             CarrierSettingsC2S decoded = CarrierSettingsC2S.decode(buf);
             assertEquals(0, buf.readableBytes());
             current = BatchCarrierScreen.nextColor(decoded.value());

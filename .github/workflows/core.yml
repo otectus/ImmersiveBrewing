@@ -21,12 +21,11 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install Pillow numpy
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - name: Generated resources and translations
+      - name: Generated resources, art ownership, full lint and translations
         run: |
-          python tools/generate_data.py --check
+          python tools/verify_brewing_assets.py
           python tools/lint_art.py --only-authored
-          python tools/generate_textures.py --project-icon --check
-          python tools/generate_sounds.py --check
+          python tools/lint_art.py
           python tools/check_release.py
       # build runs check, which runs verifyDependencyGraph (no duplicate providers), testDependencyContract (the
       # checker's regression and mutation tests) and verifyDependencyContract (the final jar's dependency rows against

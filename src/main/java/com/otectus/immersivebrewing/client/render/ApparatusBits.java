@@ -37,7 +37,7 @@ public final class ApparatusBits {
     private static final int COMMON_SHEET = 32;
     private static final float LIQUID_FILL_TICKS = 4F;
     /** Lift (model pixels) of a surface quad over the face it lies on, enough to keep it clear of depth fighting. */
-    private static final double MENISCUS_LIFT = 0.05;
+    private static final double MENISCUS_LIFT = 0.02;
     private static final ResourceLocation COMMON = new ResourceLocation("immersive_brewing", "block/apparatus_common");
     private static final ResourceLocation GLASS = new ResourceLocation("immersive_brewing", "block/alembic_glass");
     private static final ResourceLocation PLAIN = new ResourceLocation("immersive_brewing", "block/apparatus_neutral");

@@ -15,7 +15,9 @@ Every workstation in Immersive Brewing operates directly in the world. When you 
 
 ### Sealing, Interruptions, and Recovery
 - **Attended batches:** A running Kettle, Mortar, or Alembic purification advances while the brewer—or any helper who performed a productive action—stays within **`participantRange`** (`8.0` blocks by default).
-- **Automatic sealing:** If nobody stays in range for `40` ticks (~`2` seconds), or when the chunk unloads or the server stops, the batch **seals itself**. Sealing shuts off the burner, rests tools, and freezes progress with zero loss or rerolling.
+- **Automatic sealing:** If nobody stays in range for `workshop.unattendedGraceTicks` (`40` ticks / `2` seconds by default), or when the chunk unloads or the server stops, the batch **seals itself**. Sealing shuts off the burner, rests tools, and freezes progress with zero loss or rerolling.
+- **No-Room & Output-Blocked Recovery (`1.5.0+`):** Finishing a Kettle batch, packaging Mortar kits, or completing Alembic purification/reclamation validates exact destination space first and **never drops overflow onto the floor**. If a reserved rack hole, by-product shelf, Mortar kit shelf, or Alembic output slot is obstructed when outputs materialize, the station holds the job cleanly in `RECOVERY` (`output_blocked` / `no_room`) and highlights the exact blocking slot (`clear_slot` / `blockingSlot`). Clearing the actual obstruction lets the station revalidate and resume once without losing, duplicating, or rerolling finished outputs.
+- **Approved Assists (`1.5.0+`):** Players who enable `assistance.requestAssist` ask the server for wider Kettle ideal heat bands (up to `assistance.maxAssistBandMultiplier`, default `1.25×`). Approved assist multipliers are snapshotted into each new batch and matched identically in free Practice without reducing the `0–100` quality ceiling.
 - **Manual sealing (`L` or clicking the Kettle lid / Alembic clamp):** Seal at any time; use `Enter` or click the lid/clamp/bowl to reopen and continue.
 - **Cooperation & Part Leases:** Multiple players can tend one station together (up to `5` credited participants). Whichever player grabs a tool or adjusts a control holds a short lease on that part so helpers can tend the burner or cups simultaneously without stealing your paddle. The original brewer stays credited on finished potions.
 - **Withdrawing (`Delete`):** You can withdraw a Kettle batch cleanly with all materials returned **before the first dose is tipped in**, or an Alembic purification **before condensation starts** (coolant is refunded too).
@@ -27,7 +29,7 @@ Every workstation in Immersive Brewing operates directly in the world. When you 
 
 The Mortar prepares raw effect reagents into **Prepared Reagent Kits**, raising their **Extraction (`E`)** score from the raw baseline of `50` up to `100`. Preparing reagents is optional for every recipe—raw items still work at `E = 50`—but preparing them is required to reach **Masterwork (`90–100`)** potions.
 
-![Crushing raw nether wart inside an Apothecary Mortar and Pestle](/screenshots/docs/immersive-brewing/mortar-reagent-grinding.webp "Grind raw reagents at the Mortar to prepare measured reaction doses.")
+![Crushing raw sugar inside an Apothecary Mortar and Pestle](images/mortar-reagent-grinding.png "Grind raw reagents at the Mortar to prepare measured reaction doses.")
 
 ### How to Use the Mortar
 1. **Load 1–4 units** of a preparable reagent into the bowl (4 units take only `1.6×` the work of 1 unit, not `4×`).
@@ -57,11 +59,11 @@ The Mortar prepares raw effect reagents into **Prepared Reagent Kits**, raising 
 
 The Kettle brews **1 to 6 bottles** of one potion type in a single batch and generates your **Control (`C`)** score (`75%` of total potion quality).
 
-![Glowing copper Brewer's Kettle steaming over live flames with three bottles queued in the rack](/screenshots/docs/immersive-brewing/brewers-kettle-hearth-setup.webp "Copper Brewer's Kettle simmering over live heat with bottles ready underneath.")
+![Glowing copper Brewer's Kettle with bottles queued in the rack](images/brewers-kettle-hearth-setup.png "Copper Brewer's Kettle simmering over live heat with bottles ready underneath.")
 
 ### Kettle Step-by-Step Workflow
 
-![First-person brewing focus view pouring ground reagents and stirring inside the copper Kettle](/screenshots/docs/immersive-brewing/kettle-hands-on-stirring.webp "Direct hands-on brewing focus: maintain target heat and circulation matching the reaction family.")
+![First-person brewing focus view stirring inside the copper Kettle](images/kettle-hands-on-stirring.png "Direct hands-on brewing focus: maintain target heat and circulation matching the reaction family.")
 
 1. **Load the Kettle:**
    - **Bottle Rail (front):** `1`–`6` matching base bottles (Water Bottles, Awkward Potions, or existing potions to extend/corrupt/convert). Empty `Glass Bottles` can be filled in an idle Kettle rail by right-clicking with a **Water Bucket** (fills up to 4 bottles at `250 mB` each) or via water pipes.
@@ -78,14 +80,14 @@ The Kettle brews **1 to 6 bottles** of one potion type in a single batch and gen
    - Use the **Paddle** while undissolved pieces remain, or to tame **agitation trouble** specific to the recipe's reaction family. Stirring is **not** blindly required for every moment—some families punish over-stirring!
    - **Paddle Posture (`Hold Left-Click` while moving, or toggle `V`):** Switch between **surface folding** and **bottom sweeping**. Bottom sweeping lifts **Dense Sediment**, helps blend **Magma Streaks**, and calms **Light Foam**; surface strokes draw in **Floating Motes**.
    - Keep liquid temperature inside the **ideal heat band** (`40%` of Control) and keep surface trouble low (`35%` of Control).
-7. **Repeat Doses & Rest (`RESTING`):** Tip each remaining dose cup when prompted (`The liquid is warm. Lift the next dose and tip it in.`). After the final reaction finishes, turn the burner down (`0`–`2`), rest the paddle (`Right-Click` or `X`), and let the surface stay calm for the **rest period** (`3–4` seconds).
-8. **Bottle (`READY`):** Once finalized, open the **spout** (`Shift+Click` fills every bottle in turn) and collect your finished bottles from the rail (`Shift+Click` takes them all).
+7. **Repeat Doses & Rest (`RESTING`):** Tip each remaining dose cup when prompted (`The liquid is warm. Lift the next dose and tip it in.`). After the final reaction finishes, turn the burner down (`0`–`2`), rest the paddle (`Right-Click` or `X`), and let the surface stay calm for the **rest period** (`3–4` seconds, scaled by `workshop.restTimeMultiplier`). If settling is disturbed, the cue names the exact blocker in priority order: **heat** (`rest_heat`) → **circulation** (`rest_motion`) → **surface trouble** (`rest_trouble`).
+8. **Bottle (`READY`):** Once finalized, open the **spout** (`Shift+Click` fills every bottle in turn at `workshop.fillIntervalTicks` spacing) and collect your finished bottles from the rail (`Shift+Click` takes them all). The spout marker appears only once a finalized `READY` portion exists.
 
 ### The 9 Reaction Families
 
 Every brew follows a reaction family (chosen by the brew profile, final effect reagent, or server reagent config) with its own temperature window, surface cues, and paddle rules. Built-in packs cover 9 core behaviors below, and server datapacks (`reaction_families/*.json`) can also define custom families on top of those presets ([Pack Author Guide](PACK_AUTHORS.md#0-reaction-families)):
 
-![Kettle reaction minigame interface showing live temperature band, stir rate meter, and stability](/screenshots/docs/immersive-brewing/kettle-minigame-heat-control.webp "Classic UI view showing exact temperature targets and stirring circulation feedback.")
+![Brewer's Kettle route planner showing reagent costs, fuel, and reaction details](images/kettle-plans-preview.png "Kettle route planner previewing exact reagent steps, fuel charges, and preparation bonuses.")
 
 | Family | Ideal Heat Band | Step / Rest Time | How to Handle It | Example Reagents |
 | --- | --- | --- | --- | --- |
@@ -113,7 +115,7 @@ When turning already-brewed potions into **Splash** (`Gunpowder`) or **Lingering
 
 The Alembic has two modes selectable via the **Mode Fitting** on the side of the onion head while idle (and previews the outcome of both operations before you commit):
 
-![Glass and copper Alembic condenser purifying finished brews in world](/screenshots/docs/immersive-brewing/alembic-distillation-process.webp "Refines finished potions via Purification upgrades or breaks down spare bottles with Reclamation.")
+![Glass and copper Alembic condenser purifying finished brews in world](images/alembic-distillation-process.png "Refines finished potions via Purification upgrades or breaks down spare bottles with Reclamation.")
 
 ### Mode A: Purification (`3 → 2` or `6 → 4`)
 Purifies **3 identical, unrefined potions** (same canonical potion, same quality) into **2 higher-quality bottles** (or **6 into 4**), returning the sacrificed glass bottles (`1` or `2` bottles).
@@ -130,10 +132,10 @@ Purifies **3 identical, unrefined potions** (same canonical potion, same quality
      - `0%–20%` (**Cloudy Heads**): Route to **Waste**.
      - `20%–78%` (**Clear Heart**): Flip Diverter to **Receiver**!
      - `78%–100%` (**Hazy Tails**): Flip Diverter back to **Waste** before haze contaminates the receiver!
-- **Scoring (`D`):** `50%` Collection (heart caught minus `1.5×` impurities caught), `30%` Thermal steadiness, `20%` Coolant matching. If `D >= 35`, output quality becomes `max(Q_in, min(cap, round(50 + 0.2D)))`; if `D < 35`, original quality is kept.
+- **Scoring (`D`):** `50%` Collection (heart caught minus `alembic.impurityPenalty` × impurities caught, default `1.5×`), `30%` Thermal steadiness, `20%` Coolant matching. If `D >= 35`, output quality becomes `max(Q_in, min(cap, round(50 + 0.2D)))`; if `D < 35`, original quality is kept. Output count is bounded by `alembic.maxYieldPerGroup` (default `5`), and prior outputs on the Alembic shelf stay visible alongside the idle preview (`collect_first`) instead of hiding it.
 
-![Alembic distillation control screen balancing vapor pressure and condenser cooling](/screenshots/docs/immersive-brewing/alembic-minigame-condenser.webp "Manage vapor flow and condenser pressure cleanly during Alembic purification.")
+![Alembic distillation view routing clear heart condensate to the receiver](images/alembic-condensate-cut.png "Route clear heart condensate to the receiver while keeping cloudy heads and hazy tails in waste.")
 
 ### Mode B: Reclamation (`3 → Salt + 3 Bottles`)
 Switch the **Mode Fitting** to **Reclaim** to break down unwanted potions (including water/mundane or failed batches) into **Spent Alchemical Salt** (`1` per group of `3`) and **all `3` Glass Bottles** intact.
-- Reclamation is **passive**: once started (`1` Blaze Powder charge per group), it runs automatically over `200` ticks (`10` seconds) without requiring a player to stand nearby.
+- Reclamation is **passive**: once started (`1` Blaze Powder charge per group), it runs automatically over `200 × alembic.reclaimTimeMultiplier` ticks (`10` seconds by default) without requiring a player to stand nearby. Stopping early refunds only eligible inputs when input space allows; late `no_room` holds the finished outputs safely in `RECOVERY` until space is cleared.

@@ -12,17 +12,18 @@ At score **50**, a brewed potion behaves identically to an ordinary vanilla poti
 
 Install **Immersive Brewing** (`immersive_brewing`) on **both the client and the server** in multiplayer, along with its required libraries.
 
-| Mod | Requirement | Install on | Forge `1.20.1` (`1.4.3`) | NeoForge `1.21.1` (`1.4.2`) | Role |
-| --- | --- | --- | --- | --- | --- |
-| **Minecraft** | Required | Client & Server | `1.20.1` | `1.21.1` | Base game |
-| **Loader / Java** | Required | Client & Server | Forge `[47,)` (`47.4.23`, Java 17) | NeoForge `[21.1.150,21.2)` (`21.1.268`, Java 21) | Mod loader |
-| **Patchouli** | Required | Client & Server | `[1.20.1-85-FORGE,1.20.1-86)` | `[1.21-87-NEOFORGE,)` (`1.21.1-93-NEOFORGE`) | Powers the *Brewer's Notebook* reference book |
-| **GeckoLib** | Required | Client & Server | `[4.8.4,4.9)` | `[4.8.3,5.0)` | Animates station lids, burners, valves, tools, and racks |
-| **Ponder** | Optional | Client *(see note)* | `[1.0.91,1.1)` | `[1.0.0,2.0)` (`1.0.69`) | Plays 20 interactive station demonstrations |
-| **Flywheel** | Optional | Client only | `[1.0.5,2.0)` | `[1.0.5,2.0)` (`1.0.7`) | Renderer required by Ponder when Ponder is installed |
-| **playerAnimator** | Optional | Client only | `[1.0.2-rc1,1.0.3)` | `[2.0.0,3.0)` (`2.0.4+1.21.1`) | Animates other brewers' arms and upper bodies at stations |
-| **JEI** | Optional | Client & Server | `[15.0,)` (`15.20.0.135`) | `[19,)` (`19.44.0.403`) | Displays Kettle, Mortar, Purification & Reclamation recipes + transfer |
-| **Jade** | Optional | Client & Server | `[11,)` | `[15,)` | Shows live station state, fuel, controller, and rack slot tooltips |
+| Mod | Requirement | Install on | Forge `1.20.1` (`1.5.0`) | Role |
+| --- | --- | --- | --- | --- |
+| **Minecraft** | Required | Client & Server | `1.20.1` | Base game |
+| **Loader / Java** | Required | Client & Server | Forge `[47,)` (tested `47.4.23`, Java 17) | Mod loader (Network Protocol `10`) |
+| **Patchouli** | Required | Client & Server | `[1.20.1-85-FORGE,1.20.1-86)` | Powers the *Brewer's Notebook* reference book |
+| **GeckoLib** | Required | Client & Server | `[4.8.4,4.9)` | Animates station lids, burners, valves, tools, and racks |
+| **Ponder** | Optional | Client *(see note)* | `[1.0.91,1.1)` | Plays 20 interactive station demonstrations |
+| **Flywheel** | Optional | Client only | `[1.0.5,2.0)` | Renderer required by Ponder when Ponder is installed |
+| **playerAnimator** | Optional | Client only | `[1.0.2-rc1,1.0.3)` | Animates other brewers' arms and upper bodies at stations |
+| **JEI** | Optional | Client & Server | `[15.0,)` (`15.20.0.135`) | Displays Kettle, Mortar, Purification & Reclamation recipes + transfer |
+| **Jade** | Optional | Client & Server | `[11,)` (`11.13.1+forge`) | Shows live station state, fuel, controller, and rack slot tooltips |
+| **Curios** | Optional | Client & Server | Any 1.20.1 Forge release *(toggleable via `integrations.curios`)* | Lets a Batch Carrier sit in `#curios:belt` for quick-equip (`V`) |
 
 > [!NOTE]
 > **Multiplayer note for Ponder:** While Immersive Brewing itself uses nothing from Ponder on a server, **Ponder (`1.0.91` on `1.20.1`; `1.0.69` on `1.21.1`) registers a network channel that refuses connections if only one side has Ponder installed**. If clients install Ponder, also install Ponder on the server (Flywheel stays client-only). Without Ponder, all crafting, brewing, and in-game station Practice still work normally.
@@ -122,7 +123,7 @@ All workshop bindings are rebindable under **Options → Controls → Key Binds 
 
 Here is the fastest path to brewing your first graded batch (**3× Potion of Swiftness**) by hand:
 
-![Complete apothecary room featuring Brewer's Kettle, Apothecary Mortar, Alembic, and Rack](/screenshots/docs/immersive-brewing/apothecary-workshop-overview.webp "Full apothecary workshop combining Mortar prep, Kettle brewing, Alembic refinement, and Rack storage.")
+![Complete apothecary workshop featuring Brewer's Kettle, Apothecary Mortar, Alembic, and Rack](images/apothecary-workshop-overview.png "Full apothecary workshop combining Mortar prep, Kettle brewing, Alembic refinement, and Rack storage.")
 
 1. **Craft the essentials:** Craft a **Brewer's Kettle** and a **Wooden Brewing Paddle**. Picking up the Kettle automatically grants you the **Brewer's Notebook** (press `Right-Click` with it anytime to read or launch free practice).
 2. **Place and open the Kettle:** Set the Kettle down and `Right-Click` it with an empty hand. The camera glides into the close-up working view: bottle rail in front, dose tray & route book on the left, paddle rest on the right, burner dial & fuel hatch in front.

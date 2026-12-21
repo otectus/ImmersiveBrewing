@@ -187,5 +187,17 @@ public final class DataGameTests {
         h.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void compatOwnershipManifestAndReportDiagnosticsAreComplete(GameTestHelper h) {
+        h.assertTrue(com.otectus.immersivebrewing.integration.PotionMods.totalPackagedCount() == 1368,
+                "bundled compat ownership resource tracks all 1,368 shipped compat files");
+        List<String> lines = com.otectus.immersivebrewing.recipe.CoverageReport.build(h.getLevel().getServer());
+        h.assertTrue(lines.stream().anyMatch(l -> l.contains("35 integrations")),
+                "coverage report lists 35 integrations");
+        h.assertTrue(lines.stream().anyMatch(l -> l.contains("contextual Forge registry queries")),
+                "coverage report separates contextual Forge queries from packaged plans");
+        h.succeed();
+    }
+
     private DataGameTests() {}
 }

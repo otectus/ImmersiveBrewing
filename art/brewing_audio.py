@@ -93,6 +93,25 @@ def mortar_lift():
     return norm(knock, 0.6)
 
 
+def mortar_scrape():
+    """Dry wooden/stone scraper sweep across the mortar rim (0.18 s, no clipping)."""
+    rng = np.random.default_rng(13)
+    n = int(RATE * 0.18)
+    tt = np.arange(n) / RATE
+    grit = rng.normal(0, 1, n) * (0.72 + 0.28 * np.sin(2 * np.pi * 34 * tt))
+    sweep = highpass(lowpass(grit, 0.36), 0.05) * env(n, 0.01, 0.06)
+    return norm(sweep, 0.55)
+
+
+def kettle_settle():
+    """Soft damped ceramic/glass settle tail when a kettle reaches calm rest (0.35 s, no clipping)."""
+    tt = t(0.35)
+    body = (np.sin(2 * np.pi * 920 * tt) * 0.65
+            + np.sin(2 * np.pi * 1480 * tt) * 0.45 * np.exp(-tt * 6)
+            + np.sin(2 * np.pi * 2960 * tt) * 0.2 * np.exp(-tt * 14))
+    return norm(body * np.exp(-tt * 9.5) * env(len(tt), 0.004, 0.12), 0.45)
+
+
 def kettle_simmer():
     rng = np.random.default_rng(4)
     n = int(RATE * 2.0)
@@ -216,9 +235,11 @@ def cue_warning():
 
 
 SOUNDS = {
-    'mortar/crush': mortar_crush, 'mortar/grind': mortar_grind, 'mortar/mash': mortar_mash, 'mortar/lift': mortar_lift,
-    'kettle/simmer': kettle_simmer, 'kettle/boil': kettle_boil, 'kettle/foam': kettle_foam, 'kettle/swirl': kettle_swirl,
-    'kettle/add': kettle_add, 'alembic/drop': alembic_drop, 'alembic/valve': alembic_valve, 'alembic/receiver': alembic_receiver,
+    'mortar/crush': mortar_crush, 'mortar/grind': mortar_grind, 'mortar/mash': mortar_mash,
+    'mortar/lift': mortar_lift, 'mortar/scrape': mortar_scrape,
+    'kettle/simmer': kettle_simmer, 'kettle/boil': kettle_boil, 'kettle/foam': kettle_foam,
+    'kettle/swirl': kettle_swirl, 'kettle/add': kettle_add, 'kettle/settle': kettle_settle,
+    'alembic/drop': alembic_drop, 'alembic/valve': alembic_valve, 'alembic/receiver': alembic_receiver,
     'bottle/clink': bottle_clink, 'brew/complete': brew_complete, 'cue/ready': cue_ready, 'cue/warning': cue_warning,
     'kettle/pour': kettle_pour, 'bottle/fill': bottle_fill,
 }

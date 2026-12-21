@@ -228,6 +228,15 @@ public final class WorkshopCamera {
         lastNanos = Util.getNanos();
     }
 
+    /** Clears inspect zoom without leaving the station view (e.g. when a practice ends). */
+    public static void clearInspect() {
+        inspectWanted = false;
+        if (phase == Phase.INSPECTING) {
+            phase = Phase.WORKING;
+            lastNanos = Util.getNanos();
+        }
+    }
+
     public static boolean inspecting() {
         return inspectWanted;
     }

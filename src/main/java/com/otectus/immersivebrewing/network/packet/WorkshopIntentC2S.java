@@ -18,7 +18,7 @@ import java.util.function.Supplier;
  * a violation.
  */
 public record WorkshopIntentC2S(ResourceLocation dimension, BlockPos pos, UUID job, int epoch, int sequence, int part, int action, int argument,
-                                float x, float z, int flags, long expected) {
+                                float x, float z, int flags, long expected, int assistTimeHundredths, int assistBandHundredths) {
     public static final int CONTACT = 1;
     public static final int OFFHAND = 2;
     public static final int BATCH = 4;
@@ -32,11 +32,19 @@ public record WorkshopIntentC2S(ResourceLocation dimension, BlockPos pos, UUID j
     public static final int SETUP = 128;
     /** Stands in for an unparseable dimension id: never matches a real level, so the server refuses the envelope. */
     public static final ResourceLocation INVALID = new ResourceLocation("immersive_brewing", "invalid_dimension");
+    public static final int MAX_ASSIST_TIME = 50;
+    public static final int MAX_ASSIST_BAND = 25;
+
+    /** An envelope with default assist (1.00 / 1.00). */
+    public WorkshopIntentC2S(ResourceLocation dimension, BlockPos pos, UUID job, int epoch, int sequence, int part, int action, int argument,
+                             float x, float z, int flags, long expected) {
+        this(dimension, pos, job, epoch, sequence, part, action, argument, x, z, flags, expected, 0, 0);
+    }
 
     /** An envelope without an epoch, acknowledgement or revision (server code and protocol tests). */
     public WorkshopIntentC2S(ResourceLocation dimension, BlockPos pos, UUID job, int sequence, int part, int action, int argument,
                              float x, float z, int flags) {
-        this(dimension, pos, job, WorkshopIntent.ANY_EPOCH, sequence, part, action, argument, x, z, flags, WorkshopIntent.NO_REVISION);
+        this(dimension, pos, job, WorkshopIntent.ANY_EPOCH, sequence, part, action, argument, x, z, flags, WorkshopIntent.NO_REVISION, 0, 0);
     }
 
     public static int flags(boolean contact, boolean offhand, boolean batch, int effort) {
@@ -60,13 +68,16 @@ public record WorkshopIntentC2S(ResourceLocation dimension, BlockPos pos, UUID j
         buf.writeFloat(z);
         buf.writeByte(flags);
         buf.writeVarLong(expected);
+        buf.writeByte(Math.max(0, Math.min(255, assistTimeHundredths)));
+        buf.writeByte(Math.max(0, Math.min(255, assistBandHundredths)));
     }
 
     public static WorkshopIntentC2S decode(FriendlyByteBuf buf) {
         ResourceLocation parsed = ResourceLocation.tryParse(buf.readUtf(256));
         ResourceLocation dimension = parsed == null ? INVALID : parsed;
         return new WorkshopIntentC2S(dimension, buf.readBlockPos(), buf.readUUID(), buf.readVarInt(), buf.readVarInt(), buf.readUnsignedByte(),
-                buf.readUnsignedByte(), buf.readVarInt(), buf.readFloat(), buf.readFloat(), buf.readUnsignedByte(), buf.readVarLong());
+                buf.readUnsignedByte(), buf.readVarInt(), buf.readFloat(), buf.readFloat(), buf.readUnsignedByte(), buf.readVarLong(),
+                buf.readUnsignedByte(), buf.readUnsignedByte());
     }
 
     public void handle(Supplier<NetworkEvent.Context> ctx) {

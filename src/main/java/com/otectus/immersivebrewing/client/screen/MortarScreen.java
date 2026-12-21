@@ -32,6 +32,15 @@ public class MortarScreen extends StationScreen<MortarMenu> {
                 .bounds(leftPos + 80, topPos + 96, 120, 20).build());
         resume = addRenderableWidget(Button.builder(Component.translatable("screen.immersive_brewing.resume"),
                 b -> action(StationActionC2S.Action.RESUME, 0)).bounds(leftPos + 80, topPos + 96, 120, 20).build());
+        refreshButtons();
+    }
+
+    private void refreshButtons() {
+        StationBlockEntity station = station();
+        boolean sealed = station != null && station.view().state() == JobState.SEALED;
+        resume.visible = sealed;
+        prepare.visible = !sealed;
+        prepare.active = station != null && station.view().state() == null && !menu.slots.get(0).getItem().isEmpty();
     }
 
     private void start() {
@@ -44,11 +53,7 @@ public class MortarScreen extends StationScreen<MortarMenu> {
     @Override
     protected void containerTick() {
         super.containerTick();
-        StationBlockEntity station = station();
-        boolean sealed = station != null && station.view().state() == JobState.SEALED;
-        resume.visible = sealed;
-        prepare.visible = !sealed;
-        prepare.active = station != null && station.view().state() == null && !menu.slots.get(0).getItem().isEmpty();
+        refreshButtons();
     }
 
     @Override

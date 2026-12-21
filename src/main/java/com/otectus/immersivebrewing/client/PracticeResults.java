@@ -72,8 +72,12 @@ public final class PracticeResults {
             tag.putDouble("collection", score.collection());
             tag.putDouble("thermal", score.thermal());
             tag.putDouble("cooling", score.cooling());
-            tag.putInt("Qin", QualityMath.BASELINE);
-            tag.putInt("Q", QualityMath.purified(QualityMath.BASELINE, score.distillation(), 70));
+            int qIn = active != null && active.display.contains("qualityIn", net.minecraft.nbt.Tag.TAG_ANY_NUMERIC)
+                    ? active.display.getInt("qualityIn") : QualityMath.BASELINE;
+            int cap = active != null && active.display.contains("cap", net.minecraft.nbt.Tag.TAG_ANY_NUMERIC)
+                    ? active.display.getInt("cap") : 70;
+            tag.putInt("Qin", qIn);
+            tag.putInt("Q", QualityMath.purified(qIn, score.distillation(), cap));
             tag.putString("tip", score.tipKey());
         }
         return tag;

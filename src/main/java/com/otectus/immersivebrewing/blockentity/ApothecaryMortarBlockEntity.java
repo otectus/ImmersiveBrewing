@@ -7,6 +7,7 @@ import com.otectus.immersivebrewing.api.event.ReagentPreparedEvent;
 import com.otectus.immersivebrewing.batch.JobLedger;
 import com.otectus.immersivebrewing.batch.JobState;
 import com.otectus.immersivebrewing.batch.LedgerCodec;
+import com.otectus.immersivebrewing.batch.LedgerValidation;
 import com.otectus.immersivebrewing.batch.Operation;
 import com.otectus.immersivebrewing.config.ServerConfig;
 import com.otectus.immersivebrewing.data.BrewingDefinitions;
@@ -78,6 +79,7 @@ public class ApothecaryMortarBlockEntity extends StationBlockEntity {
     private final ToolTrack pestleTrack = new ToolTrack(WorkshopParts.MORTAR_R, WorkshopParts.MORTAR_R);
     private final ToolTrack scraperTrack = new ToolTrack(WorkshopParts.MORTAR_R, WorkshopParts.MORTAR_R);
     private Effort pestleEffort = Effort.NORMAL;
+    private boolean scraperMovedInContact;
     @Nullable
     private UUID lastActor;
 
@@ -139,8 +141,9 @@ public class ApothecaryMortarBlockEntity extends StationBlockEntity {
     public void handleAction(ServerPlayer player, StationActionC2S.Action action, int argument) {
         switch (action) {
             case START_PREPARATION -> {
-                // The menu's start button now sets the reagents out in the bowl; the work happens at the apparatus.
-                WorkshopResult r = beginPreparation(player, Math.max(1, StationActionC2S.base(argument)));
+                // The menu's start button sets the reagents out in the bowl with server-clamped assistance (§4.4).
+                WorkshopResult r = beginPreparation(player, Math.max(1, StationActionC2S.base(argument)),
+                        StationActionC2S.assistTime(argument), StationActionC2S.assistBand(argument));
                 if (r.reason() != null) notice(player, r.reason(), !r.accepted());
                 if (r.accepted()) {
                     player.closeContainer();
@@ -160,11 +163,12 @@ public class ApothecaryMortarBlockEntity extends StationBlockEntity {
     }
 
     /**
-     * Sets out a preparation of {@code kits} units (the argument may carry a legacy assistance request, ignored now). New
-     * preparations are always hands-on; the legacy minigame is reachable only to finish a batch saved by 1.1.
+     * Sets out a preparation of {@code kits} units (packing optional requested assistance in {@link StationActionC2S}).
+     * New preparations are always hands-on; the legacy minigame is reachable only to finish a batch saved by 1.1.
      */
     public void start(ServerPlayer player, int kits) {
-        WorkshopResult r = beginPreparation(player, Math.max(1, StationActionC2S.base(kits)));
+        WorkshopResult r = beginPreparation(player, Math.max(1, StationActionC2S.base(kits)),
+                StationActionC2S.assistTime(kits), StationActionC2S.assistBand(kits));
         if (r.reason() != null) notice(player, r.reason(), !r.accepted());
         if (r.accepted()) {
             player.closeContainer();
@@ -376,8 +380,27 @@ public class ApothecaryMortarBlockEntity extends StationBlockEntity {
 
     @Override
     protected void onPhysicalSealed() {
+        completeActiveFoldStroke();
         pestleTrack.reset();
         scraperTrack.reset();
+    }
+
+    @Override
+    public void onChunkUnloaded() {
+        scraperMovedInContact = false;
+        pestleTrack.reset();
+        scraperTrack.reset();
+        super.onChunkUnloaded();
+    }
+
+    private void completeActiveFoldStroke() {
+        if (!scraperMovedInContact) return;
+        scraperMovedInContact = false;
+        MortarProcess p = liveProcess();
+        if (p != null && ledger != null) {
+            p.completeFoldStroke();
+            effect(com.otectus.immersivebrewing.network.packet.StationEffectEvent.Kind.FOLD, ledger.jobId(), 0, 0, p.foldStrokes());
+        }
     }
 
     @Override
@@ -385,7 +408,10 @@ public class ApothecaryMortarBlockEntity extends StationBlockEntity {
         if (level == null) return;
         long now = level.getGameTime();
         if (leases.holder(WorkshopParts.M_PESTLE, now) == null) pestleTrack.reset();
-        if (leases.holder(WorkshopParts.M_SCRAPER, now) == null) scraperTrack.reset();
+        if (leases.holder(WorkshopParts.M_SCRAPER, now) == null) {
+            completeActiveFoldStroke();
+            scraperTrack.reset();
+        }
     }
 
     @Override
@@ -413,17 +439,25 @@ public class ApothecaryMortarBlockEntity extends StationBlockEntity {
         }
         if (leases.holder(WorkshopParts.M_SCRAPER, now) != null) {
             double fx = scraperTrack.take(now);
-            if (fx > 0) p.fold(fx);
+            if (fx > 0) {
+                p.fold(fx);
+                scraperMovedInContact = true;
+            }
         }
         p.tick();
         markWorkshopDirty(false);
     }
 
-    /**
-     * Sets the bowl's reagents out as one preparation (handoff 6): up to four units move into the ledger, with the
-     * resolved physical profile snapshotted. Unprofiled reagents are refused (they brew at the raw baseline).
-     */
+    /** Delegating overload for unassisted preparation start. */
     public WorkshopResult beginPreparation(ServerPlayer player, int wanted) {
+        return beginPreparation(player, wanted, 1.0, 1.0);
+    }
+
+    /**
+     * Sets the bowl's reagents out as one preparation (handoff 6, 1.5.0 §4.4): up to four units move into the ledger,
+     * with the resolved physical profile and server-approved tuning snapshotted.
+     */
+    public WorkshopResult beginPreparation(ServerPlayer player, int wanted, double assistTime, double assistBand) {
         if (level == null) return WorkshopResult.IGNORED;
         if (ServerConfig.disabled()) return WorkshopResult.refuse("notice.immersive_brewing.disabled");
         if (ledger != null || SessionManager.stationBusy(this)) return WorkshopResult.refuse("notice.immersive_brewing.busy");
@@ -437,22 +471,35 @@ public class ApothecaryMortarBlockEntity extends StationBlockEntity {
         if (freeOutput() < 0) return WorkshopResult.refuse("notice.immersive_brewing.mortar.shelf_full");
         int count = Math.max(1, Math.min(Math.min(BOWL_UNITS, wanted), input.getCount()));
         ItemStack taken = input.copyWithCount(count);
-        putDirect(INPUT, input.copyWithCount(input.getCount() - count));
+        com.otectus.immersivebrewing.workshop.WorkshopTuning.Assist approved =
+                com.otectus.immersivebrewing.workshop.WorkshopTuning.approveAssist(assistTime, assistBand);
         CompoundTag snapshot = new CompoundTag();
         snapshot.putString("profile", profile.id().toString());
         snapshot.putInt("kits", count);
         snapshot.putString("workshopProfile", prep.source());
         snapshot.putBoolean("workshopFallback", prep.fallback());
+        snapshot.putFloat("assistTime", (float) approved.time());
+        snapshot.putFloat("assistBand", (float) approved.band());
         net.minecraft.resources.ResourceLocation presentation = WorkshopProfiles.presentationOf(prep.source());
         if (presentation != null) snapshot.putString("presentation", presentation.toString());
         long seed = ((ServerLevel) level).getRandom().nextLong();
         int generation = BrewingDefinitions.server().generation();
-        MortarProcess p = MortarProcess.begin(WorkshopProfiles.mortarSetup(prep, count, generation), player.getUUID());
-        ledger = new JobLedger(UUID.randomUUID(), Operation.PREPARE, JobState.RUNNING, List.of(taken), List.of(), 0, snapshot,
-                new KitData(taken, 1, profile.id(), 0).toStack(count), new long[0], new long[0], seed, 0, player.getUUID(),
+        MortarProcess p = MortarProcess.begin(
+                com.otectus.immersivebrewing.workshop.WorkshopTuning.mortarSetup(prep, count, generation, approved),
+                player.getUUID());
+        ItemStack projectedKit = new KitData(taken.copyWithCount(1), 1, profile.id(), 0).toStack(count);
+        JobLedger candidate = new JobLedger(UUID.randomUUID(), Operation.PREPARE, JobState.RUNNING, List.of(taken), List.of(), 0, snapshot,
+                projectedKit, new long[0], new long[0], seed, 0, player.getUUID(),
                 player.getGameProfile().getName(), List.of(), null, 0, generation, 0);
-        ledger.setProcess(p.save());
+        candidate.setProcess(p.save());
+        LedgerValidation.Result preflight = LedgerValidation.preflight(candidate, List.of(projectedKit));
+        if (!preflight.valid()) {
+            return WorkshopResult.refuse(preflight.reasonKey() == null ? "notice.immersive_brewing.job_too_large" : preflight.reasonKey());
+        }
+        putDirect(INPUT, input.copyWithCount(input.getCount() - count));
+        ledger = candidate;
         process = p;
+        scraperMovedInContact = false;
         lastActor = player.getUUID();
         changed();
         effect(com.otectus.immersivebrewing.network.packet.StationEffectEvent.Kind.LOAD, ledger.jobId(), 0, count, 0);
@@ -465,27 +512,40 @@ public class ApothecaryMortarBlockEntity extends StationBlockEntity {
     private WorkshopResult packageKits(@Nullable ServerPlayer player) {
         MortarProcess p = liveProcess();
         if (p == null || ledger == null) return WorkshopResult.IGNORED;
+        completeActiveFoldStroke();
         MortarProcess.Evaluation e = p.evaluate();
         if (!e.usable()) return WorkshopResult.refuse("workshop.immersive_brewing.mortar.not_usable", Component.translatable(e.textureKey()));
         int slot = freeOutput();
         ResourceLocation profile = ResourceLocation.tryParse(ledger.snapshot().getString("profile"));
-        if (slot < 0) return WorkshopResult.refuse("notice.immersive_brewing.mortar.shelf_full");
-        if (profile == null || ledger.inputs().isEmpty()) {
+        if (slot < 0) {
+            effect(com.otectus.immersivebrewing.network.packet.StationEffectEvent.Kind.BLOCKED, ledger.jobId(), 0, OUTPUT, 0);
+            return WorkshopResult.refuse("notice.immersive_brewing.mortar.shelf_full");
+        }
+        if (profile == null || ledger.inputs().isEmpty() || ledger.inputs().get(0).isEmpty()) {
             flushProcess();
             ledger.hold("recovery.immersive_brewing.state_unreadable");
             changed();
             return WorkshopResult.refuse("recovery.immersive_brewing.state_unreadable");
         }
+        ItemStack source = ledger.inputs().get(0);
+        int kits = source.getCount();
+        int extraction = e.extraction();
+        ItemStack output = new KitData(source.copyWithCount(1), 1, profile, extraction).toStack(kits);
+        if (KitData.read(output).isEmpty()) {
+            flushProcess();
+            ledger.hold("recovery.immersive_brewing.state_unreadable");
+            changed();
+            return WorkshopResult.refuse("recovery.immersive_brewing.state_unreadable");
+        }
+        int foldStrokes = p.foldStrokes();
+        double foldPx = p.foldPx();
         JobLedger l = ledger;
         ledger = null;
         process = null;
         leases.clear();
         pestleTrack.reset();
         scraperTrack.reset();
-        ItemStack source = l.inputs().get(0);
-        int kits = source.getCount();
-        int extraction = e.extraction();
-        ItemStack output = new KitData(source.copyWithCount(1), 1, profile, extraction).toStack(kits);
+        scraperMovedInContact = false;
         putDirect(slot, output);
         finished[slot] = true;
         String tip = p.tipKey();
@@ -508,7 +568,8 @@ public class ApothecaryMortarBlockEntity extends StationBlockEntity {
             result.putDouble("accuracy", e.accuracy());
             result.putDouble("restraint", e.restraint());
             result.putString("texture", e.textureKey());
-            result.putInt("folds", 0);
+            result.putInt("folds", foldStrokes);
+            result.putDouble("foldPx", foldPx);
             result.putString("tip", tip);
             result.putBoolean("physical", true);
             com.otectus.immersivebrewing.guide.PlayerGuide.recordResult(actor, result);
@@ -578,7 +639,8 @@ public class ApothecaryMortarBlockEntity extends StationBlockEntity {
                 return unsealPhysical(player);
             }
             case BEGIN -> {
-                return beginPreparation(player, intent.argument() <= 0 ? BOWL_UNITS : intent.argument());
+                return beginPreparation(player, intent.argument() <= 0 ? BOWL_UNITS : intent.argument(),
+                        intent.requestedAssistTime(), intent.requestedAssistBand());
             }
             default -> { }
         }
@@ -607,6 +669,7 @@ public class ApothecaryMortarBlockEntity extends StationBlockEntity {
             }
             case RELEASE -> {
                 if (!tool || !leases.release(part, player.getUUID())) return WorkshopResult.IGNORED;
+                if (part == WorkshopParts.M_SCRAPER) completeActiveFoldStroke();
                 (part == WorkshopParts.M_PESTLE ? pestleTrack : scraperTrack).reset();
                 effect(com.otectus.immersivebrewing.network.packet.StationEffectEvent.Kind.DROP, ledger == null ? StationVisual.NONE : ledger.jobId(), 0, part, 0);
                 markWorkshopDirty(true);
@@ -616,11 +679,12 @@ public class ApothecaryMortarBlockEntity extends StationBlockEntity {
                 if (!tool || !leases.holds(part, player.getUUID(), now)) return WorkshopResult.IGNORED;
                 if (intent.contact() && ledger == null && part == WorkshopParts.M_PESTLE) {
                     // The first contact with the material begins the preparation: from here the work is irreversible.
-                    WorkshopResult begun = beginPreparation(player, BOWL_UNITS);
+                    WorkshopResult begun = beginPreparation(player, BOWL_UNITS, intent.requestedAssistTime(), intent.requestedAssistBand());
                     if (!begun.accepted()) return begun;
                 }
                 if (ledger == null || ledger.state() != JobState.RUNNING) return WorkshopResult.IGNORED;
                 if (part == WorkshopParts.M_PESTLE) pestleEffort = intent.effort();
+                if (part == WorkshopParts.M_SCRAPER && !intent.contact()) completeActiveFoldStroke();
                 (part == WorkshopParts.M_PESTLE ? pestleTrack : scraperTrack).sample(intent.x(), intent.z(), intent.contact(), now);
                 if (intent.contact()) participate(player);
                 markWorkshopDirty(false);
@@ -629,7 +693,7 @@ public class ApothecaryMortarBlockEntity extends StationBlockEntity {
             case PRESS -> {
                 if (!leases.holds(WorkshopParts.M_PESTLE, player.getUUID(), now)) return WorkshopResult.refuse("workshop.immersive_brewing.mortar.take_pestle");
                 if (ledger == null) {
-                    WorkshopResult begun = beginPreparation(player, BOWL_UNITS);
+                    WorkshopResult begun = beginPreparation(player, BOWL_UNITS, intent.requestedAssistTime(), intent.requestedAssistBand());
                     if (!begun.accepted()) return begun;
                 }
                 MortarProcess p = liveProcess();
@@ -704,14 +768,35 @@ public class ApothecaryMortarBlockEntity extends StationBlockEntity {
     }
 
     @Override
+    protected void writeRecoveryDetails(CompoundTag t) {
+        if (ledger == null || ledger.unknownSchema() != null) return;
+        if ("recovery.immersive_brewing.no_room".equals(ledger.recoveryReason())) {
+            int free = 0;
+            for (int i = 0; i < OUTPUT_SIZE; i++) if (inventory.getStackInSlot(OUTPUT + i).isEmpty()) free++;
+            t.putInt("blockingSlot", OUTPUT);
+            t.putInt("requiredSlots", 1);
+            t.putInt("availableSlots", free);
+        }
+    }
+
+    @Override
     protected void writeWorkshopSnapshot(CompoundTag t) {
+        int free = 0;
+        for (int i = 0; i < OUTPUT_SIZE; i++) if (inventory.getStackInSlot(OUTPUT + i).isEmpty()) free++;
+        t.putByte("freeShelf", (byte) free);
         ItemStack bowl = ledger != null && !ledger.inputs().isEmpty() ? ledger.inputs().get(0) : inventory.getStackInSlot(INPUT);
         if (!bowl.isEmpty()) {
             CompoundTag item = LedgerCodec.saveStack(bowl.copyWithCount(1));
             item.remove("FullCount");
             t.put("reagent", item);
             t.putInt("units", Math.min(64, bowl.getCount()));
-            t.putBoolean("preparable", profileFor(bowl) != null);
+            t.putByte("acceptedUnits", (byte) Math.min(BOWL_UNITS, bowl.getCount()));
+            ReagentProfile prof = profileFor(bowl);
+            t.putBoolean("preparable", prof != null);
+            if (prof != null) {
+                var wp = WorkshopProfiles.preparation(bowl.getItem(), prof);
+                if (wp != null) t.putString("workshopProfile", wp.source());
+            }
         }
         MortarProcess p = liveProcess();
         if (p != null) {
@@ -727,6 +812,7 @@ public class ApothecaryMortarBlockEntity extends StationBlockEntity {
         super.load(tag);
         if (level == null || !level.isClientSide) {
             process = null;
+            scraperMovedInContact = false;
             pestleTrack.reset();
             scraperTrack.reset();
         }
@@ -735,6 +821,7 @@ public class ApothecaryMortarBlockEntity extends StationBlockEntity {
     @Override
     protected void afterRecoveryInstalled() {
         process = null;
+        scraperMovedInContact = false;
         leases.clear();
         super.afterRecoveryInstalled();
         markWorkshopDirty(true);

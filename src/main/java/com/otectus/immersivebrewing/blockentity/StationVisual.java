@@ -102,7 +102,7 @@ public record StationVisual(int phase, int signature, float heat, float circulat
             m = new Mortar(Math.min(4, b.readUnsignedByte()), unit(b), unit(b), unit(b), Math.min(4, b.readUnsignedByte()),
                     signed(b), signed(b), b.readBoolean(), clamp(b.readFloat(), 0, 1), Math.max(0, b.readVarInt()));
         } else if (operation == Operation.BREW || operation == Operation.FINISH) {
-            k = new Kettle(Math.min(2, b.readUnsignedByte()), unit(b), Math.max(0, b.readVarInt()), b.readUnsignedByte(), b.readInt(), b.readInt(), unit(b));
+            k = new Kettle(Math.min(com.otectus.immersivebrewing.workshop.KettleProcess.BURNER_STEPS, b.readUnsignedByte()), unit(b), Math.max(0, b.readVarInt()), b.readUnsignedByte(), b.readInt(), b.readInt(), unit(b));
         } else if (operation == Operation.PURIFY) {
             a = new Alembic(Math.min(4, b.readUnsignedByte()), Math.min(4, b.readUnsignedByte()), unit(b), b.readBoolean(), clamp(b.readFloat(), 0, 1));
         }

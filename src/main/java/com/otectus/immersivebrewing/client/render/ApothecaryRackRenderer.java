@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import com.otectus.immersivebrewing.block.ApothecaryRackBlock;
 import com.otectus.immersivebrewing.blockentity.ApothecaryRackBlockEntity;
+import com.otectus.immersivebrewing.client.presentation.BrewingPalette;
 import com.otectus.immersivebrewing.potion.BrewingMetadata;
 import com.otectus.immersivebrewing.potion.Grade;
 import net.minecraft.client.Minecraft;
@@ -100,9 +101,10 @@ public class ApothecaryRackRenderer implements BlockEntityRenderer<ApothecaryRac
             float x = 0.18F + column * 0.32F;
             float y = row == 0 ? 9.1F/16 : 2.1F/16;
             boolean reserved = shelf.reserved();
-            long age = shelf.acceptedAt() < 0 ? 150 : net.minecraft.Util.getMillis() - shelf.acceptedAt();
+            long age = shelf.acceptedAt() < 0 ? 300 : net.minecraft.Util.getMillis() - shelf.acceptedAt();
             float settle = com.otectus.immersivebrewing.client.presentation.PresentationPolicy.current().animate()
-                    ? Math.max(0, 1 - age / 150F) * .5F / 16 : 0;
+                    && age >= 0 && age < 300
+                    ? (1F - age / 300F) * 0.25F / 16F : 0F;
             if (!stack.isEmpty()) {
                 pose.pushPose();
                 pose.translate(x,y+settle+turn*0.008F,0.29F+turn*0.02F);
@@ -120,10 +122,10 @@ public class ApothecaryRackRenderer implements BlockEntityRenderer<ApothecaryRac
             String marker = shelf.marker();
             if (reserved) {
                 // A small outlined bottle tag, deliberately much smaller and flatter than a real displayed bottle.
-                RenderBits.prism(pose, buffers, x-.045F,y+.015F,.115F,x+.045F,y+.09F,.125F,0xFF6B5339,light);
-                RenderBits.prism(pose, buffers, x-.025F,y+.03F,.108F,x+.025F,y+.065F,.114F,0xFFE2D4B6,light);
-                RenderBits.prism(pose, buffers, x-.012F,y+.065F,.108F,x+.012F,y+.085F,.114F,0xFFE2D4B6,light);
-                RenderBits.prism(pose, buffers, x-.016F,y+.037F,.103F,x+.016F,y+.06F,.107F,0xFF6B5339,light);
+                RenderBits.prism(pose, buffers, x-.045F,y+.015F,.115F,x+.045F,y+.09F,.125F,BrewingPalette.WALNUT_2,light);
+                RenderBits.prism(pose, buffers, x-.025F,y+.03F,.108F,x+.025F,y+.065F,.114F,BrewingPalette.PAPER_2,light);
+                RenderBits.prism(pose, buffers, x-.012F,y+.065F,.108F,x+.012F,y+.085F,.114F,BrewingPalette.PAPER_2,light);
+                RenderBits.prism(pose, buffers, x-.016F,y+.037F,.103F,x+.016F,y+.06F,.107F,BrewingPalette.WALNUT_2,light);
             }
             if (!marker.isEmpty()) {
                 float labelY=row==0?8.0F:1.0F;
@@ -134,7 +136,7 @@ public class ApothecaryRackRenderer implements BlockEntityRenderer<ApothecaryRac
                 float labelScale=.0046F*(1+.18F*turn);
                 pose.scale(labelScale,-labelScale,labelScale);
                 int width=mc.font.width(marker);
-                mc.font.drawInBatch(marker,-width/2F,0,0xFF433729,false,pose.last().pose(),buffers,Font.DisplayMode.NORMAL,0,light);
+                mc.font.drawInBatch(marker,-width/2F,0,BrewingPalette.WALNUT_0,false,pose.last().pose(),buffers,Font.DisplayMode.NORMAL,0,light);
                 pose.popPose();
             }
         }

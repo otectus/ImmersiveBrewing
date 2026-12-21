@@ -3,30 +3,49 @@ package com.otectus.immersivebrewing.event;
 import com.otectus.immersivebrewing.ImmersiveBrewing;
 import com.otectus.immersivebrewing.config.BrewingMode;
 import com.otectus.immersivebrewing.config.ServerConfig;
-import com.otectus.immersivebrewing.recipe.CoverageIndex;
 import com.otectus.immersivebrewing.network.ModNetwork;
+import com.otectus.immersivebrewing.recipe.CoverageIndex;
 import com.otectus.immersivebrewing.recipe.PlanIndex;
 import net.minecraft.core.NonNullList;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.inventory.BrewingStandMenu;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.server.ServerLifecycleHooks;
 import net.minecraft.world.item.ItemStack;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.brewing.PotionBrewEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.server.ServerLifecycleHooks;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 
 /**
- * Replacement mode at the ordinary brewing stand (spec 14). In {@link BrewingMode#REPLACE_COVERED} a stand whose
- * ingredient and bottles form a transformation the Kettle covers is stopped before it spends fuel or time (through
- * {@code BrewingStandBlockEntityMixin}); {@link PotionBrewEvent.Pre} cancellation is the backstop at completion. A
- * cycle mixing covered and uncovered bottles passes through whole, as the spec's conservative exception requires.
+ * Replacement mode at the ordinary brewing stand (spec 14, 1.5.0 §3.5). In {@link BrewingMode#REPLACE_COVERED} a stand
+ * whose ingredient and bottles form only covered transformations is stopped before it spends blaze powder or time
+ * (through {@code BrewingStandBlockEntityMixin}); {@link PotionBrewEvent.Pre} cancellation is the backstop. A cycle
+ * mixing covered and uncovered bottles passes through whole. Stand notices throttle repeats until contents change or
+ * five seconds (100 ticks) elapse.
  */
 @Mod.EventBusSubscriber(modid = ImmersiveBrewing.MOD_ID)
 public final class BrewingStandGuard {
+    private static final int NOTICE_REPEAT_TICKS = 100;
+
+    private record NoticeState(long contentsHash, long sentTick) {}
+
+    private static final Map<UUID, NoticeState> LAST_NOTICE = new HashMap<>();
+
+    public static void forget(UUID playerId) {
+        if (playerId != null) LAST_NOTICE.remove(playerId);
+    }
+
+    public static void clear() {
+        LAST_NOTICE.clear();
+    }
 
     /** Stand slot layout: bottles 0..2, ingredient 3. */
     public static boolean blocks(NonNullList<ItemStack> items) {
@@ -42,17 +61,38 @@ public final class BrewingStandGuard {
         return CoverageIndex.server();
     }
 
+    private static long hashSlots(NonNullList<ItemStack> items) {
+        long h = 17L;
+        for (int i = 0; i < 4 && i < items.size(); i++) {
+            ItemStack s = items.get(i);
+            h = 31L * h + (s.isEmpty() ? 0 : s.save(new CompoundTag()).hashCode());
+        }
+        return h;
+    }
+
     /**
-     * Explains a refused stand to whoever has it open (spec 14: explain the blocked operation in the UI), at most once per
-     * second per player and only while the stand actually holds a covered transformation.
+     * Explains a refused stand to whoever has it open using the identical {@link #blocks} verdict, throttled until the
+     * stand's four input/ingredient slots change or five seconds (100 ticks) elapse (§3.5).
      */
     @SubscribeEvent
     public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer player) || player.tickCount % 20 != 0) return;
-        if (ServerConfig.brewingMode() != BrewingMode.REPLACE_COVERED || !(player.containerMenu instanceof BrewingStandMenu menu)) return;
+        if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer player)) return;
+        if (ServerConfig.brewingMode() != BrewingMode.REPLACE_COVERED || !(player.containerMenu instanceof BrewingStandMenu menu)) {
+            LAST_NOTICE.remove(player.getUUID());
+            return;
+        }
+        if (player.tickCount % 5 != 0) return;
         NonNullList<ItemStack> items = NonNullList.withSize(4, ItemStack.EMPTY);
         for (int i = 0; i < 4 && i < menu.slots.size(); i++) items.set(i, menu.slots.get(i).getItem());
-        if (blocks(items)) {
+        if (!blocks(items)) {
+            LAST_NOTICE.remove(player.getUUID());
+            return;
+        }
+        long hash = hashSlots(items);
+        long now = player.server == null ? player.tickCount : player.server.getTickCount();
+        NoticeState prev = LAST_NOTICE.get(player.getUUID());
+        if (prev == null || prev.contentsHash() != hash || (now - prev.sentTick()) >= NOTICE_REPEAT_TICKS) {
+            LAST_NOTICE.put(player.getUUID(), new NoticeState(hash, now));
             ModNetwork.notice(player, Component.translatable("notice.immersive_brewing.stand_covered"), true);
         }
     }
@@ -62,7 +102,9 @@ public final class BrewingStandGuard {
         if (ServerConfig.brewingMode() != BrewingMode.REPLACE_COVERED) return;
         // The event carries a copy of the stand's whole item list: bottles 0..2, ingredient 3, fuel 4.
         if (event.getLength() < 4) return;
-        if (coverage().coversStand(event.getItem(3), event.getItem(0), event.getItem(1), event.getItem(2))) {
+        NonNullList<ItemStack> items = NonNullList.withSize(4, ItemStack.EMPTY);
+        for (int i = 0; i < 4; i++) items.set(i, event.getItem(i));
+        if (blocks(items)) {
             event.setCanceled(true);
         }
     }

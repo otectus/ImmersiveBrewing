@@ -47,28 +47,39 @@ public class KettleScreen extends StationScreen<KettleMenu> {
                 .bounds(leftPos + 180, topPos + 110, 78, 20).build());
         addRenderableWidget(Button.builder(Component.translatable("screen.immersive_brewing.notebook_short"),b->minecraft.setScreen(new NotebookScreen()))
                 .bounds(leftPos + 180, topPos + 84, 78, 20).build());
+        refreshButtons();
     }
 
-    private void batch(boolean unused) {
-        com.otectus.immersivebrewing.network.ModNetwork.sendToServer(new com.otectus.immersivebrewing.network.packet.BatchActionC2S(menu.pos(),
-                unused?com.otectus.immersivebrewing.network.packet.BatchActionC2S.Action.RETURN:com.otectus.immersivebrewing.network.packet.BatchActionC2S.Action.COLLECT,
-                "",3,com.otectus.immersivebrewing.blockentity.BatchStaging.Kits.RAW,-1,0));
-    }
-
-    @Override
-    protected void containerTick() {
-        super.containerTick();
+    private void refreshButtons() {
         StationBlockEntity station = station();
         boolean sealed = station != null && station.view().state() == JobState.SEALED;
         resume.visible = sealed;
         plan.visible = !sealed;
         plan.active = station != null && station.view().state() == null;
-        seal.visible=station!=null&&station.view().operation()==com.otectus.immersivebrewing.batch.Operation.FINISH&&station.view().state()==JobState.RUNNING;
+        seal.visible = station != null && station.view().operation() == com.otectus.immersivebrewing.batch.Operation.FINISH
+                && station.view().state() == JobState.RUNNING;
         if (station != null) {
             comparator.setMessage(Component.literal(station.statusComparator() ? "☰" : "≡"));
             comparator.setTooltip(Tooltip.create(Component.translatable(station.statusComparator()
                     ? "screen.immersive_brewing.comparator_job" : "screen.immersive_brewing.comparator_output")));
         }
+    }
+
+    private void batch(boolean unused) {
+        StationBlockEntity st = station();
+        java.util.UUID inc = st == null ? com.otectus.immersivebrewing.blockentity.StationVisual.NONE : st.incarnation();
+        com.otectus.immersivebrewing.network.ModNetwork.sendToServer(new com.otectus.immersivebrewing.network.packet.BatchActionC2S(
+                menu.pos(),
+                unused ? com.otectus.immersivebrewing.network.packet.BatchActionC2S.Action.RETURN : com.otectus.immersivebrewing.network.packet.BatchActionC2S.Action.COLLECT,
+                "", 3, com.otectus.immersivebrewing.blockentity.BatchStaging.Kits.RAW, -1, 0L,
+                menu.containerId, 0, com.otectus.immersivebrewing.client.ClientPacketHandler.nextClientRequestId(),
+                com.otectus.immersivebrewing.client.ClientPacketHandler.committedSyncEpoch(), inc));
+    }
+
+    @Override
+    protected void containerTick() {
+        super.containerTick();
+        refreshButtons();
     }
 
     @Override

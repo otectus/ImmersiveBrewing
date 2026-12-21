@@ -21,6 +21,8 @@ public final class RenderBits {
     private static final ResourceLocation EMBER_BED = new ResourceLocation("immersive_brewing", "block/ember_bed");
     private static final ResourceLocation KETTLE_SHEET = new ResourceLocation("immersive_brewing", "block/station_kettle");
     private static final ResourceLocation ALEMBIC_SHEET = new ResourceLocation("immersive_brewing", "block/station_alembic");
+    private static final ResourceLocation MORTAR_SHEET = new ResourceLocation("immersive_brewing", "block/station_mortar");
+    private static final ResourceLocation RACK_SHEET = new ResourceLocation("immersive_brewing", "block/station_rack");
     private static final ResourceLocation FX_SHADOW = new ResourceLocation("immersive_brewing", "block/fx_shadow");
     private static final java.util.Map<String,ResourceLocation> EFFECT_TEXTURES=new java.util.HashMap<>();
     private static final float[] VESSEL_X = {-.55F,.55F,1,1,.55F,-.55F,-1,-1};
@@ -69,6 +71,8 @@ public final class RenderBits {
     public static TextureAtlasSprite emberBed() { return atlas(EMBER_BED); }
     public static TextureAtlasSprite kettleSheet() { return atlas(KETTLE_SHEET); }
     public static TextureAtlasSprite alembicSheet() { return atlas(ALEMBIC_SHEET); }
+    public static TextureAtlasSprite mortarSheet() { return atlas(MORTAR_SHEET); }
+    public static TextureAtlasSprite rackSheet() { return atlas(RACK_SHEET); }
     public static TextureAtlasSprite shadow() { return atlas(FX_SHADOW); }
     public static TextureAtlasSprite paleStone() { return MaterialKind.PESTLE.sprite(); }
 

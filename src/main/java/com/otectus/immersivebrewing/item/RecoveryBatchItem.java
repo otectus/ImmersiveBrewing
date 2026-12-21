@@ -29,13 +29,28 @@ public class RecoveryBatchItem extends Item {
     }
 
     public static ItemStack create(ItemStack item, ResourceLocation station, JobLedger ledger, Component summary) {
+        if (ledger.oversizedRaw()) {
+            throw new IllegalStateException("cannot extract oversized opaque ledger into Recovery Batch item");
+        }
+        CompoundTag saved = LedgerCodec.save(ledger);
         CompoundTag tag = new CompoundTag();
         tag.putInt("schema", 1);
         tag.putString("station", station.toString());
-        tag.put("ledger", LedgerCodec.save(ledger));
+        tag.put("ledger", saved);
         tag.putString("summary", Component.Serializer.toJson(summary));
         item.getOrCreateTag().put(KEY, tag);
         return item;
+    }
+
+    /** Whether {@code operation} is valid for a station with id {@code stationId}. */
+    public static boolean operationMatchesStation(ResourceLocation stationId, com.otectus.immersivebrewing.batch.Operation operation) {
+        if (stationId == null || operation == null) return false;
+        String path = stationId.getPath();
+        return switch (operation) {
+            case BREW, FINISH -> "brewers_kettle".equals(path);
+            case PREPARE -> "apothecary_mortar".equals(path);
+            case PURIFY, RECLAIM -> "alembic".equals(path);
+        };
     }
 
     @Nullable

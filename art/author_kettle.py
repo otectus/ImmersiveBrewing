@@ -15,11 +15,15 @@ from __future__ import annotations
 
 import json
 import math
+import sys
 from pathlib import Path
 from PIL import Image
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from author_common import ASSET_REL, run_cli  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
-ASSETS = ROOT / "src/main/resources/assets/immersive_brewing"
+ASSETS = ROOT / ASSET_REL
 TEX = ASSETS / "textures/block"
 
 # Exact Section 5.1 palette RGBA tokens
@@ -94,7 +98,7 @@ def paint_grid(px, x0: int, y0: int, grid: list[list[str]]) -> None:
             px[x0 + dx, y0 + dy] = PAL[tok]
 
 
-def author_station_kettle() -> None:
+def build_station_kettle() -> Image.Image:
     img = Image.new("RGBA", (128, 64), (0, 0, 0, 0))
     px = img.load()
 
@@ -323,10 +327,10 @@ def author_station_kettle() -> None:
     paint_rect(px, 104, 32, 8, 8, lambda x, y, w, h: "B4" if (x + y) < 8 else "B2")
     paint_rect(px, 112, 32, 16, 16, vessel_ext_cold)
 
-    img.save(TEX / "station_kettle.png")
+    return img
 
 
-def author_ember_bed() -> None:
+def build_ember_bed() -> tuple[Image.Image, str]:
     # 16x64 animated strip (4 frames of 16x16, strictly Iron + Ember ramps)
     img = Image.new("RGBA", (16, 64), (0, 0, 0, 0))
     px = img.load()
@@ -342,11 +346,11 @@ def author_ember_bed() -> None:
                     idx = min(4, 1 + abs(3 - phase))
                     tok = ramp[idx]
                 px[x, oy + y] = PAL[tok]
-    img.save(TEX / "ember_bed.png")
-    (TEX / "ember_bed.png.mcmeta").write_text(json.dumps({"animation": {"frametime": 8}}, indent=2) + "\n")
+    return img, json.dumps({"animation": {"frametime": 8}}, indent=2) + "\n"
 
 
-def author_liquids_and_fx() -> None:
+def build_liquids_and_fx() -> dict[str, Image.Image | str]:
+    out: dict[str, Image.Image | str] = {}
     # brew_still.png (16x128, 8 greyscale frames)
     still = Image.new("RGBA", (16, 128), (0, 0, 0, 0))
     spx = still.load()
@@ -357,8 +361,8 @@ def author_liquids_and_fx() -> None:
                 wave = math.sin((x + frame * 2) * math.pi / 8.0) + 0.6 * math.cos((y - frame) * math.pi / 8.0)
                 v = max(195, min(255, int(226 + 22 * wave)))
                 spx[x, oy + y] = (v, v, v, 255)
-    still.save(TEX / "brew_still.png")
-    (TEX / "brew_still.png.mcmeta").write_text(json.dumps({"animation": {"frametime": 4, "interpolate": True}}, indent=2) + "\n")
+    out["brew_still.png"] = still
+    out["brew_still.png.mcmeta"] = json.dumps({"animation": {"frametime": 4, "interpolate": True}}, indent=2) + "\n"
 
     # brew_flow.png (16x128, 8 downward-scrolling greyscale frames)
     flow = Image.new("RGBA", (16, 128), (0, 0, 0, 0))
@@ -372,8 +376,8 @@ def author_liquids_and_fx() -> None:
                 edge = 248 if x in (0, 7, 8, 15) else 224
                 v = max(185, min(255, int(edge + 24 * streak)))
                 fpx[x, oy + y] = (v, v, v, 255)
-    flow.save(TEX / "brew_flow.png")
-    (TEX / "brew_flow.png.mcmeta").write_text(json.dumps({"animation": {"frametime": 2}}, indent=2) + "\n")
+    out["brew_flow.png"] = flow
+    out["brew_flow.png.mcmeta"] = json.dumps({"animation": {"frametime": 2}}, indent=2) + "\n"
 
     # fx_shadow.png (16x16 soft round contact shadow, strict greyscale R==G==B)
     shadow = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
@@ -386,7 +390,7 @@ def author_liquids_and_fx() -> None:
             if d2 < 1.0:
                 a = int(170 * (1.0 - d2) ** 1.4)
                 shpx[x, y] = (24, 24, 24, a)
-    shadow.save(TEX / "fx_shadow.png")
+    out["fx_shadow.png"] = shadow
 
     def save_grey_mask(name: str, grid: list[str], legend: dict[str, tuple[int, int]]) -> None:
         im = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
@@ -395,7 +399,7 @@ def author_liquids_and_fx() -> None:
             for x, ch in enumerate(row):
                 v, a = legend[ch]
                 px[x, y] = (0, 0, 0, 0) if a == 0 else (v, v, v, a)
-        im.save(TEX / f"{name}.png")
+        out[f"{name}.png"] = im
 
     # fx_bubble.png (16x16 greyscale ring with crisp top-left glint)
     save_grey_mask("fx_bubble", [
@@ -537,7 +541,7 @@ def author_liquids_and_fx() -> None:
     for x in range(3, 13):
         for y in range(6, 10):
             spx2[x, y] = PAL["GL"] if 7 <= y <= 8 and 5 <= x <= 10 else PAL["E4"]
-    spark.save(TEX / "fx_spark.png")
+    out["fx_spark.png"] = spark
 
     # fx_flame.png (16x48 animated 3 frames, Ember ramp)
     flame_img = Image.new("RGBA", (16, 48), (0, 0, 0, 0))
@@ -604,8 +608,9 @@ def author_liquids_and_fx() -> None:
         for y, row in enumerate(rows):
             for x, ch in enumerate(row):
                 flpx[x, oy + y] = PAL[fl_map[ch]]
-    flame_img.save(TEX / "fx_flame.png")
-    (TEX / "fx_flame.png.mcmeta").write_text(json.dumps({"animation": {"frametime": 3}}, indent=2) + "\n")
+    out["fx_flame.png"] = flame_img
+    out["fx_flame.png.mcmeta"] = json.dumps({"animation": {"frametime": 3}}, indent=2) + "\n"
+    return out
 
 
 def _uv128(px0: float, py0: float, gw: float, gh: float) -> list[float]:
@@ -671,7 +676,7 @@ def _kettle_model(lit: bool) -> dict:
         "up": ("#sheet", 48, 0), "north": ("#sheet", 48, 0), "east": ("#sheet", 48, 0), "west": ("#sheet", 48, 0),
     }))
     # Ceramic burner dial base plate at (13.9, 4.3, 1.9)
-    elements.append(_box("burner_dial_face", [12, 4, 0.9], [15, 5, 2.9], {
+    elements.append(_box("burner_dial_face", [12, 4.3, 0.9], [15, 5.3, 2.9], {
         "up": ("#sheet", 96, 0), "north": ("#sheet", 96, 0), "south": ("#sheet", 96, 0),
         "east": ("#sheet", 96, 0), "west": ("#sheet", 96, 0),
     }))
@@ -735,8 +740,8 @@ def _kettle_model(lit: bool) -> dict:
         }))
 
     # Spout Rail Posts + Horizontal Bar + Copper Feed Pipe
-    for px0 in (0.5, 14.5):
-        elements.append(_box(f"spout_post_{int(px0)}", [px0, 4.5, 1], [px0 + 1, 10, 2], {
+    for px0, y0 in ((0.5, 4.8), (14.5, 4.5)):
+        elements.append(_box(f"spout_post_{int(px0)}", [px0, y0, 1], [px0 + 1, 10, 2], {
             "north": ("#sheet", 48, 16), "south": ("#sheet", 48, 16),
             "east": ("#sheet", 48, 16), "west": ("#sheet", 48, 16), "up": ("#sheet", 48, 16),
         }))
@@ -757,7 +762,7 @@ def _kettle_model(lit: bool) -> dict:
     }))
 
     # M4 One Rotated Element Group: 22.5 deg Walnut Lectern & Open Recipe Book (on iron stem)
-    elements.append(_box("lectern_stem", [13.5, 4.5, 13], [14.5, 8.5, 14], {
+    elements.append(_box("lectern_stem", [13.5, 4.8, 13], [14.5, 8.5, 14], {
         "north": ("#sheet", 48, 16), "south": ("#sheet", 48, 16),
         "east": ("#sheet", 48, 16), "west": ("#sheet", 48, 16),
     }))
@@ -815,7 +820,7 @@ def _geo_cube(origin_mc: list[float], size: list[float], px0: float, py0: float)
     return {"origin": origin_geo, "size": [sx, sy, sz], "uv": uv}
 
 
-def author_kettle_rig() -> None:
+def build_kettle_rig() -> tuple[str, str]:
     geo = {
         "format_version": "1.12.0",
         "minecraft:geometry": [
@@ -894,7 +899,7 @@ def author_kettle_rig() -> None:
             }
         ],
     }
-    (ASSETS / "geo/kettle_apparatus.geo.json").write_text(json.dumps(geo, indent=2) + "\n")
+    geo_text = json.dumps(geo, indent=2) + "\n"
 
     anim = {
         "format_version": "1.8.0",
@@ -973,18 +978,30 @@ def author_kettle_rig() -> None:
             },
         },
     }
-    (ASSETS / "animations/kettle_apparatus.animation.json").write_text(json.dumps(anim, indent=2) + "\n")
+    anim_text = json.dumps(anim, indent=2) + "\n"
+    return geo_text, anim_text
 
 
-def main() -> None:
-    author_station_kettle()
-    author_ember_bed()
-    author_liquids_and_fx()
-    (ASSETS / "models/block/brewers_kettle.json").write_text(json.dumps(_kettle_model(False), indent=2) + "\n")
-    (ASSETS / "models/block/brewers_kettle_lit.json").write_text(json.dumps(_kettle_model(True), indent=2) + "\n")
-    author_kettle_rig()
-    print("Authored V1 kettle sheet, liquids, ember_bed, fx masks, block models, and rig.")
+def outputs() -> dict[str, Image.Image | str]:
+    files: dict[str, Image.Image | str] = {
+        f"{ASSET_REL}/textures/block/station_kettle.png": build_station_kettle(),
+    }
+    ember_img, ember_meta = build_ember_bed()
+    files[f"{ASSET_REL}/textures/block/ember_bed.png"] = ember_img
+    files[f"{ASSET_REL}/textures/block/ember_bed.png.mcmeta"] = ember_meta
+    for name, content in build_liquids_and_fx().items():
+        files[f"{ASSET_REL}/textures/block/{name}"] = content
+    files[f"{ASSET_REL}/models/block/brewers_kettle.json"] = json.dumps(_kettle_model(False), indent=2) + "\n"
+    files[f"{ASSET_REL}/models/block/brewers_kettle_lit.json"] = json.dumps(_kettle_model(True), indent=2) + "\n"
+    geo_text, anim_text = build_kettle_rig()
+    files[f"{ASSET_REL}/geo/kettle_apparatus.geo.json"] = geo_text
+    files[f"{ASSET_REL}/animations/kettle_apparatus.animation.json"] = anim_text
+    return files
+
+
+def main(argv: list[str] | None = None) -> int:
+    return run_cli("author_kettle", outputs, argv)
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

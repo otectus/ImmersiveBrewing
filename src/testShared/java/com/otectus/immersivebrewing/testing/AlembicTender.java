@@ -38,9 +38,37 @@ public final class AlembicTender {
             return;
         }
         cooldown = 1;
+        // Pick burner and coolant valve steps targeting the setup's actual thermal/coolant bands.
+        int targetBurner = 4;
+        int targetValve = 2;
+        if (competent) {
+            double thermalMid = (p.setup().thermalLow() + p.setup().thermalHigh()) * 0.5;
+            double[] heatTable = {0.0, 0.40, 0.58, 0.74, 0.90};
+            double bestDist = Double.MAX_VALUE;
+            targetBurner = 3;
+            for (int b = 1; b <= AlembicProcess.BURNER_STEPS; b++) {
+                double d = Math.abs(heatTable[b] - thermalMid);
+                if (d < bestDist) {
+                    bestDist = d;
+                    targetBurner = b;
+                }
+            }
+            double expectedVapour = Math.max(0.0, heatTable[targetBurner] - 0.38) * 1.6;
+            double desiredCoolant = expectedVapour + (p.setup().coolantLow() + p.setup().coolantHigh()) * 0.5;
+            double[] flowTable = {0.0, 0.25, 0.50, 0.75, 1.0};
+            double bestFlowDist = Double.MAX_VALUE;
+            targetValve = 2;
+            for (int v = 1; v <= AlembicProcess.VALVE_STEPS; v++) {
+                double d = Math.abs(flowTable[v] - desiredCoolant);
+                if (d < bestFlowDist) {
+                    bestFlowDist = d;
+                    targetValve = v;
+                }
+            }
+        }
         if (!p.clamped()) hand.act(WorkshopParts.A_CLAMP, WorkshopAction.SET_CONTROL, 1);
-        else if (p.burner() != (competent ? 3 : 4)) hand.act(WorkshopParts.A_BURNER, WorkshopAction.SET_CONTROL, competent ? 3 : 4);
-        else if (p.valve() != 2) hand.act(WorkshopParts.A_VALVE, WorkshopAction.SET_CONTROL, 2);
+        else if (p.burner() != targetBurner) hand.act(WorkshopParts.A_BURNER, WorkshopAction.SET_CONTROL, targetBurner);
+        else if (p.valve() != targetValve) hand.act(WorkshopParts.A_VALVE, WorkshopAction.SET_CONTROL, targetValve);
         else {
             boolean want = !competent || p.condensate() == AlembicProcess.Condensate.CLEAR;
             if (p.toReceiver() != want) hand.act(WorkshopParts.A_DIVERTER, WorkshopAction.SET_CONTROL, want ? 1 : 0);

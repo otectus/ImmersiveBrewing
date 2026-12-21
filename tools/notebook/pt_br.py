@@ -281,16 +281,19 @@ PAGES = {
     ],
     'storage/rack': [
         "Coloque e pegue frascos direto em cada posição; pegar em grupo recolhe todas as pilhas iguais à escolhida. Uma "
-        "posição reservada mostra uma pequena etiqueta fantasma e só aceita aquele tipo de frasco; uma ocupada mostra o frasco "
-        "real.$(br2)Uma posição nunca mistura poções diferentes: grau, rótulo e registro precisam ser exatamente iguais.",
+        "posição reservada mostra um filtro fantasma translúcido e só aceita aquele tipo de frasco; uma ocupada mostra o "
+        "frasco real.$(br2)Uma posição nunca mistura poções diferentes: grau, rótulo e registro precisam ser exatamente "
+        "iguais. Carregar ou reabastecer com um porta-lotes mostra antes a prévia de cada prateleira, destacando destinos e "
+        "conflitos.",
         "Seis posições exatas, fantasmas de reserva, rótulos, carregar e descarregar.",
     ],
     'storage/carrier': [
         "Seis pilhas exatas, um espaço selecionado e uma carga com nome.",
-        "Use um porta-lotes no berço da estante: ele carrega os frascos da estante, ou reabastece a estante a partir do "
-        "porta-lotes usando os fantasmas de reserva. Seu espaço selecionado é o que você descarrega ou equipa; a tecla de "
-        "equipar põe a pilha selecionada na sua mão.$(br2)Dê nome a uma carga para lembrar para que serve o porta-lotes. Com o "
-        "Immersive Tanning, couro de amarração faz um porta-lotes com alças: outra aparência, a mesma capacidade.",
+        "Use um porta-lotes no berço da estante: ele pré-visualiza e carrega os frascos da estante, ou a reabastece a partir "
+        "do porta-lotes usando os fantasmas de reserva. Seu espaço selecionado é o que você descarrega ou equipa; a tecla de "
+        "equipar põe a pilha selecionada na sua mão.$(br2)Dê nome a uma carga para lembrar para que serve o porta-lotes. Com "
+        "Curios instalado (e ativado), o porta-lotes também cabe no espaço do cinto. Com o Immersive Tanning, couro de "
+        "amarração faz um porta-lotes com alças: outra aparência, a mesma capacidade.",
     ],
     'storage/labels': [
         "Segure uma poção pronta numa mão e use o caderno com a outra: abre o editor de rótulos exatamente daquela poção. Os "
@@ -346,9 +349,10 @@ PAGES = {
         "apagado, e volta quando os dados voltarem. Trabalhos de versões mais novas são mantidos intactos.",
     ],
     'recovery/blocked': [
-        "Um receptor cheio ou um inventário cheio pausa a entrega: nada é apagado, sorteado de novo ou concedido duas vezes. "
-        "Abra espaço e continue.$(br2)Um resultado pronto pode ser recusado (vetado) por uma regra ou por outro mod. Então os "
-        "materiais ficam retidos, não consumidos; o motivo aparece na estação e o lote pode ser recuperado.",
+        "Um receptor, bandeja ou inventário cheio pausa a entrega e guarda os resultados pendentes em recuperação em vez de "
+        "largar excessos no chão: nada é apagado, sorteado de novo ou concedido duas vezes. A estação indica o espaço "
+        "bloqueado; abra espaço e continue.$(br2)Um resultado pronto também pode ser recusado (vetado) por uma regra ou por "
+        "outro mod. Os materiais ficam retidos com o motivo visível até serem recuperados.",
         "Um receptor cheio e um resultado recusado, resolvidos sem recomeçar.",
     ],
     'recovery/troubleshooting': [
@@ -386,10 +390,11 @@ PAGES = {
         "mantêm a força original. $(l)Excluída$(): desativada pelo servidor. $(l)Não suportada$(): o motivo é informado.",
     ],
     'workspace/practice': [
-        "$(l)A prática$() roda numa estação real e ociosa do tipo certo com os controles reais, no seu próprio cliente: não "
-        "gasta nada, não produz nada e não conta para nada. Aperte " + K('practice') + " na vista de trabalho de uma estação "
-        "ociosa, ou comece uma lição pela oficina.$(br2)$(l)As demonstrações$() (os botões Assistir) só mostram; a prática é "
-        "onde se experimenta.",
+        "$(l)A prática$() roda numa estação real e ociosa do tipo certo com o ajuste ao vivo e as assistências aprovadas "
+        "deste servidor, no seu próprio cliente: não gasta nada, não produz nada e não conta para nada. Aperte "
+        + K('practice') + " numa estação ociosa ou comece uma lição pela oficina; pedidos pendentes expiram ou são "
+        "cancelados sem efeitos se interrompidos, e lições concluídas oferecem dicas opcionais e nova tentativa rápida.$(br2)"
+        "$(l)As demonstrações$() (os botões Assistir) só mostram; a prática é onde se experimenta.",
         "Abra as lições de prática.",
         "Primeiro lote.",
         "Acessibilidade e controles.",
@@ -410,10 +415,11 @@ PAGES = {
     ],
     'world/mods': [
         "Poções de outros mods são preparadas no caldeirão quando suas receitas estão registradas no registro de preparo; "
-        "cada rota é reproduzida por ele antes de ser oferecida. O suporte opcional integrado carrega com os mods de poções "
-        "Forge instalados, e servidores podem mapear reagentes extras na configuração sem arquivos no cliente.$(br2)Os "
-        "mods irmãos acrescentam coisas pequenas: Immersive "
-        "Smithing forja a pá de ferro, Immersive Tanning põe alças no porta-lotes, Immersive Enchanting encanta as pás.",
+        "cada rota é reproduzida por ele antes de ser oferecida. O suporte opcional integrado cobre 35 módulos de mods de "
+        "poções com chaves por mod na configuração que preservam datapacks do usuário, e servidores podem mapear reagentes "
+        "extras na configuração.$(br2)Curios adiciona um espaço de cinto para o porta-lotes, o painel de inspeção integrado "
+        "cede lugar automaticamente a Jade, The One Probe e WTHIT, e os mods irmãos acrescentam forja da pá de ferro, "
+        "porta-lotes com alças e encantamento de pás.",
         "Conteúdo de mods opcionais, mostrado só quando instalado.",
     ],
 }

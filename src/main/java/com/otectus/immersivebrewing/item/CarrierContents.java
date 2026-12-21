@@ -5,19 +5,26 @@ import com.otectus.immersivebrewing.registry.ModTags;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.PotionItem;
 import net.minecraft.world.item.TippedArrowItem;
 import net.minecraftforge.common.capabilities.ForgeCapabilities;
+import net.minecraftforge.registries.ForgeRegistries;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Exact stacks and expedition preferences inside a Batch Carrier. The original contents list remains at {@link #KEY}
- * so 1.0 carriers keep working; versioned 1.1 preferences live beside it. Unknown newer preference payloads are never
- * rewritten by this version.
+ * Exact stacks and expedition preferences inside a Batch Carrier (schema 1, 1.5.0 §3.4).
+ *
+ * <p>Before mutating any carrier, {@link #inspect(ItemStack)} verifies schema bounds, unique valid slot indices (0..5),
+ * and resolvable item IDs. Malformed, duplicate-slot, missing-mod, or future-schema carriers are kept byte-for-byte
+ * intact (read-only with an explicit reason). Resolvable items that later lost their storage tag remain safely
+ * withdrawable and are never auto-deleted.
  */
 public final class CarrierContents {
     public static final String KEY = "immersive_brewing_carrier";
@@ -28,6 +35,11 @@ public final class CarrierContents {
     public static final int DEFAULT_LABEL_COLOR = 0x8B5A2B;
     public static final int COLOR_COUNT = 8;
     public static final int EMBLEM_COUNT = 6;
+
+    /** Read-only integrity inspection of a carrier's raw NBT before any write. */
+    public record Inspection(boolean writable, @Nullable String reasonKey) {
+        public static final Inspection OK = new Inspection(true, null);
+    }
 
     /** Versioned preferences. Templates are exact, slot-specific loadout ghosts and never own real items. */
     public record Meta(int selected, @Nullable String loadoutName, int labelColor, int emblem, boolean advanceOnEmpty,
@@ -47,7 +59,85 @@ public final class CarrierContents {
         if (!stack.getItem().canFitInsideContainerItems()) return false;
         if (stack.getCapability(ForgeCapabilities.ITEM_HANDLER).isPresent()) return false;
         return stack.getItem() instanceof PotionItem || stack.getItem() instanceof TippedArrowItem || stack.is(ModTags.CARRIER_STORABLE)
-                || stack.is(net.minecraft.world.item.Items.GLASS_BOTTLE);
+                || stack.is(Items.GLASS_BOTTLE);
+    }
+
+    /**
+     * Inspects both contents and metadata NBT before any mutation (§3.4): rejects unsupported schemas, invalid or
+     * duplicate slot indices, malformed tag types, and unavailable item IDs so raw data is never silently rewritten.
+     */
+    public static Inspection inspect(ItemStack carrier) {
+        if (carrier.isEmpty() || !(carrier.getItem() instanceof BatchCarrierItem)) {
+            return new Inspection(false, "notice.immersive_brewing.carrier.equip.not_a_carrier");
+        }
+        CompoundTag root = carrier.getTag();
+        if (root == null) return Inspection.OK;
+
+        if (root.contains(META_KEY)) {
+            if (!root.contains(META_KEY, Tag.TAG_COMPOUND)) {
+                return new Inspection(false, "recovery.immersive_brewing.state_unreadable");
+            }
+            CompoundTag metaTag = root.getCompound(META_KEY);
+            if (metaTag.contains("schema", Tag.TAG_ANY_NUMERIC)) {
+                int schema = metaTag.getInt("schema");
+                if (schema < 1 || schema > SCHEMA) {
+                    return new Inspection(false, "recovery.immersive_brewing.newer_schema");
+                }
+            }
+        }
+
+        if (root.contains(KEY)) {
+            if (!root.contains(KEY, Tag.TAG_LIST)) {
+                return new Inspection(false, "recovery.immersive_brewing.state_unreadable");
+            }
+            ListTag list = root.getList(KEY, Tag.TAG_COMPOUND);
+            Tag rawList = root.get(KEY);
+            if (rawList instanceof ListTag lt && !lt.isEmpty() && lt.getElementType() != Tag.TAG_COMPOUND) {
+                return new Inspection(false, "recovery.immersive_brewing.state_unreadable");
+            }
+            boolean[] seen = new boolean[SLOTS];
+            for (int i = 0; i < list.size(); i++) {
+                CompoundTag entry = list.getCompound(i);
+                if (!entry.contains("Slot", Tag.TAG_ANY_NUMERIC)) {
+                    return new Inspection(false, "recovery.immersive_brewing.state_unreadable");
+                }
+                int slot = entry.getInt("Slot");
+                if (slot < 0 || slot >= SLOTS || seen[slot]) {
+                    return new Inspection(false, "recovery.immersive_brewing.state_unreadable");
+                }
+                seen[slot] = true;
+                String rawId = entry.getString("id");
+                ResourceLocation itemId = ResourceLocation.tryParse(rawId);
+                if (itemId == null) {
+                    return new Inspection(false, "recovery.immersive_brewing.missing_item");
+                }
+                if (ForgeRegistries.ITEMS != null) {
+                    if (!ForgeRegistries.ITEMS.containsKey(itemId)) {
+                        return new Inspection(false, "recovery.immersive_brewing.missing_item");
+                    }
+                    Item resolved = ForgeRegistries.ITEMS.getValue(itemId);
+                    if (resolved == null || resolved == Items.AIR) {
+                        return new Inspection(false, "recovery.immersive_brewing.missing_item");
+                    }
+                }
+                if (entry.contains("Count", Tag.TAG_ANY_NUMERIC) && entry.getInt("Count") <= 0) {
+                    return new Inspection(false, "recovery.immersive_brewing.state_unreadable");
+                }
+            }
+        }
+        return Inspection.OK;
+    }
+
+    public static boolean isWritable(ItemStack carrier) {
+        return inspect(carrier).writable();
+    }
+
+    public static boolean sameSlots(List<ItemStack> a, List<ItemStack> b) {
+        if (a.size() != SLOTS || b.size() != SLOTS) return false;
+        for (int i = 0; i < SLOTS; i++) {
+            if (!ItemStack.matches(a.get(i), b.get(i))) return false;
+        }
+        return true;
     }
 
     public static List<ItemStack> read(ItemStack carrier) {
@@ -55,18 +145,22 @@ public final class CarrierContents {
         CompoundTag root = carrier.getTag();
         if (root == null || !root.contains(KEY, Tag.TAG_LIST)) return out;
         ListTag list = root.getList(KEY, Tag.TAG_COMPOUND);
+        boolean[] seen = new boolean[SLOTS];
         for (int i = 0; i < list.size(); i++) {
             CompoundTag entry = list.getCompound(i);
-            int slot = entry.getByte("Slot");
-            if (slot < 0 || slot >= SLOTS) continue;
-            // Legacy or future-invalid contents are still data we own: preserve them and let every insertion path
-            // enforce accepts(). Silently hiding them here would make the next ordinary edit destructive.
+            if (!entry.contains("Slot", Tag.TAG_ANY_NUMERIC)) continue;
+            int slot = entry.getInt("Slot");
+            if (slot < 0 || slot >= SLOTS || seen[slot]) continue;
+            seen[slot] = true;
+            // Resolvable items that later lost their storage tag stay visible and withdrawable; never auto-deleted.
             out.set(slot, ItemStack.of(entry));
         }
         return out;
     }
 
-    public static void write(ItemStack carrier, List<ItemStack> contents) {
+    /** Writes slots only when {@link #isWritable(ItemStack)} holds, returning false without mutating unreadable carriers. */
+    public static boolean tryWrite(ItemStack carrier, List<ItemStack> contents) {
+        if (!isWritable(carrier)) return false;
         ListTag list = new ListTag();
         for (int i = 0; i < Math.min(SLOTS, contents.size()); i++) {
             ItemStack s = contents.get(i);
@@ -84,6 +178,11 @@ public final class CarrierContents {
         } else {
             carrier.getOrCreateTag().put(KEY, list);
         }
+        return true;
+    }
+
+    public static void write(ItemStack carrier, List<ItemStack> contents) {
+        tryWrite(carrier, contents);
     }
 
     public static Meta meta(ItemStack carrier) {
@@ -107,12 +206,9 @@ public final class CarrierContents {
         return new Meta(tag.getByte("Selected"), name, color, tag.getByte("Emblem"), tag.getBoolean("AdvanceOnEmpty"), templates);
     }
 
-    /** False means a future schema owns the payload and this version must leave it byte-for-byte alone. */
+    /** False means a future schema or unreadable/missing-item contents own the payload and must stay untouched. */
     public static boolean metadataWritable(ItemStack carrier) {
-        CompoundTag root = carrier.getTag();
-        if (root == null || !root.contains(META_KEY, Tag.TAG_COMPOUND)) return true;
-        CompoundTag tag = root.getCompound(META_KEY);
-        return !tag.contains("schema", Tag.TAG_ANY_NUMERIC) || tag.getInt("schema") <= SCHEMA;
+        return isWritable(carrier);
     }
 
     public static boolean writeMeta(ItemStack carrier, Meta meta) {

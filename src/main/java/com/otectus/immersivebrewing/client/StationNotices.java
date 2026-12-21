@@ -6,6 +6,7 @@ import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
@@ -22,34 +23,58 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import java.util.Objects;
 
 /**
- * Station messages that stay readable (family audit: never action-bar only). Up to three recent notices sit above the
- * hotbar, newest lowest, each for the configured time; a repeated message refreshes instead of stacking, and failures
- * are marked. Every notice is also narrated. With {@code stationNotices} off, messages go to the action bar.
+ * Station messages that stay readable (§6.1: never action-bar only). Up to three recent notices sit above the
+ * hotbar, newest lowest, each for the configured time; identical position/reason events coalesce for 20 ticks
+ * (1,000 ms), failures are marked, and every distinct notice is narrated. With {@code stationNotices} off, messages go
+ * to the action bar.
  */
 @Mod.EventBusSubscriber(modid = ImmersiveBrewing.MOD_ID, value = Dist.CLIENT)
 public final class StationNotices {
     private static final int MAX_NOTICES = 3;
     private static final int MAX_LINES = 2;
     private static final int FADE_MS = 600;
+    private static final long COALESCE_MS = 1000L; // 20 ticks
 
-    private record Notice(Component text, boolean failure, long shownMs) {}
+    private record Notice(Component text, boolean failure, long shownMs, @Nullable BlockPos pos) {}
 
     private static final Deque<Notice> NOTICES = new ArrayDeque<>();
     /** Bounded accessible history survives visual expiry for the current connection. */
     private static final Deque<Component> HISTORY = new ArrayDeque<>();
+    private static int lastTopY = Integer.MAX_VALUE;
+    private static int lastLeftX;
+    private static int lastRightX;
+    private static long lastFrameMs;
 
     public static void show(Component text, boolean failure) {
+        show(null, text, failure);
+    }
+
+    public static void show(@Nullable BlockPos pos, Component text, boolean failure) {
         Minecraft mc = Minecraft.getInstance();
         long now = Util.getMillis();
+        String plain = text.getString();
+        BlockPos keyPos = pos == null ? null : pos.immutable();
+        for (Notice existing : NOTICES) {
+            if (existing.failure() == failure
+                    && Objects.equals(existing.pos(), keyPos)
+                    && existing.text().getString().equals(plain)
+                    && now - existing.shownMs() < COALESCE_MS) {
+                // Coalesce identical (pos, reason) within 20 ticks: refresh visibility without re-stacking or re-narrating.
+                NOTICES.remove(existing);
+                NOTICES.addLast(new Notice(text, failure, now, keyPos));
+                return;
+            }
+        }
         HISTORY.addLast(text);
         while (HISTORY.size() > 20) HISTORY.removeFirst();
         if (!ClientConfig.get(ClientConfig.STATION_NOTICES)) {
             mc.gui.setOverlayMessage(text, false);
         } else {
-            NOTICES.removeIf(n -> n.text().getString().equals(text.getString()));
-            NOTICES.addLast(new Notice(text, failure, now));
+            NOTICES.removeIf(n -> n.text().getString().equals(plain));
+            NOTICES.addLast(new Notice(text, failure, now, keyPos));
             while (NOTICES.size() > MAX_NOTICES) NOTICES.removeFirst();
         }
         mc.getNarrator().sayNow(text);
@@ -58,6 +83,7 @@ public final class StationNotices {
     public static void clear() {
         NOTICES.clear();
         HISTORY.clear();
+        lastTopY = Integer.MAX_VALUE;
     }
 
     public static int count() {
@@ -89,18 +115,31 @@ public final class StationNotices {
     }
 
     public static boolean visible() {
-        long now=Util.getMillis(),life=ClientConfig.get(ClientConfig.NOTICE_SECONDS)*1000L;
-        return NOTICES.stream().anyMatch(notice->now-notice.shownMs()<life);
+        long now = Util.getMillis(), life = ClientConfig.get(ClientConfig.NOTICE_SECONDS) * 1000L;
+        return NOTICES.stream().anyMatch(notice -> now - notice.shownMs() < life);
+    }
+
+    public static boolean overlaps(int x, int y, int w, int h) {
+        if (Util.getMillis() - lastFrameMs >= 200 || lastTopY == Integer.MAX_VALUE) return false;
+        return x < lastRightX && lastLeftX < x + w && y + h > lastTopY;
+    }
+
+    public static int reservedTopY(int screenHeight) {
+        if (Util.getMillis() - lastFrameMs >= 200 || lastTopY == Integer.MAX_VALUE) return screenHeight - 48;
+        return Math.min(screenHeight - 48, lastTopY - 4);
     }
 
     private static void render(ForgeGui gui, GuiGraphics g, float partialTick, int width, int height) {
+        lastTopY = Integer.MAX_VALUE;
+        lastLeftX = width;
+        lastRightX = 0;
         long now = Util.getMillis();
         if (NOTICES.isEmpty()) return;
         long life = ClientConfig.get(ClientConfig.NOTICE_SECONDS) * 1000L;
         NOTICES.removeIf(n -> now - n.shownMs() > life);
         Font font = Minecraft.getInstance().font;
-        boolean working=Minecraft.getInstance().screen instanceof com.otectus.immersivebrewing.client.workshop.WorkshopScreen;
-        int y=height-(working?62:72);
+        boolean working = Minecraft.getInstance().screen instanceof com.otectus.immersivebrewing.client.workshop.WorkshopScreen;
+        int y = height - (working ? 62 : 72);
         List<Notice> list = new ArrayList<>(NOTICES);
         for (int i = list.size() - 1; i >= 0; i--) {
             Notice n = list.get(i);
@@ -115,10 +154,14 @@ public final class StationNotices {
                 int a = (int) (alpha * 255) << 24;
                 g.fill(x - 3, y - 2, x + w + 3, y + 9, (int) (alpha * 160) << 24);
                 g.drawString(font, lines.get(l), x, y, a | (n.failure() ? 0xFF8080 : 0xFFFFFF), false);
+                lastTopY = Math.min(lastTopY, y - 2);
+                lastLeftX = Math.min(lastLeftX, x - 3);
+                lastRightX = Math.max(lastRightX, x + w + 3);
+                lastFrameMs = now;
                 y -= 11;
             }
             y -= 3;
-            if(working) break;
+            if (working) break;
         }
     }
 

@@ -226,11 +226,12 @@ public final class MultiplayerSmokeTest {
         });
         add("batch_menu", () -> mc.screen instanceof KettleScreen, () -> ClientSmokeTest.askPlanner(KETTLE));
         // The first page need not hold it: ask for Swiftness by name, as the single-player walkthrough does.
-        add("batch_plans", () -> mc.screen instanceof KettlePlanScreen, () -> ModNetwork.sendToServer(
-                new com.otectus.immersivebrewing.network.packet.CatalogQueryC2S(KETTLE, 2, "minecraft:swiftness", List.of(), 1, 0, false, 3)));
+        add("batch_plans", () -> mc.screen instanceof KettlePlanScreen, () ->
+                ClientSmokeTest.sendSmokeCatalogQuery(KETTLE, 2, "minecraft:swiftness", 1, 3));
         add("batch_plan", () -> mc.screen instanceof KettlePlanScreen p && p.plans().request() == 2 && PlanAccess.swiftness(p) != null, () -> {
-            PlanListS2C.Entry plan = PlanAccess.swiftness((KettlePlanScreen) mc.screen);
-            ModNetwork.sendToServer(new StartBrewC2S(KETTLE, plan.key(), 1F, 1F));
+            KettlePlanScreen screen = (KettlePlanScreen) mc.screen;
+            PlanListS2C.Entry plan = PlanAccess.swiftness(screen);
+            ClientSmokeTest.sendSmokeStartBrew(KETTLE, screen.plans(), plan.key());
         });
         add("batch_view", () -> mc.screen instanceof WorkshopScreen && workshop(mc, KETTLE).contains("kettle")
                 && (WorkshopCamera.settled() || stepTicks > 100), () -> {
@@ -314,11 +315,12 @@ public final class MultiplayerSmokeTest {
             mc.screen.keyReleased(key.getValue(), 0, 0);
         });
         add("custom_batch_menu", () -> mc.screen instanceof KettleScreen, () -> ClientSmokeTest.askPlanner(KETTLE));
-        add("custom_batch_plans", () -> mc.screen instanceof KettlePlanScreen, () -> ModNetwork.sendToServer(
-                new com.otectus.immersivebrewing.network.packet.CatalogQueryC2S(KETTLE, 2, "minecraft:swiftness", List.of(), 1, 0, false, 3)));
+        add("custom_batch_plans", () -> mc.screen instanceof KettlePlanScreen, () ->
+                ClientSmokeTest.sendSmokeCatalogQuery(KETTLE, 2, "minecraft:swiftness", 1, 3));
         add("custom_batch_plan", () -> mc.screen instanceof KettlePlanScreen p && p.plans().request() == 2 && PlanAccess.swiftness(p) != null, () -> {
-            PlanListS2C.Entry plan = PlanAccess.swiftness((KettlePlanScreen) mc.screen);
-            ModNetwork.sendToServer(new StartBrewC2S(KETTLE, plan.key(), 1F, 1F));
+            KettlePlanScreen screen = (KettlePlanScreen) mc.screen;
+            PlanListS2C.Entry plan = PlanAccess.swiftness(screen);
+            ClientSmokeTest.sendSmokeStartBrew(KETTLE, screen.plans(), plan.key());
         });
         add("custom_batch_view", () -> mc.screen instanceof WorkshopScreen && workshop(mc, KETTLE).contains("kettle")
                 && (WorkshopCamera.settled() || stepTicks > 100), () -> {
@@ -335,6 +337,9 @@ public final class MultiplayerSmokeTest {
             if (mc.level != null) mc.level.disconnect();
             mc.clearLevel();
             checks.put("custom_family_cleared_on_disconnect", !BrewingDefinitions.client().reactionFamilies().containsKey(familyId));
+            checks.put("effective_policy_cleared_on_disconnect", !com.otectus.immersivebrewing.config.EffectivePolicy.clientReady());
+            checks.put("server_catalog_cleared_on_disconnect", !com.otectus.immersivebrewing.client.ServerCatalog.ready());
+            checks.put("practice_cleared_on_disconnect", !com.otectus.immersivebrewing.client.workshop.PracticeBench.any());
             finish(mc, allPassed(), "complete");
         });
     }

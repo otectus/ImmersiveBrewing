@@ -2,7 +2,11 @@ package com.otectus.immersivebrewing.client.workshop;
 
 import com.otectus.immersivebrewing.blockentity.BrewersKettleBlockEntity;
 import com.otectus.immersivebrewing.blockentity.StationBlockEntity;
+import com.otectus.immersivebrewing.client.ClientPacketHandler;
 import com.otectus.immersivebrewing.client.StationNotices;
+import com.otectus.immersivebrewing.client.sound.BrewingSounds;
+import com.otectus.immersivebrewing.client.sound.StationSoundManager;
+import com.otectus.immersivebrewing.config.ClientConfig;
 import com.otectus.immersivebrewing.potion.Grade;
 import com.otectus.immersivebrewing.potion.QualityMath;
 import com.otectus.immersivebrewing.registry.ModSounds;
@@ -21,36 +25,63 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionUtils;
 import net.minecraft.world.item.alchemy.Potions;
+import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 /**
- * Client-only practice (handoff 10): the same workshop processes, tool tracking and part actions as a real batch, with a
- * setup the server resolved, run locally over an idle station's apparatus. Intents the working view would send are
- * applied here instead, and the station's view is replaced by the bench's snapshot for this player only. Nothing is
- * ever sent: practice makes no item, quality metadata, XP or advancement, and other players see nothing.
+ * Client-only practice (§6.3): runs the real workshop processes locally over an idle station's apparatus.
+ * Pending requests expire after 600 unpaused ticks, wrong-station requests stay pending with a direction, active
+ * practice cancels on disconnect, dimension change, incompatible epoch, removal or another player starting real
+ * production, tips respect {@link ClientConfig#PRACTICE_TIPS}, and a retry affordance stays available for
+ * {@link ClientConfig#PRACTICE_SUMMARY_SECONDS}.
  */
 public final class PracticeBench {
+    public static final int PENDING_TIMEOUT_TICKS = 600;
     private static final UUID PRACTICE_JOB = new UUID(0x7072616374696365L, 1);
+
     @Nullable
     private static SessionKind pendingKind;
     @Nullable
     private static CompoundTag pending;
+    private static int pendingTicks;
+    private static long pendingEpoch;
+    @Nullable
+    private static ResourceKey<Level> pendingDimension;
+
     @Nullable
     private static PracticeBench active;
 
+    // Last finished practice kept briefly for retry affordance (practiceSummarySeconds).
+    @Nullable
+    private static SessionKind lastKind;
+    @Nullable
+    private static CompoundTag lastPractice;
+    @Nullable
+    private static BlockPos lastPos;
+    private static long lastEpoch;
+    @Nullable
+    private static ResourceKey<Level> lastDimension;
+    private static int retryTicksLeft;
+
     private final BlockPos pos;
     private final WorkshopKind kind;
+    private final SessionKind sessionKind;
     private final CompoundTag practice;
+    private final long syncEpoch;
+    @Nullable
+    private final ResourceKey<Level> dimension;
     @Nullable
     private KettleProcess kettle;
     @Nullable
@@ -71,46 +102,111 @@ public final class PracticeBench {
     private long revision;
     private final UUID self;
 
-    private PracticeBench(BlockPos pos, WorkshopKind kind, CompoundTag practice, UUID self) {
+    private PracticeBench(BlockPos pos, WorkshopKind kind, SessionKind sessionKind, CompoundTag practice, UUID self,
+                          long syncEpoch, @Nullable ResourceKey<Level> dimension) {
         this.pos = pos.immutable();
         this.kind = kind;
-        this.practice = practice;
+        this.sessionKind = sessionKind;
+        this.practice = practice.copy();
         this.self = self;
+        this.syncEpoch = syncEpoch;
+        this.dimension = dimension;
         this.track = kind == WorkshopKind.KETTLE ? new ToolTrack(WorkshopParts.KETTLE_HX, WorkshopParts.KETTLE_HZ)
                 : new ToolTrack(WorkshopParts.MORTAR_R, WorkshopParts.MORTAR_R);
     }
 
     // ---- lifecycle ----
 
+    public static Component stationName(SessionKind kind) {
+        return Component.translatable("practice.immersive_brewing.workshop.station." + kind.name().toLowerCase(Locale.ROOT));
+    }
+
     /** A practice setup arrived: start now if the working view is open at an idle station of that kind, else wait for one. */
     public static void request(SessionKind kind, CompoundTag practice) {
+        var mc = Minecraft.getInstance();
         pendingKind = kind;
-        pending = practice;
+        pending = practice.copy();
+        pendingTicks = 0;
+        pendingEpoch = ClientPacketHandler.committedSyncEpoch();
+        pendingDimension = mc.level == null ? null : mc.level.dimension();
+        retryTicksLeft = 0;
         if (!tryStart()) {
-            StationNotices.show(Component.translatable("practice.immersive_brewing.workshop.waiting",
-                    Component.translatable("practice.immersive_brewing.workshop.station." + kind.name().toLowerCase(java.util.Locale.ROOT))), false);
+            StationNotices.show(Component.translatable("practice.immersive_brewing.workshop.waiting", stationName(kind))
+                    .append(Component.literal(" (" + WorkshopKeys.name(WorkshopKeys.PRACTICE) + ")")), false);
         }
     }
 
-    /** Called when a working view opens: a waiting practice starts at a matching idle station. */
+    /** Called when a working view opens: a waiting practice starts at a matching idle station; wrong station keeps pending with direction. */
     static boolean tryStart() {
         var mc = Minecraft.getInstance();
         BlockPos at = ClientWorkshop.focus();
         WorkshopKind k = ClientWorkshop.kind();
         if (pending == null || pendingKind == null || at == null || k == null || mc.level == null || mc.player == null) return false;
-        if (k != kindOf(pendingKind)) return false;
-        if (!(mc.level.getBlockEntity(at) instanceof StationBlockEntity station) || station.workshopView().contains("state")) {
-            StationNotices.show(Component.translatable("practice.immersive_brewing.workshop.busy"), true);
+        if (pendingDimension != null && !pendingDimension.equals(mc.level.dimension())) {
+            cancelPending(null);
             return false;
         }
-        PracticeBench bench = new PracticeBench(at, k, pending, mc.player.getUUID());
+        long liveEpoch = ClientPacketHandler.committedSyncEpoch();
+        if (pendingEpoch > 0 && liveEpoch > 0 && liveEpoch != pendingEpoch) {
+            cancelPending(Component.translatable("practice.immersive_brewing.workshop.interrupted"));
+            return false;
+        }
+        if (k != kindOf(pendingKind)) {
+            StationNotices.show(at, Component.translatable("practice.immersive_brewing.workshop.waiting", stationName(pendingKind)), false);
+            return false;
+        }
+        if (!(mc.level.getBlockEntity(at) instanceof StationBlockEntity station) || station.workshopView().contains("state")) {
+            StationNotices.show(at, Component.translatable("practice.immersive_brewing.workshop.busy"), true);
+            return false;
+        }
+        PracticeBench bench = new PracticeBench(at, k, pendingKind, pending, mc.player.getUUID(), liveEpoch, mc.level.dimension());
         if (!bench.build(station)) return false;
         ClientWorkshop.resetHand();
         active = bench;
         pending = null;
         pendingKind = null;
-        StationNotices.show(Component.translatable("practice.immersive_brewing.workshop.started"), false);
+        pendingTicks = 0;
+        retryTicksLeft = 0;
+        StationNotices.show(at, Component.translatable("practice.immersive_brewing.workshop.started"), false);
         return true;
+    }
+
+    public static boolean hasPending() {
+        return pending != null && pendingKind != null;
+    }
+
+    @Nullable
+    public static Component pendingNotice() {
+        if (pendingKind == null) return null;
+        return Component.translatable("practice.immersive_brewing.workshop.waiting", stationName(pendingKind));
+    }
+
+    public static void cancelPending(@Nullable Component reason) {
+        if (pending == null && pendingKind == null) return;
+        pending = null;
+        pendingKind = null;
+        pendingTicks = 0;
+        pendingDimension = null;
+        if (reason != null) StationNotices.show(reason, false);
+    }
+
+    public static boolean canRetry(BlockPos pos) {
+        return active == null && retryTicksLeft > 0 && lastPractice != null && lastKind != null && lastPos != null && lastPos.equals(pos);
+    }
+
+    @Nullable
+    public static Component retryPrompt(BlockPos pos) {
+        if (!canRetry(pos)) return null;
+        return Component.translatable("practice.immersive_brewing.workshop.retry", WorkshopKeys.name(WorkshopKeys.PRACTICE));
+    }
+
+    public static boolean retryAt(BlockPos pos) {
+        if (!canRetry(pos)) return false;
+        SessionKind k = lastKind;
+        CompoundTag p = lastPractice;
+        retryTicksLeft = 0;
+        request(k, p);
+        return active(pos);
     }
 
     static WorkshopKind kindOf(SessionKind kind) {
@@ -129,18 +225,44 @@ public final class PracticeBench {
         return active != null;
     }
 
-    /** Ends the practice: nothing is kept. */
+    /** Ends the practice cleanly: clears synthetic hands, camera inspect, transfers and sound; nothing is kept. */
     public static void stop(@Nullable Component reason) {
+        stop(reason, false);
+    }
+
+    private static void stop(@Nullable Component reason, boolean completed) {
         if (active == null) return;
+        PracticeBench finished = active;
         active = null;
         ClientWorkshop.resetHand();
-        if (reason != null) StationNotices.show(reason, false);
+        WorkshopTransfers.abandonLocal();
+        WorkshopCamera.clearInspect();
+        if (completed) {
+            lastKind = finished.sessionKind;
+            lastPractice = finished.practice.copy();
+            lastPos = finished.pos;
+            lastEpoch = finished.syncEpoch;
+            lastDimension = finished.dimension;
+            retryTicksLeft = Math.max(0, ClientConfig.get(ClientConfig.PRACTICE_SUMMARY_SECONDS) * 20);
+        }
+        if (reason != null) StationNotices.show(finished.pos, reason, false);
     }
 
     public static void clear() {
-        active = null;
+        if (active != null) {
+            active = null;
+            WorkshopTransfers.abandonLocal();
+            WorkshopCamera.clearInspect();
+        }
         pending = null;
         pendingKind = null;
+        pendingTicks = 0;
+        pendingDimension = null;
+        lastKind = null;
+        lastPractice = null;
+        lastPos = null;
+        lastDimension = null;
+        retryTicksLeft = 0;
     }
 
     /** The practice snapshot drawn instead of the station's own state, for this player only. */
@@ -160,7 +282,7 @@ public final class PracticeBench {
                     }
                     int servings = Math.min(practice.getInt("servings"), free.size());
                     if (servings < 1) {
-                        StationNotices.show(Component.translatable("practice.immersive_brewing.workshop.rack_full"), true);
+                        StationNotices.show(pos, Component.translatable("practice.immersive_brewing.workshop.rack_full"), true);
                         return false;
                     }
                     int[] slots = new int[servings];
@@ -197,18 +319,18 @@ public final class PracticeBench {
         if (active == null || !active.pos.equals(ClientWorkshop.focus())) return null;
         if (action == WorkshopAction.LEAVE || action == WorkshopAction.SWITCH_STATION || action == WorkshopAction.FOCUS) {
             if (action != WorkshopAction.FOCUS) stop(null);
-            return null; // the server still hears that the view closed or moved
+            return null;
         }
         if (action == WorkshopAction.DRAWER || action == WorkshopAction.BOOK || action == WorkshopAction.SETUP_PAGE) {
             Component why = Component.translatable("practice.immersive_brewing.workshop.no_real");
-            StationNotices.show(why, true);
+            StationNotices.show(active.pos, why, true);
             return new Outcome(false, why);
         }
         active.effort = chosen;
         active.deep = deep;
         Component refusal = active.apply(part, action, argument, x, z, contact, batch);
-        if (refusal != null && action != WorkshopAction.SAMPLE) StationNotices.show(refusal, true);
-        active.revision++;
+        if (refusal != null && action != WorkshopAction.SAMPLE) StationNotices.show(active.pos, refusal, true);
+        if (active != null) active.revision++;
         return new Outcome(refusal == null, refusal);
     }
 
@@ -277,7 +399,6 @@ public final class PracticeBench {
                     track.reset();
                     return null;
                 }
-                // Lifting a bottle or cup: the same checks a station applies before granting the carry.
                 if (part >= WorkshopParts.K_RACK && part < WorkshopParts.K_RACK + 6) {
                     int index = p.portionAtSlot(part - WorkshopParts.K_RACK);
                     return index >= 0 && p.portion(index) == KettleProcess.Portion.STAGED ? null
@@ -302,7 +423,6 @@ public final class PracticeBench {
             }
             case FILL -> {
                 if (!p.finalized()) return Component.translatable("workshop.immersive_brewing.kettle.not_ready");
-                // As at a real kettle: the batch action fills every ready bottle in turn, the spout alone the next one.
                 fillQueue = batch ? p.count(KettleProcess.Portion.READY) : 1;
                 cooldown = batch ? BrewersKettleBlockEntity.FILL_LEAD : 0;
                 queueAt = ticks + cooldown + 1;
@@ -339,13 +459,16 @@ public final class PracticeBench {
             case PRESS -> {
                 if (tool != WorkshopParts.M_PESTLE) return Component.translatable("workshop.immersive_brewing.mortar.take_pestle");
                 if ((m.setup().operations() & MortarProcess.OP_PRESS) == 0) return Component.translatable("workshop.immersive_brewing.mortar.no_press");
-                if (m.press(Math.max(-1, Math.min(1, x)), Math.max(-1, Math.min(1, z)), effort.value, ticks)) sound(ModSounds.MORTAR_CRUSH.get());
+                if (m.press(Math.max(-1, Math.min(1, x)), Math.max(-1, Math.min(1, z)), effort.value, ticks)) {
+                    sound(StationSoundManager.mortarMaterialSound(m.setup().mode().ordinal()), BrewingSounds.Layer.CONTACT);
+                }
                 return null;
             }
             case FINISH -> {
                 MortarProcess.Evaluation e = m.evaluate();
                 if (!e.usable()) return Component.translatable("workshop.immersive_brewing.mortar.not_usable", Component.translatable(e.textureKey()));
-                stop(Component.translatable("practice.immersive_brewing.workshop.result.mortar", e.extraction(), Component.translatable(m.tipKey())));
+                Component tip = ClientConfig.get(ClientConfig.PRACTICE_TIPS) ? Component.translatable(m.tipKey()) : Component.empty();
+                stop(Component.translatable("practice.immersive_brewing.workshop.result.mortar", e.extraction(), tip), true);
                 return null;
             }
             default -> {
@@ -369,16 +492,60 @@ public final class PracticeBench {
         return null;
     }
 
-    // ---- stepping (one step per client tick, the server's step length) ----
+    // ---- stepping (one step per unpaused client tick, the server's step length) ----
 
     public static void tick() {
-        if (active == null) return;
         var mc = Minecraft.getInstance();
-        if (mc.level == null || !active.pos.equals(ClientWorkshop.focus())) {
-            stop(null);
+        if (mc.level == null) {
+            clear();
             return;
         }
         if (mc.isPaused()) return;
+        long liveEpoch = ClientPacketHandler.committedSyncEpoch();
+
+        // Expire pending request after 600 unpaused client ticks or dimension/epoch invalidation (§6.3).
+        if (pending != null && pendingKind != null) {
+            if (pendingDimension != null && !pendingDimension.equals(mc.level.dimension())) {
+                cancelPending(null);
+            } else if (pendingEpoch > 0 && liveEpoch > 0 && liveEpoch != pendingEpoch) {
+                cancelPending(Component.translatable("practice.immersive_brewing.workshop.interrupted"));
+            } else if (++pendingTicks >= PENDING_TIMEOUT_TICKS) {
+                cancelPending(Component.translatable("practice.immersive_brewing.workshop.expired"));
+            }
+        }
+
+        // Tick down retry summary window; invalidate if dimension or sync epoch changed.
+        if (retryTicksLeft > 0) {
+            if ((lastDimension != null && !lastDimension.equals(mc.level.dimension()))
+                    || (lastEpoch > 0 && liveEpoch > 0 && liveEpoch != lastEpoch)) {
+                retryTicksLeft = 0;
+            } else {
+                retryTicksLeft--;
+            }
+        }
+
+        if (active == null) return;
+        if (active.dimension != null && !active.dimension.equals(mc.level.dimension())) {
+            stop(null);
+            return;
+        }
+        if (active.syncEpoch > 0 && liveEpoch > 0 && liveEpoch != active.syncEpoch) {
+            stop(Component.translatable("practice.immersive_brewing.workshop.interrupted"));
+            return;
+        }
+        if (!active.pos.equals(ClientWorkshop.focus())) {
+            stop(null);
+            return;
+        }
+        if (!(mc.level.getBlockEntity(active.pos) instanceof StationBlockEntity station) || station.isRemoved()) {
+            stop(Component.translatable("practice.immersive_brewing.workshop.interrupted"));
+            return;
+        }
+        if (station.workshopView().contains("state")) {
+            // Another player started a real batch on this station while we were practising (§6.3).
+            stop(Component.translatable("practice.immersive_brewing.workshop.interrupted"));
+            return;
+        }
         active.step();
     }
 
@@ -412,8 +579,9 @@ public final class PracticeBench {
                     queueAt = fillQueue > 0 ? ticks + cooldown + 1 : 0;
                     if (p.portions() == 0) {
                         int quality = QualityMath.quality(QualityMath.RAW_EXTRACTION, control);
+                        Component tip = ClientConfig.get(ClientConfig.PRACTICE_TIPS) ? p.tipComponent() : Component.empty();
                         stop(Component.translatable("practice.immersive_brewing.workshop.result.kettle", Component.translatable(Grade.of(quality).key()),
-                                quality, control, p.tipComponent()));
+                                quality, control, tip), true);
                         return;
                     }
                 }
@@ -421,13 +589,17 @@ public final class PracticeBench {
                 if (p.readyToFinalize()) {
                     control = p.finalizeControl();
                     p.markFinalized();
-                    sound(ModSounds.BREW_COMPLETE.get());
+                    sound(ModSounds.KETTLE_SETTLE.get(), BrewingSounds.Layer.CONTACT);
                 }
             }
             case MORTAR -> {
                 MortarProcess m = mortar;
                 if (tool == WorkshopParts.M_PESTLE && px > 0) m.grind(px, track.u(), track.v(), effort.value);
-                if (tool == WorkshopParts.M_SCRAPER && px > 0) m.fold(px);
+                if (tool == WorkshopParts.M_SCRAPER && px > 0) {
+                    int prevFolds = m.foldStrokes();
+                    m.fold(px);
+                    if (m.foldStrokes() > prevFolds) sound(ModSounds.MORTAR_SCRAPE.get(), BrewingSounds.Layer.CONTACT);
+                }
                 m.tick();
             }
             case ALEMBIC -> {
@@ -435,8 +607,10 @@ public final class PracticeBench {
                 a.tick();
                 if (a.finished()) {
                     int d = a.distillation();
-                    stop(Component.translatable("practice.immersive_brewing.workshop.result.alembic", d, QualityMath.purified(50, d, 70),
-                            Component.translatable(a.tipKey())));
+                    int qOut = QualityMath.purified(a.setup().qualityIn(), d, a.setup().cap());
+                    sound(ModSounds.BREW_COMPLETE.get(), BrewingSounds.Layer.COMPLETE);
+                    Component tip = ClientConfig.get(ClientConfig.PRACTICE_TIPS) ? Component.translatable(a.tipKey()) : Component.empty();
+                    stop(Component.translatable("practice.immersive_brewing.workshop.result.alembic", d, qOut, tip), true);
                 }
             }
             default -> { }
@@ -445,8 +619,16 @@ public final class PracticeBench {
     }
 
     private void sound(SoundEvent sound) {
+        sound(sound, BrewingSounds.Layer.CONTACT);
+    }
+
+    private void sound(SoundEvent sound, BrewingSounds.Layer layer) {
         var level = Minecraft.getInstance().level;
-        if (level != null) level.playLocalSound(pos.getX() + 0.5, pos.getY() + 0.7, pos.getZ() + 0.5, sound, SoundSource.BLOCKS, 0.4F, 1.0F, false);
+        float vol = BrewingSounds.gain(layer) * 0.55F;
+        if (level != null && vol > 0.001F) {
+            level.playLocalSound(pos.getX() + 0.5, pos.getY() + 0.7, pos.getZ() + 0.5, sound, SoundSource.BLOCKS,
+                    vol, StationSoundManager.pitchFromSequence(++effects), false);
+        }
     }
 
     // ---- presentation ----
@@ -481,7 +663,6 @@ public final class PracticeBench {
                 ItemStack practiceOutput = ItemStack.of(practice.getCompound("output"));
                 if (!practiceOutput.isEmpty()) t.put("jobOutput", practiceOutput.save(new CompoundTag()));
                 if (pourQueue > 0 || fillQueue > 0) {
-                    // The practice queue is timed in this client's own steps; the transfer view reads game time.
                     var level = Minecraft.getInstance().level;
                     long game = level == null ? 0 : level.getGameTime();
                     t.putByte("queue", (byte) (pourQueue > 0 ? 1 : 2));

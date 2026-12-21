@@ -41,11 +41,16 @@ import java.util.Map;
 public final class WorkshopPractice {
     public static final ResourceLocation DEFAULT_REAGENT = ImmersiveBrewing.id("sugar");
 
-    /** Practice for a resolved route: its reaction family, bands, doses and the look of each stage. */
+    /** Practice for a resolved route with default unassisted tuning. */
     public static OpenPracticeS2C forPlan(BrewPlan plan, int servings) {
+        return forPlan(plan, servings, WorkshopTuning.Assist.NONE);
+    }
+
+    /** Practice for a resolved route: its reaction family, tuned bands, doses and the look of each stage. */
+    public static OpenPracticeS2C forPlan(BrewPlan plan, int servings, WorkshopTuning.Assist assist) {
         BrewingDefinitions defs = BrewingDefinitions.server();
         var brewing = WorkshopProfiles.brewing(plan.brewProfile(), defs);
-        KettleProcess.Setup setup = BrewersKettleBlockEntity.kettleSetup(plan, brewing.value(), defs, 1.0);
+        KettleProcess.Setup setup = BrewersKettleBlockEntity.kettleSetup(plan, brewing.value(), defs, assist);
         CompoundTag t = new CompoundTag();
         t.put("setup", setup.save());
         t.putInt("servings", Math.max(1, Math.min(KettleProcess.MAX_SERVINGS, servings)));
@@ -62,10 +67,18 @@ public final class WorkshopPractice {
         return new OpenPracticeS2C(SessionKind.BREWING, t);
     }
 
-    /** Practice from the operator command or the Notebook: a default route, reagent or still for that kind. */
+    /** Practice from the operator command or the Notebook: default unassisted tuning. */
     @Nullable
     public static OpenPracticeS2C defaultFor(MinecraftServer server, SessionKind kind, @Nullable ResourceLocation profile) {
+        return defaultFor(server, kind, profile, WorkshopTuning.Assist.NONE);
+    }
+
+    /** Practice from the operator command or the Notebook: a default route, reagent or still for that kind with approved assist. */
+    @Nullable
+    public static OpenPracticeS2C defaultFor(MinecraftServer server, SessionKind kind, @Nullable ResourceLocation profile,
+                                             WorkshopTuning.Assist assist) {
         BrewingDefinitions defs = BrewingDefinitions.server();
+        WorkshopTuning.Assist approved = assist == null ? WorkshopTuning.Assist.NONE : assist;
         return switch (kind) {
             case BREWING -> {
                 // Water, Awkward, Swiftness: the first batch the guide teaches. A named brew profile changes the reaction.
@@ -75,20 +88,20 @@ public final class WorkshopPractice {
                 BrewPlan plan = index.plansFrom(water).stream().filter(p -> ItemStack.isSameItemSameTags(p.output(), swiftness))
                         .min(Comparator.comparingInt(p -> p.steps().size())).orElse(null);
                 if (plan == null) yield null;
-                OpenPracticeS2C practice = forPlan(plan, 3);
+                OpenPracticeS2C practice = forPlan(plan, 3, approved);
                 if (profile != null) {
                     if (defs.hasBrewProfile(profile)) {
                         var brewing = WorkshopProfiles.brewing(profile, defs);
-                        practice.practice().put("setup", BrewersKettleBlockEntity.kettleSetup(plan, brewing.value(), defs, 1.0).save());
+                        practice.practice().put("setup", BrewersKettleBlockEntity.kettleSetup(plan, brewing.value(), defs, approved).save());
                         practice.practice().putString("source", brewing.source());
                     } else if (defs.hasReactionFamily(profile)) {
                         var spec = WorkshopProfiles.forFamily(defs.reactionFamily(profile));
-                        practice.practice().put("setup", BrewersKettleBlockEntity.kettleSetup(plan, spec, defs, 1.0).save());
+                        practice.practice().put("setup", BrewersKettleBlockEntity.kettleSetup(plan, spec, defs, approved).save());
                         practice.practice().putString("source", "reaction_family:" + spec.familyId());
                     } else {
                         var wp = WorkshopProfiles.brewingById(profile, defs);
                         if (wp == null) yield null;
-                        practice.practice().put("setup", BrewersKettleBlockEntity.kettleSetup(plan, wp.value(), defs, 1.0).save());
+                        practice.practice().put("setup", BrewersKettleBlockEntity.kettleSetup(plan, wp.value(), defs, approved).save());
                         practice.practice().putString("source", wp.source());
                     }
                 }
@@ -139,7 +152,7 @@ public final class WorkshopPractice {
                 }
                 Item item = explicitItem != null ? explicitItem : resolveDisplayItem(reagent, defs);
                 if (item == null) yield null;
-                yield forReagent(item, reagent, defs);
+                yield forReagent(item, reagent, defs, approved);
             }
             case DISTILLATION -> {
                 ResourceLocation defaultId = ImmersiveBrewing.id("distillation/vanilla_potions");
@@ -148,47 +161,61 @@ public final class WorkshopPractice {
                 for (DistillationRecipe r : server.getRecipeManager().getAllRecipesFor(ModRecipeTypes.DISTILLATION.get())) {
                     if (!r.getId().equals(wanted)) continue;
                     if (defs.exclusions().excludesRecipe(r.getId())) continue;
-                    String compat = PotionMods.compatModOf(r.getId());
-                    if (compat != null && !ServerConfig.isCompatEnabled(compat)) continue;
+                    if (!com.otectus.immersivebrewing.data.BrewingDataLoader.isServerRecipeAllowed(r.getId())) continue;
                     recipe = r;
                     break;
                 }
-                WorkshopProfile.Distillation d;
-                String source;
+                WorkshopProfiles.Resolved<WorkshopProfile.Distillation> resolved;
                 int groupSize = 3;
-                int yield = 2;
+                int recipeYield = 2;
                 int cap = Math.min(70, ServerConfig.get(ServerConfig.PURIFICATION_QUALITY_CAP));
                 ItemStack sample = PotionUtils.setPotion(new ItemStack(Items.POTION), Potions.STRENGTH);
                 if (recipe != null) {
-                    var resolved = WorkshopProfiles.distillation(recipe.getId());
-                    d = resolved.value();
-                    source = resolved.source();
+                    resolved = WorkshopProfiles.distillation(recipe.getId());
                     groupSize = recipe.groupSize();
-                    yield = recipe.yield();
+                    recipeYield = recipe.yield();
                     cap = Math.min(recipe.qualityCap(), ServerConfig.get(ServerConfig.PURIFICATION_QUALITY_CAP));
                     if (!recipe.input().matches(sample)) {
-                        sample = new ItemStack(recipe.container());
+                        sample = findMatchingDistillationSample(recipe, defs);
+                        if (sample.isEmpty()) yield null;
                     }
                 } else if (profile != null) {
                     WorkshopProfile wp = WorkshopProfiles.distillationById(profile);
                     if (wp == null) yield null;
                     if (wp.target() != null && defs.exclusions().excludesRecipe(wp.target())) yield null;
-                    d = wp.distillation();
-                    source = wp.id().toString();
+                    resolved = new WorkshopProfiles.Resolved<>(wp.distillation(), wp.id().toString(), false);
                 } else {
-                    var resolved = WorkshopProfiles.distillation(defaultId);
-                    d = resolved.value();
-                    source = resolved.source();
+                    resolved = WorkshopProfiles.distillation(defaultId);
                 }
-                AlembicProcess.Setup setup = new AlembicProcess.Setup(1, groupSize, yield, cap, 50, 0,
-                        d.headsEnd(), d.tailsStart(), d.runSeconds(), source);
+                AlembicProcess.Setup setup = WorkshopTuning.alembicSetup(1, groupSize, recipeYield, cap, 50, 0, resolved, approved);
                 CompoundTag t = new CompoundTag();
                 t.put("setup", setup.save());
                 t.put("input", displayOnly(sample));
-                t.putString("source", source);
+                t.putString("source", resolved.source());
                 yield new OpenPracticeS2C(SessionKind.DISTILLATION, t);
             }
         };
+    }
+
+    /** Deterministically selects a matching filled sample stack for a distillation recipe, never an empty container (§6.3). */
+    private static ItemStack findMatchingDistillationSample(DistillationRecipe recipe, BrewingDefinitions defs) {
+        java.util.List<Item> containers = new java.util.ArrayList<>(recipe.input().itemList());
+        containers.sort(Comparator.comparing(item -> String.valueOf(ForgeRegistries.ITEMS.getKey(item))));
+        java.util.List<net.minecraft.world.item.alchemy.Potion> potions = new java.util.ArrayList<>();
+        for (var entry : ForgeRegistries.POTIONS.getEntries()) {
+            if (entry.getValue() != null && entry.getValue() != Potions.EMPTY) potions.add(entry.getValue());
+        }
+        potions.sort(Comparator.comparing(p -> String.valueOf(ForgeRegistries.POTIONS.getKey(p))));
+        for (Item container : containers) {
+            if (container == null || container == Items.AIR || defs.exclusions().excludesItem(container)) continue;
+            for (var potion : potions) {
+                ItemStack candidate = PotionUtils.setPotion(new ItemStack(container), potion);
+                if (recipe.input().matches(candidate)) return candidate;
+            }
+            ItemStack bare = new ItemStack(container);
+            if (!bare.is(Items.GLASS_BOTTLE) && recipe.input().matches(bare)) return bare;
+        }
+        return ItemStack.EMPTY;
     }
 
     @Nullable
@@ -218,9 +245,16 @@ public final class WorkshopPractice {
         return best;
     }
 
-    /** Practice preparing one unit of a reagent with its real profile. */
+    /** Practice preparing one unit of a reagent with default unassisted tuning. */
     @Nullable
     public static OpenPracticeS2C forReagent(Item item, @Nullable ReagentProfile reagent, BrewingDefinitions defs) {
+        return forReagent(item, reagent, defs, WorkshopTuning.Assist.NONE);
+    }
+
+    /** Practice preparing one unit of a reagent with its real profile and approved tuning. */
+    @Nullable
+    public static OpenPracticeS2C forReagent(Item item, @Nullable ReagentProfile reagent, BrewingDefinitions defs,
+                                             WorkshopTuning.Assist assist) {
         if (reagent == null) {
             ProfileSelector.Choice<ReagentProfile> choice = defs.reagentProfile(item, null, null);
             reagent = choice == null ? null : choice.value();
@@ -228,7 +262,7 @@ public final class WorkshopPractice {
         var prep = WorkshopProfiles.preparation(item, reagent);
         if (prep == null) return null;
         CompoundTag t = new CompoundTag();
-        t.put("setup", WorkshopProfiles.mortarSetup(prep, 1, defs.generation()).save());
+        t.put("setup", WorkshopTuning.mortarSetup(prep, 1, defs.generation(), assist == null ? WorkshopTuning.Assist.NONE : assist).save());
         t.put("reagent", displayOnly(new ItemStack(item)));
         t.putString("source", prep.source());
         return new OpenPracticeS2C(SessionKind.PREPARATION, t);

@@ -165,18 +165,23 @@ public final class PlayerGuide {
                     return;
                 }
                 int servings = Math.max(1, Math.min(6, msg.value()));
+                var assist = com.otectus.immersivebrewing.workshop.WorkshopTuning.approveAssist(
+                        msg.requestedAssistTime(), msg.requestedAssistBand());
                 // The exact route's hands-on parameters, run locally by the client: nothing comes back.
-                ModNetwork.sendTo(player, com.otectus.immersivebrewing.workshop.WorkshopPractice.forPlan(plan, servings));
+                ModNetwork.sendTo(player, com.otectus.immersivebrewing.workshop.WorkshopPractice.forPlan(plan, servings, assist)
+                        .withCorrelation(com.otectus.immersivebrewing.config.EffectivePolicy.serverEpoch(), msg.request()));
             }
             case PRACTICE_KIND -> {
                 var kinds = com.otectus.immersivebrewing.session.SessionKind.values();
                 if (msg.value() < 0 || msg.value() >= kinds.length) return;
                 var kind = kinds[msg.value()];
                 var defs = com.otectus.immersivebrewing.data.BrewingDefinitions.server();
+                var assist = com.otectus.immersivebrewing.workshop.WorkshopTuning.approveAssist(
+                        msg.requestedAssistTime(), msg.requestedAssistBand());
                 // A reagent hint (the one in the bowl) practises that reagent when it is prepared; anything else is ignored.
                 var practice = kind == com.otectus.immersivebrewing.session.SessionKind.PREPARATION && !msg.display().isEmpty()
-                        ? com.otectus.immersivebrewing.workshop.WorkshopPractice.forReagent(msg.display().getItem(), null, defs) : null;
-                if (practice == null) practice = com.otectus.immersivebrewing.workshop.WorkshopPractice.defaultFor(player.server, kind, null);
+                        ? com.otectus.immersivebrewing.workshop.WorkshopPractice.forReagent(msg.display().getItem(), null, defs, assist) : null;
+                if (practice == null) practice = com.otectus.immersivebrewing.workshop.WorkshopPractice.defaultFor(player.server, kind, null, assist);
                 if (practice == null) {
                     ModNetwork.notice(player, net.minecraft.network.chat.Component.translatable("notice.immersive_brewing.practice_unavailable"), true);
                     return;
@@ -194,7 +199,8 @@ public final class PlayerGuide {
                         station.openWorkingView(player);
                     }
                 }
-                ModNetwork.sendTo(player, practice);
+                ModNetwork.sendTo(player, practice.withCorrelation(
+                        com.otectus.immersivebrewing.config.EffectivePolicy.serverEpoch(), msg.request()));
                 return;
             }
         }

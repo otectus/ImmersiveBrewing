@@ -20,6 +20,13 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 QUIET=/home/otectus/Projects/.mcmod-tools/gradlew-quiet.sh
 OUT="$ROOT/run/smoketest-matrix"
 mkdir -p "$OUT"
+run_gradle() {
+    if [ -x "$QUIET" ]; then
+        "$QUIET" "$ROOT" "$@"
+    else
+        (cd "$ROOT" && ./gradlew "$@")
+    fi
+}
 RUNS="${*:-default gui1 gui2 gui3 gui4}"
 failed=0
 CAPTURE_SIZE="${SMOKE_WINDOW:-1280x960}"
@@ -63,7 +70,7 @@ for run in $RUNS; do
     if [ -n "${SMOKE_WINDOW:-}" ]; then props+=("-Pwindow=$SMOKE_WINDOW"); fi
     rm -rf "$ROOT/run/smoketest"
     # shellcheck disable=SC2086 # SMOKE_GRADLE_ARGS is a list of words
-    "$QUIET" "$ROOT" runClient -PsmokeTest "${props[@]}" ${SMOKE_GRADLE_ARGS:-} > "$OUT/$run.txt" 2>&1 &
+    run_gradle runClient -PsmokeTest "${props[@]}" ${SMOKE_GRADLE_ARGS:-} > "$OUT/$run.txt" 2>&1 &
     pid=$!
     float_client &
     float_pid=$!

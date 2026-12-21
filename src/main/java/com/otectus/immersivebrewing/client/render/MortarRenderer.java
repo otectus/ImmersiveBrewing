@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import com.otectus.immersivebrewing.block.StationBlock;
 import com.otectus.immersivebrewing.blockentity.ApothecaryMortarBlockEntity;
+import com.otectus.immersivebrewing.client.presentation.BrewingPalette;
 import com.otectus.immersivebrewing.client.presentation.PresentationPolicy;
 import com.otectus.immersivebrewing.client.presentation.ToolMotion;
 import com.otectus.immersivebrewing.client.sound.StationSoundManager;
@@ -40,7 +41,10 @@ import static com.otectus.immersivebrewing.client.render.WorkshopRenderBits.mirr
  * the dose cup. Cosmetic and bounded: the zone model stays the truth.
  */
 public class MortarRenderer implements BlockEntityRenderer<ApothecaryMortarBlockEntity> {
-    private static final int[] FAMILY_COLOR = {0xFFE0E3E8, 0xFFC9A66E, 0xFFC98272, 0xFFE2D8AD, 0xFF8CB9C9};
+    private static final int[] FAMILY_COLOR = {
+            BrewingPalette.CERAMIC_3, BrewingPalette.WALNUT_4, BrewingPalette.COPPER_3,
+            BrewingPalette.PAPER_2, BrewingPalette.PATINA_2
+    };
     private static final Vec3 PESTLE_REST = new Vec3(11.6, 5.6, 11.6), PESTLE_REST_AXIS = new Vec3(0.18, 1, 0.18).normalize();
     private static final Vec3 ARM_TOWARD = new Vec3(-0.5, 0.22, -1).normalize();
     /** Recent pestle contact points per mortar: the grinding track (bounded ring). */
@@ -163,9 +167,9 @@ public class MortarRenderer implements BlockEntityRenderer<ApothecaryMortarBlock
         // over the bowl when it is sealed); the plain cup is the fallback.
         int gatheredAt = finishAge >= 0 ? (int) ((net.minecraft.Util.getMillis() - finishAge) / 50) : 0;
         if (!com.otectus.immersivebrewing.client.presentation.geo.BrewingRigs.mortarStation(be, pose, buffers, light, view.sealed(), gatheredAt)) {
-            WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.CERAMIC,13.0,0.8,-1.0,15.2,2.6,1.2,light);
+            WorkshopRenderBits.material(pose,buffers,RenderBits.MaterialKind.CERAMIC,13.0,1.0,-1.0,15.2,2.6,1.2,light);
         }
-        WorkshopRenderBits.box(pose, buffers, 13.25, 2.6, -0.75, 14.95, 2.65, 0.95, 0xFF6A5640, light);
+        WorkshopRenderBits.box(pose, buffers, 13.25, 2.6, -0.75, 14.95, 2.65, 0.95, BrewingPalette.WALNUT_1, light);
         if (gathered > 0) {
             int color = materialColor(reagent, Math.max(0, Math.min(FAMILY_COLOR.length - 1, m.getByte("family"))));
             WorkshopRenderBits.box(pose, buffers, 13.5, 2.1, -0.5, 14.7, 2.1 + 0.8 * gathered, 0.7, color, light);
@@ -174,7 +178,7 @@ public class MortarRenderer implements BlockEntityRenderer<ApothecaryMortarBlock
             ItemStack kit = be.inventory().getStackInSlot(ApothecaryMortarBlockEntity.OUTPUT + i);
             if (kit.isEmpty()) continue;
             var spot = WorkshopParts.get(WorkshopKind.MORTAR, WorkshopParts.M_SHELF + i);
-            WorkshopRenderBits.item(pose, buffers, level, kit, spot.cx(), 0.85, spot.cz(), 0.16F, 0, 90, light, 10 + i);
+            WorkshopRenderBits.item(pose, buffers, level, kit, spot.cx(), 1.05, spot.cz(), 0.16F, 0, 90, light, 10 + i);
         }
         pose.popPose();
     }
@@ -202,7 +206,8 @@ public class MortarRenderer implements BlockEntityRenderer<ApothecaryMortarBlock
             double dust = z < fines.length ? fines[z] / 100.0 : 0;
             double[] c = zoneCentre(z);
             double layer = 0.25 + processed * 0.5 * Math.min(1.5, 0.7 + units * 0.2);
-            WorkshopRenderBits.box(pose, buffers, c[0] - 1.4, floor, c[1] - 1.4, c[0] + 1.4, floor + layer, c[1] + 1.4, RenderBits.darken(color & 0xFFFFFF, 0.92F) | 0xFF000000, light);
+            WorkshopRenderBits.box(pose, buffers, c[0] - 1.4, floor, c[1] - 1.4, c[0] + 1.4, floor + layer, c[1] + 1.4,
+                    BrewingPalette.withAlpha(RenderBits.darken(color & 0xFFFFFF, 0.92F), 255), light);
             int pieces = (int) Math.round((1 - processed) * (family == 3 ? 2 : 4));
             for (int i = 0; i < pieces; i++) {
                 double a = i * 2.1 + z * 0.9;
@@ -220,13 +225,13 @@ public class MortarRenderer implements BlockEntityRenderer<ApothecaryMortarBlock
             if (dust > 0.05) {
                 String texture = family == 0 || family == 3 ? "shard" : family == 4 ? "bubble" : "foam";
                 WorkshopRenderBits.decal(pose,buffers,texture,c[0],floor+layer+0.055,c[1],1.6,
-                        (int)(80+dust*140)<<24|(color&0xFFFFFF),light);
+                        BrewingPalette.withAlpha(color, (int)(80+dust*140)),light);
             }
         }
         // The family's correctable mistake at the rim: paste creeping up (soft), matted strands (fibrous), froth (liquid).
         if (clump > 0.08) {
-            int ring = family == 4 ? 0xF0F4F8 : color & 0xFFFFFF;
-            int alpha = (int) (90 + clump * 150) << 24;
+            int ring = family == 4 ? BrewingPalette.CERAMIC_4 : color;
+            int alpha = (int) (90 + clump * 150);
             // A scraper in contact clears the stretch of rim it passes.
             ToolMotion scraper = ToolMotion.of(pos, WorkshopParts.M_SCRAPER);
             boolean sweeping = scraperContact && scraper.held > 0.5F;
@@ -236,7 +241,7 @@ public class MortarRenderer implements BlockEntityRenderer<ApothecaryMortarBlock
                 if (sweeping && Math.hypot(scraper.x - cx, scraper.z - cz) < 2.2) continue;
                 boolean alongX = side < 2;
                 WorkshopRenderBits.box(pose, buffers, alongX ? 4.4 : cx - 0.25, floor + 1.4, alongX ? cz - 0.25 : 4.4, alongX ? 11.6 : cx + 0.25,
-                        floor + 1.4 + clump * 1.3, alongX ? cz + 0.25 : 11.6, alpha | ring, light);
+                        floor + 1.4 + clump * 1.3, alongX ? cz + 0.25 : 11.6, BrewingPalette.withAlpha(ring, alpha), light);
             }
         }
         // The press dent: where the pestle landed, a short compression ring.
@@ -246,7 +251,7 @@ public class MortarRenderer implements BlockEntityRenderer<ApothecaryMortarBlock
             float r = 0.5F + progress * 0.9F;
             int alpha = animate ? (int) ((1 - progress) * 120) : 90;
             double y = floor + materialLayer(zones, units, pestle.x, pestle.z) + 0.055;
-            WorkshopRenderBits.decal(pose, buffers, "ripple", pestle.x, y, pestle.z, r, alpha << 24 | 0x2A241C, light);
+            WorkshopRenderBits.decal(pose, buffers, "ripple", pestle.x, y, pestle.z, r, BrewingPalette.withAlpha(BrewingPalette.WALNUT_0, alpha), light);
         }
         // The grinding track: recent contact points, fading.
         Track track = trackKey == null ? null : TRACKS.get(trackKey);
@@ -258,7 +263,8 @@ public class MortarRenderer implements BlockEntityRenderer<ApothecaryMortarBlock
                 if (track.at[i] == 0 || age < 0 || age > 1500) continue;
                 int alpha = (int) ((1 - age / 1500F) * 90);
                 double y = floor + materialLayer(zones, units, tx, tz) + 0.06;
-                WorkshopRenderBits.decal(pose,buffers,"ripple",tx,y,tz,0.55,alpha<<24|RenderBits.darken(color&0xFFFFFF,.65F),light);
+                WorkshopRenderBits.decal(pose,buffers,"ripple",tx,y,tz,0.55,
+                        BrewingPalette.withAlpha(RenderBits.darken(color&0xFFFFFF,.65F), alpha),light);
             }
         }
         WorkshopRenderBits.item(pose, buffers, level, reagent, 2.6, 7.6, 2.9, 0.09F, 0, 0, light, 1);
@@ -272,8 +278,8 @@ public class MortarRenderer implements BlockEntityRenderer<ApothecaryMortarBlock
     }
 
     private static int materialColor(ItemStack reagent, int family) {
-        int color=com.otectus.immersivebrewing.client.presentation.PresentationProfiles.reagent(reagent).color();
-        return 0xFF000000|(color==0xB8A890?FAMILY_COLOR[family]&0xFFFFFF:color);
+        int color = com.otectus.immersivebrewing.client.presentation.PresentationProfiles.reagent(reagent).color();
+        return BrewingPalette.withAlpha(color == 0xB8A890 ? FAMILY_COLOR[family] : color, 255);
     }
 
     /** One piece of the material, by family. */
@@ -282,20 +288,22 @@ public class MortarRenderer implements BlockEntityRenderer<ApothecaryMortarBlock
         pose.pushPose();
         pose.translate(x / 16, y / 16, z / 16);
         pose.mulPose(Axis.YP.rotation((float) angle));
+        int opaqueColor = BrewingPalette.withAlpha(color, 255);
         switch (family) {
             case 0 -> { // crystalline: angular shards, tilted
                 pose.mulPose(Axis.ZP.rotationDegrees(25));
-                WorkshopRenderBits.box(pose, buffers, -size * 0.6, 0, -size * 0.4, size * 0.6, size * 0.9, size * 0.4, color | 0xFF000000, light);
+                WorkshopRenderBits.box(pose, buffers, -size * 0.6, 0, -size * 0.4, size * 0.6, size * 0.9, size * 0.4, opaqueColor, light);
             }
             case 1 -> // fibrous: strands that shorten as they are worked
-                    WorkshopRenderBits.box(pose, buffers, -size * (1.6 - processed), 0, -0.08, size * (1.6 - processed), 0.16, 0.08, color | 0xFF000000, light);
+                    WorkshopRenderBits.box(pose, buffers, -size * (1.6 - processed), 0, -0.08, size * (1.6 - processed), 0.16, 0.08, opaqueColor, light);
             case 2 -> // soft: pieces flattening into pulp
                     WorkshopRenderBits.box(pose, buffers, -size * 0.8, 0, -size * 0.7, size * 0.8, size * 0.5 * (1 - processed * 0.6), size * 0.7,
-                            color | 0xFF000000, light);
+                            opaqueColor, light);
             case 3 -> // brittle: thin flakes
-                    WorkshopRenderBits.box(pose, buffers, -size * 0.7, 0, -size * 0.5, size * 0.7, 0.08, size * 0.5, color | 0xFF000000, light);
+                    WorkshopRenderBits.box(pose, buffers, -size * 0.7, 0, -size * 0.5, size * 0.7, 0.08, size * 0.5, opaqueColor, light);
             default -> // liquid: separate streaks on the surface that blend
-                    WorkshopRenderBits.surface(pose, buffers, -size * 1.4, -0.12, size * 1.4, 0.12, 0.05, (int) (200 * (1 - processed * 0.8)) << 24 | (color & 0xFFFFFF), light);
+                    WorkshopRenderBits.surface(pose, buffers, -size * 1.4, -0.12, size * 1.4, 0.12, 0.05,
+                            BrewingPalette.withAlpha(color, (int) (200 * (1 - processed * 0.8))), light);
         }
         pose.popPose();
     }

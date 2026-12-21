@@ -208,7 +208,7 @@ public final class Extensibility141GameTests {
                 "minecraft:amethyst_shard = immersive_brewing:arcane_resonance, crystalline",
                 "#minecraft:small_flowers = dark_whorls, immersive_brewing:sugar, cooling=0.09, sensitivity=1.25",
                 "missingmod:no_such_item = generic, soft"
-        ), null, null);
+        ), null, null, false);
         BrewingDataLoader.applyServerConfig();
 
         BrewingDefinitions defs = BrewingDefinitions.server();
@@ -659,6 +659,7 @@ public final class Extensibility141GameTests {
         base.dose(0);
 
         CompoundTag v2WithoutSpec = base.save();
+        v2WithoutSpec.putInt("version", 2);
         v2WithoutSpec.getCompound("setup").remove("familySpec");
         CompoundTag v1WithoutSpec = v2WithoutSpec.copy();
         v1WithoutSpec.putInt("version", 1);
@@ -712,22 +713,27 @@ public final class Extensibility141GameTests {
                 Map.of(familyId, custom));
 
         FriendlyByteBuf raw = new FriendlyByteBuf(Unpooled.buffer());
+        com.otectus.immersivebrewing.config.EffectivePolicy.DEFAULT.write(raw);
         serverCopy.write(raw);
         byte[] bytes = new byte[raw.readableBytes()];
         raw.readBytes(bytes);
         raw.release();
 
-        DefinitionsSyncS2C pkt = new DefinitionsSyncS2C(99, 0, 1, bytes);
+        DefinitionsSyncS2C pkt = new DefinitionsSyncS2C(1L, 99, 0, 1, 1, bytes.length,
+                com.otectus.immersivebrewing.config.EffectivePolicy.POLICY_VERSION, bytes);
         FriendlyByteBuf wire = new FriendlyByteBuf(Unpooled.buffer());
         pkt.encode(wire);
         DefinitionsSyncS2C decodedPkt = DefinitionsSyncS2C.decode(wire);
         wire.release();
 
         FriendlyByteBuf payload = new FriendlyByteBuf(Unpooled.wrappedBuffer(decodedPkt.data()));
+        com.otectus.immersivebrewing.config.EffectivePolicy clientPolicy =
+                com.otectus.immersivebrewing.config.EffectivePolicy.read(payload);
         BrewingDefinitions clientCopy = BrewingDefinitions.read(payload);
         payload.release();
 
         try {
+            com.otectus.immersivebrewing.config.EffectivePolicy.activateClient(1L, clientPolicy);
             BrewingDefinitions.activateClient(clientCopy);
             h.assertTrue(BrewingDefinitions.client().hasReactionFamily(familyId)
                             && "Ripple Foam".equals(BrewingDefinitions.client().reactionFamily(familyId).displayName()),
@@ -736,11 +742,14 @@ public final class Extensibility141GameTests {
                     "client received synced serverconfig reagent mapping");
 
             // Simulate client disconnect cleanup.
+            com.otectus.immersivebrewing.config.EffectivePolicy.resetClient();
             BrewingDefinitions.resetClient();
             h.assertTrue(BrewingDefinitions.client() == BrewingDefinitions.EMPTY
-                            && !BrewingDefinitions.client().hasReactionFamily(familyId),
-                    "disconnect cleared server-specific client definitions");
+                            && !BrewingDefinitions.client().hasReactionFamily(familyId)
+                            && !com.otectus.immersivebrewing.config.EffectivePolicy.clientReady(),
+                    "disconnect cleared server-specific client definitions and policy");
         } finally {
+            com.otectus.immersivebrewing.config.EffectivePolicy.resetClient();
             BrewingDefinitions.resetClient();
         }
         h.succeed();
@@ -767,7 +776,7 @@ public final class Extensibility141GameTests {
         h.succeed();
     }
 
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", batch = "automation_switches")
     public static void rackAutomationRespectsServerConfig(GameTestHelper h) {
         h.setBlock(STATION, ModBlocks.APOTHECARY_RACK.get());
         var rack = (com.otectus.immersivebrewing.blockentity.ApothecaryRackBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(STATION));
@@ -880,6 +889,40 @@ public final class Extensibility141GameTests {
             }
             h.assertTrue(rm.getResource(ImmersiveBrewing.id("immersive_brewing/reagent_profiles/compat/shared/magma_block.json")).isEmpty(),
                     "legacy shared magma_block resource must not exist");
+
+            // 4. Live rejectInvalidReload=true preserves prior effective mapping set; false admits valid subset.
+            ServerConfig.setTestReagentsOverride(
+                    List.of("minecraft:sugar = immersive_brewing:viscous_ichor, crystalline, override=true"),
+                    true, List.of(), true);
+            BrewingDataLoader.applyServerConfig();
+            int goodGen = BrewingDefinitions.server().generation();
+            long goodEpoch = com.otectus.immersivebrewing.config.EffectivePolicy.serverEpoch();
+            h.assertTrue(BrewingDefinitions.server().reagentProfile(Items.SUGAR, null, null).id()
+                    .equals(ImmersiveBrewing.id("serverconfig/mapping_0")), "valid mapping committed");
+
+            ServerConfig.setTestReagentsOverride(
+                    List.of(
+                            "minecraft:sugar = immersive_brewing:arcane_resonance, crystalline, override=true",
+                            "minecraft:sugar = light_foam, cooling=0.05, addition_cooling=0.09"
+                    ),
+                    true, List.of(), true);
+            BrewingDataLoader.applyServerConfig();
+            h.assertTrue(BrewingDefinitions.server().generation() == goodGen
+                            && com.otectus.immersivebrewing.config.EffectivePolicy.serverEpoch() == goodEpoch
+                            && BrewingDataLoader.lastReport().keptPrevious(),
+                    "rejectInvalidReload=true keeps previous generation and epoch on invalid live mapping edit");
+
+            ServerConfig.setTestReagentsOverride(
+                    List.of(
+                            "minecraft:sugar = immersive_brewing:arcane_resonance, crystalline, override=true",
+                            "minecraft:sugar = light_foam, cooling=0.05, addition_cooling=0.09"
+                    ),
+                    true, List.of(), false);
+            BrewingDataLoader.applyServerConfig();
+            h.assertTrue(BrewingDefinitions.server().generation() > goodGen
+                            && !BrewingDataLoader.lastReport().keptPrevious()
+                            && !BrewingDataLoader.lastReport().errors().isEmpty(),
+                    "rejectInvalidReload=false admits valid subset and records indexed error");
         } finally {
             restoreAll(h.getLevel());
         }

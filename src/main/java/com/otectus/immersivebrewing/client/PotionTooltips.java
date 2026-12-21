@@ -73,6 +73,22 @@ public final class PotionTooltips {
             tooltip.add((meta.refinerName() != null ? Component.translatable("tooltip.immersive_brewing.refined_by", meta.refinerName())
                     : Component.translatable("tooltip.immersive_brewing.purified")).withStyle(ChatFormatting.AQUA));
         }
+        if (PotionContentsService.effectsSupported(stack)) {
+            boolean polReady = com.otectus.immersivebrewing.config.EffectivePolicy.clientReady();
+            var pol = polReady ? com.otectus.immersivebrewing.config.EffectivePolicy.client() : null;
+            boolean allowPurify = pol != null ? pol.allowPurification()
+                    : com.otectus.immersivebrewing.config.ServerConfig.get(com.otectus.immersivebrewing.config.ServerConfig.ALLOW_PURIFICATION);
+            int cap = pol != null ? pol.purificationQualityCap()
+                    : com.otectus.immersivebrewing.config.ServerConfig.get(com.otectus.immersivebrewing.config.ServerConfig.PURIFICATION_QUALITY_CAP);
+            int maxAttempts = pol != null ? pol.maxPurificationsPerLineage()
+                    : com.otectus.immersivebrewing.config.ServerConfig.get(com.otectus.immersivebrewing.config.ServerConfig.MAX_PURIFICATIONS_PER_LINEAGE);
+            if (allowPurify && maxAttempts > 0) {
+                int remaining = Math.max(0, maxAttempts - meta.purifications());
+                tooltip.add(Component.translatable("screen.immersive_brewing.alembic.attempt", remaining)
+                        .append(Component.literal(" (Q≤" + cap + ")"))
+                        .withStyle(ChatFormatting.DARK_AQUA));
+            }
+        }
         if (meta.brewerName() != null) tooltip.add(Component.translatable("tooltip.immersive_brewing.brewed_by", meta.brewerName()).withStyle(ChatFormatting.GRAY));
         if (meta.label() != null) tooltip.add(Component.literal("“" + meta.label() + "”").withStyle(ChatFormatting.ITALIC, ChatFormatting.GOLD));
         if (meta.note() != null) tooltip.add(Component.literal(meta.note()).withStyle(ChatFormatting.DARK_GRAY));

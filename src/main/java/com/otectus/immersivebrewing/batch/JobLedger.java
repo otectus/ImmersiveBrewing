@@ -44,6 +44,8 @@ public final class JobLedger {
     /** A newer-schema ledger kept byte for byte (always in RECOVERY). */
     @Nullable
     private final CompoundTag unknownSchema;
+    /** True when raw disk NBT exceeded safe transfer/item size limits and must not be extracted into an unsafe item. */
+    private final boolean oversizedRaw;
     /**
      * The versioned physical-process payload of a hands-on workshop job (schema 3), or null for a legacy minigame job.
      * Opaque here: the owning station decodes it, and replaces it only after a successful decode, so a newer or damaged
@@ -57,13 +59,13 @@ public final class JobLedger {
                      @Nullable UUID brewerId, @Nullable String brewerName, List<String> assistants, @Nullable String recoveryReason,
                      int resumes, int dataGeneration, long lineage) {
         this(jobId, operation, state, inputs, reserved, fuelCharges, snapshot, outputSnapshot, params, simState, seed, extraction,
-                brewerId, brewerName, assistants, recoveryReason, resumes, dataGeneration, lineage, null);
+                brewerId, brewerName, assistants, recoveryReason, resumes, dataGeneration, lineage, null, false);
     }
 
     private JobLedger(UUID jobId, Operation operation, JobState state, List<ItemStack> inputs, List<SlotStack> reserved, int fuelCharges,
                       CompoundTag snapshot, ItemStack outputSnapshot, long[] params, long[] simState, long seed, int extraction,
                       @Nullable UUID brewerId, @Nullable String brewerName, List<String> assistants, @Nullable String recoveryReason,
-                      int resumes, int dataGeneration, long lineage, @Nullable CompoundTag unknownSchema) {
+                      int resumes, int dataGeneration, long lineage, @Nullable CompoundTag unknownSchema, boolean oversizedRaw) {
         this.jobId = jobId;
         this.operation = operation;
         this.state = state;
@@ -84,11 +86,20 @@ public final class JobLedger {
         this.dataGeneration = dataGeneration;
         this.lineage = lineage;
         this.unknownSchema = unknownSchema;
+        this.oversizedRaw = oversizedRaw;
     }
 
     static JobLedger unknown(CompoundTag raw, String reason) {
+        return unknown(raw, reason, false);
+    }
+
+    static JobLedger unknown(CompoundTag raw, String reason, boolean oversized) {
         return new JobLedger(UUID.randomUUID(), Operation.BREW, JobState.RECOVERY, List.of(), List.of(), 0, new CompoundTag(),
-                ItemStack.EMPTY, new long[0], new long[0], 0, 0, null, null, List.of(), reason, 0, 0, 0, raw);
+                ItemStack.EMPTY, new long[0], new long[0], 0, 0, null, null, List.of(), reason, 0, 0, 0, raw, oversized);
+    }
+
+    public boolean oversizedRaw() {
+        return oversizedRaw;
     }
 
     public UUID jobId() {

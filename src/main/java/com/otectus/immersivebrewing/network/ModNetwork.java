@@ -1,8 +1,17 @@
 package com.otectus.immersivebrewing.network;
 
 import com.otectus.immersivebrewing.ImmersiveBrewing;
+import com.otectus.immersivebrewing.config.EffectivePolicy;
+import com.otectus.immersivebrewing.data.BrewingDataLoader;
 import com.otectus.immersivebrewing.data.BrewingDefinitions;
+import com.otectus.immersivebrewing.network.packet.AlembicGroupC2S;
+import com.otectus.immersivebrewing.network.packet.BatchActionC2S;
+import com.otectus.immersivebrewing.network.packet.BatchPreviewS2C;
+import com.otectus.immersivebrewing.network.packet.CarrierSettingsC2S;
+import com.otectus.immersivebrewing.network.packet.CatalogQueryC2S;
+import com.otectus.immersivebrewing.network.packet.CatalogSupportS2C;
 import com.otectus.immersivebrewing.network.packet.DefinitionsSyncS2C;
+import com.otectus.immersivebrewing.network.packet.EquipCarrierSelectedC2S;
 import com.otectus.immersivebrewing.network.packet.GuideSyncS2C;
 import com.otectus.immersivebrewing.network.packet.InputFramesC2S;
 import com.otectus.immersivebrewing.network.packet.LeaveSessionC2S;
@@ -10,6 +19,12 @@ import com.otectus.immersivebrewing.network.packet.NotebookPrefsC2S;
 import com.otectus.immersivebrewing.network.packet.OpenPracticeS2C;
 import com.otectus.immersivebrewing.network.packet.PauseSessionC2S;
 import com.otectus.immersivebrewing.network.packet.PlanListS2C;
+import com.otectus.immersivebrewing.network.packet.RackLabelC2S;
+import com.otectus.immersivebrewing.network.packet.RackPreviewS2C;
+import com.otectus.immersivebrewing.network.packet.RackTransferC2S;
+import com.otectus.immersivebrewing.network.packet.RequestDefinitionsC2S;
+import com.otectus.immersivebrewing.network.packet.SelectPlanC2S;
+import com.otectus.immersivebrewing.network.packet.SelectRecipeC2S;
 import com.otectus.immersivebrewing.network.packet.SessionEndS2C;
 import com.otectus.immersivebrewing.network.packet.SessionResultS2C;
 import com.otectus.immersivebrewing.network.packet.SessionStartS2C;
@@ -18,48 +33,53 @@ import com.otectus.immersivebrewing.network.packet.StartBrewC2S;
 import com.otectus.immersivebrewing.network.packet.StateSnapshotS2C;
 import com.otectus.immersivebrewing.network.packet.StationActionC2S;
 import com.otectus.immersivebrewing.network.packet.StationNoticeS2C;
-import com.otectus.immersivebrewing.network.packet.CatalogQueryC2S;
-import com.otectus.immersivebrewing.network.packet.SelectRecipeC2S;
-import com.otectus.immersivebrewing.network.packet.SelectPlanC2S;
-import com.otectus.immersivebrewing.network.packet.AlembicGroupC2S;
-import com.otectus.immersivebrewing.network.packet.CatalogSupportS2C;
-import com.otectus.immersivebrewing.network.packet.BatchActionC2S;
-import com.otectus.immersivebrewing.network.packet.BatchPreviewS2C;
-import com.otectus.immersivebrewing.network.packet.CarrierSettingsC2S;
-import com.otectus.immersivebrewing.network.packet.EquipCarrierSelectedC2S;
-import com.otectus.immersivebrewing.network.packet.RackLabelC2S;
+import com.otectus.immersivebrewing.recipe.PlanIndex;
 import io.netty.buffer.Unpooled;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.network.NetworkDirection;
 import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
+import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BiConsumer;
 
 /**
- * Small, purpose-specific packets (spec 21). Clients send intent: a plan key, a station button, input frames, a pause,
- * a label. The server sends validated plans, negotiated parameters, snapshots, results and reasons. No client packet
- * carries an item, a score, an outcome or an effect list. The protocol is required on both sides.
+ * Small, purpose-specific packets (spec 21, 1.5.0 Protocol 10). Clients send intent: a plan key, a station button,
+ * input frames, a pause, a label. The server sends validated plans, negotiated parameters, snapshots, results and
+ * reasons. No client packet carries an item, a score, an outcome or an effect list. The protocol is required on both
+ * sides with strict equality.
  */
 public final class ModNetwork {
     /**
-     * Protocol 9 (1.4.1): adds server-data custom reaction families and server-configured reagent mappings to definition
-     * sync and workshop snapshots. Protocol 8 and older are refused at login.
+     * Protocol 10 (1.5.0): paired epoch sync with effective server policy, bounded display counts, correlated previews,
+     * rack transfer preview/commit, and dimension/incarnation-stamped visuals and snapshots. Protocol 9 and older are
+     * refused at login.
      */
-    public static final String VERSION = "9";
+    public static final String VERSION = "10";
+    public static final int SYNC_RETRY_COOLDOWN_TICKS = 200;
+
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(ImmersiveBrewing.id("main"), () -> VERSION,
             VERSION::equals, VERSION::equals);
 
     /** Test hook: receives every server-to-client message sent to a fake player (automated tests only). */
     public static volatile BiConsumer<ServerPlayer, Object> fakePlayerSink;
 
+    private static final Map<UUID, Long> RETRY_COOLDOWNS = new ConcurrentHashMap<>();
+
     public static void register() {
         int id = 0;
+        // 0..32: existing discriminators preserved in exact order.
         CHANNEL.messageBuilder(com.otectus.immersivebrewing.network.packet.WorkshopIntentC2S.class, id++, NetworkDirection.PLAY_TO_SERVER)
                 .encoder(com.otectus.immersivebrewing.network.packet.WorkshopIntentC2S::encode)
                 .decoder(com.otectus.immersivebrewing.network.packet.WorkshopIntentC2S::decode)
@@ -84,9 +104,9 @@ public final class ModNetwork {
                 .encoder(com.otectus.immersivebrewing.network.packet.StationEffectEvent::encode)
                 .decoder(com.otectus.immersivebrewing.network.packet.StationEffectEvent::decode)
                 .consumerMainThread(com.otectus.immersivebrewing.network.packet.StationEffectEvent::handle).add();
-        CHANNEL.messageBuilder(SelectPlanC2S.class,id++,NetworkDirection.PLAY_TO_SERVER).encoder(SelectPlanC2S::encode).decoder(SelectPlanC2S::decode).consumerMainThread(SelectPlanC2S::handle).add();
-        CHANNEL.messageBuilder(AlembicGroupC2S.class,id++,NetworkDirection.PLAY_TO_SERVER).encoder(AlembicGroupC2S::encode).decoder(AlembicGroupC2S::decode).consumerMainThread(AlembicGroupC2S::handle).add();
-        CHANNEL.messageBuilder(SelectRecipeC2S.class,id++,NetworkDirection.PLAY_TO_SERVER).encoder(SelectRecipeC2S::encode).decoder(SelectRecipeC2S::decode).consumerMainThread(SelectRecipeC2S::handle).add();
+        CHANNEL.messageBuilder(SelectPlanC2S.class, id++, NetworkDirection.PLAY_TO_SERVER).encoder(SelectPlanC2S::encode).decoder(SelectPlanC2S::decode).consumerMainThread(SelectPlanC2S::handle).add();
+        CHANNEL.messageBuilder(AlembicGroupC2S.class, id++, NetworkDirection.PLAY_TO_SERVER).encoder(AlembicGroupC2S::encode).decoder(AlembicGroupC2S::decode).consumerMainThread(AlembicGroupC2S::handle).add();
+        CHANNEL.messageBuilder(SelectRecipeC2S.class, id++, NetworkDirection.PLAY_TO_SERVER).encoder(SelectRecipeC2S::encode).decoder(SelectRecipeC2S::decode).consumerMainThread(SelectRecipeC2S::handle).add();
         CHANNEL.messageBuilder(CatalogQueryC2S.class, id++, NetworkDirection.PLAY_TO_SERVER).encoder(CatalogQueryC2S::encode).decoder(CatalogQueryC2S::decode).consumerMainThread(CatalogQueryC2S::handle).add();
         CHANNEL.messageBuilder(CatalogSupportS2C.class, id++, NetworkDirection.PLAY_TO_CLIENT).encoder(CatalogSupportS2C::encode).decoder(CatalogSupportS2C::decode).consumerMainThread(CatalogSupportS2C::handle).add();
         CHANNEL.messageBuilder(BatchActionC2S.class, id++, NetworkDirection.PLAY_TO_SERVER).encoder(BatchActionC2S::encode).decoder(BatchActionC2S::decode).consumerMainThread(BatchActionC2S::handle).add();
@@ -131,6 +151,14 @@ public final class ModNetwork {
                 .encoder(com.otectus.immersivebrewing.network.packet.WorkshopAckS2C::encode)
                 .decoder(com.otectus.immersivebrewing.network.packet.WorkshopAckS2C::decode)
                 .consumerMainThread(com.otectus.immersivebrewing.network.packet.WorkshopAckS2C::handle).add();
+
+        // 33..35: 1.5.0 Protocol 10 additions.
+        CHANNEL.messageBuilder(RequestDefinitionsC2S.class, id++, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(RequestDefinitionsC2S::encode).decoder(RequestDefinitionsC2S::decode).consumerMainThread(RequestDefinitionsC2S::handle).add();
+        CHANNEL.messageBuilder(RackTransferC2S.class, id++, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(RackTransferC2S::encode).decoder(RackTransferC2S::decode).consumerMainThread(RackTransferC2S::handle).add();
+        CHANNEL.messageBuilder(RackPreviewS2C.class, id++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(RackPreviewS2C::encode).decoder(RackPreviewS2C::decode).consumerMainThread(RackPreviewS2C::handle).add();
     }
 
     public static void sendTo(ServerPlayer player, Object message) {
@@ -162,29 +190,84 @@ public final class ModNetwork {
         sendTo(player, new StationNoticeS2C(text, failure));
     }
 
-    /** Sends the active dataset in bounded chunks. */
+    /** Pre-encoded, preflight-verified paired definitions + policy + catalog support packets for one server epoch. */
+    public static SyncCodec.SyncBundle encodeSyncBundle(
+            long syncEpoch,
+            EffectivePolicy policy,
+            BrewingDefinitions defs,
+            int indexGeneration,
+            List<PlanIndex.Entry> report,
+            boolean arrowConflict) {
+        return SyncCodec.encode(syncEpoch, policy, defs, indexGeneration, report, arrowConflict);
+    }
+
+    /** Sends the active preflighted sync bundle to one player. */
+    public static void sendSyncBundle(ServerPlayer player, SyncCodec.SyncBundle bundle) {
+        for (DefinitionsSyncS2C chunk : bundle.defChunks()) {
+            sendTo(player, chunk);
+        }
+        for (CatalogSupportS2C page : bundle.catalogPages()) {
+            sendTo(player, page);
+        }
+    }
+
+    /** Sends the committed dataset + policy + catalog pair to one player. */
     public static void syncDefinitions(ServerPlayer player, BrewingDefinitions defs) {
-        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
-        defs.write(buf);
-        byte[] all = new byte[buf.readableBytes()];
-        buf.readBytes(all);
-        buf.release();
-        int chunks = Math.max(1, (all.length + DefinitionsSyncS2C.CHUNK - 1) / DefinitionsSyncS2C.CHUNK);
-        if (chunks > DefinitionsSyncS2C.MAX_CHUNKS) {
-            ImmersiveBrewing.LOGGER.error("Immersive Brewing: brewing data is too large to sync ({} bytes); clients keep their previous copy", all.length);
+        MinecraftServer server = player.server;
+        SyncCodec.SyncBundle bundle = server != null ? BrewingDataLoader.ensureSyncBundle(server) : null;
+        if (bundle != null && bundle.definitionGeneration() == defs.generation()) {
+            sendSyncBundle(player, bundle);
             return;
         }
-        for (int i = 0; i < chunks; i++) {
-            int from = i * DefinitionsSyncS2C.CHUNK;
-            int to = Math.min(all.length, from + DefinitionsSyncS2C.CHUNK);
-            sendTo(player, new DefinitionsSyncS2C(defs.generation(), i, chunks, Arrays.copyOfRange(all, from, to)));
+        if (server == null) return;
+        try {
+            PlanIndex index = PlanIndex.get(server.getRecipeManager());
+            long epoch = Math.max(1L, EffectivePolicy.serverEpoch());
+            SyncCodec.SyncBundle adHoc = SyncCodec.encode(
+                    epoch,
+                    EffectivePolicy.server(),
+                    defs,
+                    index.generation(),
+                    index.report(),
+                    !com.otectus.immersivebrewing.event.CommonEvents.tippedArrowOverrideActive());
+            sendSyncBundle(player, adHoc);
+        } catch (RuntimeException e) {
+            ImmersiveBrewing.LOGGER.error("Immersive Brewing: could not encode sync bundle ({}); clients keep their previous copy", e.getMessage());
         }
-        var index=com.otectus.immersivebrewing.recipe.PlanIndex.get(player.server.getRecipeManager());
-        var report=index.report();
-        int pages=Math.max(1,(report.size()+255)/256);
-        if(pages<=256) for(int i=0;i<pages;i++) sendTo(player,new CatalogSupportS2C(index.generation(),i,pages,
-                !com.otectus.immersivebrewing.event.CommonEvents.tippedArrowOverrideActive(),
-                report.subList(i*256,Math.min(report.size(),(i+1)*256))));
+    }
+
+    /** Broadcasts the active committed bundle to every connected player on the server. */
+    public static void syncAllPlayers(MinecraftServer server, @Nullable SyncCodec.SyncBundle bundle) {
+        if (server == null) return;
+        SyncCodec.SyncBundle toSend = bundle != null ? bundle : BrewingDataLoader.ensureSyncBundle(server);
+        if (toSend == null) return;
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            sendSyncBundle(player, toSend);
+        }
+    }
+
+    /** Rate-limited handler for {@link RequestDefinitionsC2S}: at most one resend per player per 200 server ticks. */
+    public static void handleDefinitionsRequest(ServerPlayer player, long lastAcceptedEpoch) {
+        MinecraftServer server = player.server;
+        if (server == null) return;
+        long now = server.getTickCount();
+        Long last = RETRY_COOLDOWNS.get(player.getUUID());
+        if (last != null && now - last < SYNC_RETRY_COOLDOWN_TICKS) {
+            return;
+        }
+        RETRY_COOLDOWNS.put(player.getUUID(), now);
+        SyncCodec.SyncBundle bundle = BrewingDataLoader.ensureSyncBundle(server);
+        if (bundle != null) {
+            sendSyncBundle(player, bundle);
+        }
+    }
+
+    public static void forgetRetryThrottle(UUID playerId) {
+        if (playerId != null) RETRY_COOLDOWNS.remove(playerId);
+    }
+
+    public static void clearRetryThrottle() {
+        RETRY_COOLDOWNS.clear();
     }
 
     private ModNetwork() {}

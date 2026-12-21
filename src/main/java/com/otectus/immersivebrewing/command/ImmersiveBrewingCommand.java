@@ -190,18 +190,24 @@ public final class ImmersiveBrewingCommand {
             return 1;
         }
         ReagentProfile p = choice.value();
+        String winningLayer = p.operatorOverride()
+                ? "operator_override (" + choice.layer().name().toLowerCase(java.util.Locale.ROOT) + ")"
+                : choice.layer().name().toLowerCase(java.util.Locale.ROOT);
         say(ctx, ForgeRegistries.ITEMS.getKey(item) + ": profile " + p.id()
                 + (p.provenance().equals(p.id().toString()) ? "" : " (" + p.provenance() + ")")
                 + (p.operatorOverride() ? " [operator override]" : "")
-                + " via " + choice.layer().name().toLowerCase(java.util.Locale.ROOT)
-                + " selector, priority " + p.priority() + (choice.tiedWith() != null ? " (tied with " + choice.tiedWith() + "; lowest id wins)" : ""));
+                + " via " + winningLayer
+                + " layer, priority " + p.priority() + (choice.tiedWith() != null ? " (tied with " + choice.tiedWith() + "; lowest id wins)" : ""));
         say(ctx, "  preparation: " + (p.preparation() == null ? "none" : p.preparation().mode().serialized() + ", endpoint "
                 + p.preparation().endpointLow() + "-" + p.preparation().endpointHigh() + ", " + p.preparation().durationTicks() + " ticks"));
         String reactionLine = "  reaction: " + (p.reaction().profile() == null ? "plan's profile" : p.reaction().profile());
         if (p.reaction().profile() != null) {
-            var brew = com.otectus.immersivebrewing.workshop.WorkshopProfiles.brewing(p.reaction().profile(), defs).value();
+            var brewResolved = com.otectus.immersivebrewing.workshop.WorkshopProfiles.brewing(p.reaction().profile(), defs);
+            var brew = brewResolved.value();
             reactionLine += " -> family " + brew.familyId()
-                    + (brew.familyDef().isUnmodifiedBuiltIn() ? "" : " (\"" + brew.familyDef().titleFallback() + "\")");
+                    + (brew.familyDef().isUnmodifiedBuiltIn() ? "" : " (\"" + brew.familyDef().titleFallback() + "\")")
+                    + " (setup " + brewResolved.source() + (brewResolved.fallback() ? " fallback" : "")
+                    + (brewResolved.tiedWith() != null ? ", tied with " + brewResolved.tiedWith() : "") + ")";
         }
         say(ctx, reactionLine + ", cooling " + p.reaction().additionCooling() + ", sensitivity " + p.reaction().sensitivity());
         var hands = com.otectus.immersivebrewing.workshop.WorkshopProfiles.preparation(item, p);
@@ -209,11 +215,18 @@ public final class ImmersiveBrewingCommand {
             say(ctx, "  workshop: not prepared by hand (brews at raw extraction 50)");
         } else {
             var w = hands.value();
-            say(ctx, "  workshop: " + hands.source() + (hands.fallback() ? " (fallback translated from the reagent profile)" : "") + "; "
+            say(ctx, "  workshop: " + hands.source() + (hands.fallback() ? " (fallback translated from the reagent profile)" : "")
+                    + (hands.tiedWith() != null ? " (tied with " + hands.tiedWith() + "; lowest id wins)" : "") + "; "
                     + w.material().serialized() + ", operations " + w.operations() + ", required work " + w.requiredWork()
                     + ", effort " + w.usefulLow() + "-" + w.usefulHigh() + ", endpoint " + w.endpointLow() + "-" + w.endpointHigh()
                     + ", overwork from " + w.overworkStarts());
         }
+        var pol = com.otectus.immersivebrewing.config.EffectivePolicy.server();
+        say(ctx, "  approved bounds: assist " + (pol.allowAssistedControls()
+                ? "up to " + pol.maxAssistTimeMultiplier() + "x time / " + pol.maxAssistBandMultiplier() + "x band"
+                : "disabled")
+                + ", step x" + pol.stepTimeMultiplier() + ", rest x" + pol.restTimeMultiplier()
+                + ", band x" + pol.temperatureBandMultiplier() + ", mortar work x" + pol.mortarWorkMultiplier());
         return 1;
     }
 
@@ -323,12 +336,15 @@ public final class ImmersiveBrewingCommand {
                 + "; contextual: " + plan.contextual() + "; generation: " + index.generation());
         var physical = com.otectus.immersivebrewing.workshop.WorkshopProfiles.brewing(plan.brewProfile(), BrewingDefinitions.server());
         var b = physical.value();
+        var resolvedSetup = com.otectus.immersivebrewing.blockentity.BrewersKettleBlockEntity.kettleSetup(
+                plan, b, BrewingDefinitions.server(), com.otectus.immersivebrewing.workshop.WorkshopTuning.Assist.NONE);
         say(ctx, "Hands-on process: " + b.familyId()
                 + (b.familyDef().isUnmodifiedBuiltIn() ? "" : " (\"" + b.familyDef().titleFallback() + "\")")
                 + " via " + physical.source() + (physical.fallback() ? " (fallback)" : "")
-                + "; ideal " + b.idealLow() + "-" + b.idealHigh() + ", workable " + b.workLow() + "-" + b.workHigh()
-                + ", " + b.stepSeconds() + " s per reaction, " + b.restSeconds() + " s rest; about "
-                + com.otectus.immersivebrewing.blockentity.BrewersKettleBlockEntity.estimateSeconds(plan, BrewingDefinitions.server()) + " s of work");
+                + "; ideal " + resolvedSetup.idealLow() + "-" + resolvedSetup.idealHigh()
+                + ", workable " + resolvedSetup.workLow() + "-" + resolvedSetup.workHigh()
+                + ", " + resolvedSetup.stepSeconds() + " s per reaction, " + resolvedSetup.restSeconds() + " s rest; nominal reaction "
+                + com.otectus.immersivebrewing.workshop.WorkshopTuning.nominalKettleSeconds(resolvedSetup) + " s (excluding heating, dosing and filling)");
         return 1;
     }
 

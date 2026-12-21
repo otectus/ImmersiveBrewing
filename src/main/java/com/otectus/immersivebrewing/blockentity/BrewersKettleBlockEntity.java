@@ -9,6 +9,7 @@ import com.otectus.immersivebrewing.api.event.BrewResultEvent;
 import com.otectus.immersivebrewing.batch.JobLedger;
 import com.otectus.immersivebrewing.batch.JobState;
 import com.otectus.immersivebrewing.batch.LedgerCodec;
+import com.otectus.immersivebrewing.batch.LedgerValidation;
 import com.otectus.immersivebrewing.batch.Operation;
 import com.otectus.immersivebrewing.batch.SlotStack;
 import com.otectus.immersivebrewing.config.ServerConfig;
@@ -139,6 +140,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
     private int pourQueue;
     private int fillQueue;
     private int queueCooldown;
+    private boolean settledNotified;
     @Nullable
     private java.util.UUID lastActor;
     /** Direct batch setup: the recipe page on the book stand (transient; recomputed from the staged contents). */
@@ -455,29 +457,21 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
     }
 
     private boolean byproductRoom(List<ItemStack> remainders) {
-        if (remainders.isEmpty()) return true;
-        List<ItemStack> shelf = new ArrayList<>();
-        for (int i = 0; i < BYPRODUCT_SIZE; i++) shelf.add(inventory.getStackInSlot(BYPRODUCT + i).copy());
-        for (ItemStack r : remainders) {
-            ItemStack left = r.copy();
-            for (int i = 0; i < shelf.size() && !left.isEmpty(); i++) {
-                ItemStack s = shelf.get(i);
-                if (s.isEmpty()) {
-                    shelf.set(i, left.copy());
-                    left = ItemStack.EMPTY;
-                } else if (ItemStack.isSameItemSameTags(s, left) && s.getCount() < s.getMaxStackSize()) {
-                    int move = Math.min(left.getCount(), s.getMaxStackSize() - s.getCount());
-                    s.grow(move);
-                    left.shrink(move);
-                }
-            }
-            if (!left.isEmpty()) return false;
-        }
-        return true;
+        return OutputPlacement.planPooled(this, BYPRODUCT, BYPRODUCT_SIZE, remainders, false, "plan.immersive_brewing.missing.byproduct_room").ok();
     }
 
-    /** Sends the validated plan list for the current rack to a player who has the menu open. */
+    /** Sends the validated plan list for the current rack to a player who has the menu or working view open. */
     public void sendPlans(ServerPlayer player) {
+        int menuId = player.containerMenu instanceof com.otectus.immersivebrewing.menu.StationMenu sm && sm.pos().equals(worldPosition)
+                ? sm.containerId : com.otectus.immersivebrewing.menu.StationMenu.FOCUS_MENU_ID;
+        int focusEpoch = menuId == com.otectus.immersivebrewing.menu.StationMenu.FOCUS_MENU_ID
+                ? com.otectus.immersivebrewing.interaction.WorkshopPresence.epoch(player.getUUID()) : 0;
+        sendPlans(player, menuId, focusEpoch, 0);
+    }
+
+    public void sendPlans(ServerPlayer player, int menuId, int focusEpoch, int request) {
+        long syncEpoch = com.otectus.immersivebrewing.config.EffectivePolicy.serverEpoch();
+        int gen = level != null && level.getServer() != null ? PlanIndex.get(level.getServer().getRecipeManager()).generation() : 0;
         Rack strict = rack();
         Rack rack = strict;
         // Finished bottles left on the rack can only be finished again in place (quick container finishing); every other
@@ -492,8 +486,6 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
         }
         List<PlanListS2C.Entry> entries = new ArrayList<>();
         if (rack.problem() == null) {
-            // Order by availability and length first (a stable sort keeps catalog order within), then build the bounded
-            // list's entries only: a large modded registry offers far more plans than one list shows.
             record Candidate(BrewPlan plan, Check check) {}
             List<Candidate> candidates = new ArrayList<>();
             TrayStock stock = new TrayStock();
@@ -503,7 +495,9 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
                 candidates.add(new Candidate(plan, check(plan, rack.servings(), stock, !finishing)));
             }
             if (finishingOnly && candidates.isEmpty()) {
-                ModNetwork.sendTo(player, new PlanListS2C(worldPosition, strict.input(), strict.servings(), strict.problem(), entries));
+                com.otectus.immersivebrewing.recipe.CatalogSearch.sendFragmented(player,
+                        new PlanListS2C(worldPosition, syncEpoch, menuId, focusEpoch, gen, request, 0,
+                                strict.input(), strict.servings(), strict.problem(), entries, 0, 0, false, 0, ""));
                 return;
             }
             candidates.sort(Comparator.comparing((Candidate c) -> c.check().missing() != null).thenComparing(c -> c.plan().steps().size()));
@@ -513,7 +507,9 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
                 if (entry != null) entries.add(entry);
             }
         }
-        ModNetwork.sendTo(player, new PlanListS2C(worldPosition, rack.input(), rack.servings(), rack.problem(), entries));
+        com.otectus.immersivebrewing.recipe.CatalogSearch.sendFragmented(player,
+                new PlanListS2C(worldPosition, syncEpoch, menuId, focusEpoch, gen, request, 0,
+                        rack.input(), rack.servings(), rack.problem(), entries, 0, entries.size(), false, 0, ""));
     }
 
     private int expectedExtraction(BrewPlan plan, int servings) {
@@ -667,14 +663,15 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
         }
         Selection selection = select(plan, rack.servings(), false);
         if (selection == null) return WorkshopResult.refuse("notice.immersive_brewing.plan_invalid");
-        if (!byproductRoom(owedRemainders(selectionStacks(selection)))) return WorkshopResult.refuse("plan.immersive_brewing.missing.byproduct_room");
+        OutputPlacement.Plan returnPlan = OutputPlacement.planPooled(this, BYPRODUCT, BYPRODUCT_SIZE,
+                owedRemainders(selectionStacks(selection)), false, "plan.immersive_brewing.missing.byproduct_room");
+        if (!returnPlan.ok()) return WorkshopResult.refuse("plan.immersive_brewing.missing.byproduct_room");
         BrewingDefinitions defs = BrewingDefinitions.server();
-        boolean assist = ServerConfig.get(ServerConfig.ALLOW_ASSISTED_CONTROLS);
-        KettleSetup.Assist approved = assist ? new KettleSetup.Assist(Math.min(assistTime, ServerConfig.get(ServerConfig.MAX_ASSIST_TIME_MULTIPLIER)),
-                Math.min(assistBand, ServerConfig.get(ServerConfig.MAX_ASSIST_BAND_MULTIPLIER))) : KettleSetup.Assist.NONE;
+        com.otectus.immersivebrewing.workshop.WorkshopTuning.Assist approved =
+                com.otectus.immersivebrewing.workshop.WorkshopTuning.approveAssist(assistTime, assistBand);
         long seed = ((ServerLevel) level).getRandom().nextLong();
 
-        // ---- reserve: every owned stack moves into the ledger in this one transition ----
+        // ---- preflight from immutable copies BEFORE mutating any station slot or fuel ----
         List<ItemStack> bottles = new ArrayList<>();
         List<Integer> rackSlots = new ArrayList<>();
         for (int i = 0; i < RACK_SIZE; i++) {
@@ -682,17 +679,22 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
             if (s.isEmpty()) continue;
             bottles.add(s.copy());
             rackSlots.add(i);
-            putDirect(RACK + i, ItemStack.EMPTY);
         }
+        if (bottles.isEmpty()) return WorkshopResult.refuse("plan.immersive_brewing.problem.no_bottles");
         List<SlotStack> reserved = new ArrayList<>();
+        int[] trayDeductions = new int[TRAY_SIZE];
         CompoundTag snapshot = new CompoundTag();
         ListTag stepTags = new ListTag();
         for (int i = 0; i < plan.steps().size(); i++) {
             BrewPlan.Step step = plan.steps().get(i);
             List<SlotStack> taken = selection.perStep().get(i);
             for (SlotStack t : taken) {
-                ItemStack live = inventory.getStackInSlot(t.slot());
-                putDirect(t.slot(), live.copyWithCount(live.getCount() - t.stack().getCount()));
+                int rel = t.slot() - TRAY;
+                if (rel < 0 || rel >= TRAY_SIZE) return WorkshopResult.refuse("notice.immersive_brewing.plan_invalid");
+                trayDeductions[rel] += t.stack().getCount();
+                if (trayDeductions[rel] > inventory.getStackInSlot(t.slot()).getCount()) {
+                    return WorkshopResult.refuse("notice.immersive_brewing.plan_invalid");
+                }
                 reserved.add(t);
             }
             CompoundTag st = new CompoundTag();
@@ -704,7 +706,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
             st.put("after", LedgerCodec.saveStack(step.after()));
             st.putInt("units", taken.size());
             st.putBoolean("effect", step.spec().createsEffect());
-            st.putBoolean("container",step.spec().role()==KettleSetup.Role.CONTAINER);
+            st.putBoolean("container", step.spec().role() == KettleSetup.Role.CONTAINER);
             st.putInt("applications", step.batch().applications(bottles.size()));
             stepTags.add(st);
         }
@@ -715,36 +717,76 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
         snapshot.putBoolean("contextual", plan.contextual());
         snapshot.putFloat("assistTime", (float) approved.time());
         snapshot.putFloat("assistBand", (float) approved.band());
+        snapshot.putIntArray("stageColors", StationPresentations.computeStageColors(bottles.get(0), stepTags));
+        BrewProfile brewProfile = defs.brewProfile(plan.brewProfile());
+        snapshot.putString("particle", brewProfile.particle());
+        snapshot.putInt("completionExperience", ServerConfig.get(ServerConfig.COMPLETION_EXPERIENCE));
+        snapshot.putInt("pourIntervalTicks", ServerConfig.pourIntervalTicks());
+        snapshot.putInt("fillIntervalTicks", ServerConfig.fillIntervalTicks());
 
         int needed = check.fuelNeeded();
         int perPowder = ServerConfig.fuelChargesPerBlazePowder();
-        while (fuelCharges < needed && !inventory.getStackInSlot(FUEL).isEmpty()) {
-            ItemStack fuelStack = inventory.getStackInSlot(FUEL);
-            putDirect(FUEL, fuelStack.copyWithCount(fuelStack.getCount() - 1));
-            fuelCharges += perPowder;
+        int powderToConsume = 0;
+        int simCharges = fuelCharges;
+        int availablePowder = inventory.getStackInSlot(FUEL).getCount();
+        while (simCharges < needed && powderToConsume < availablePowder) {
+            powderToConsume++;
+            simCharges += perPowder;
         }
-        fuelCharges -= needed;
+        if (simCharges < needed) return WorkshopResult.refuse("plan.immersive_brewing.missing.fuel", needed, simCharges);
 
         BrewingMetadata inputMeta = BrewingMetadata.read(bottles.get(0)).orElse(null);
         if (inputMeta != null) snapshot.put("inputMeta", inputMeta.toTag());
         int[] slots = rackSlots.stream().mapToInt(Integer::intValue).toArray();
-        CompoundTag process;
+        CompoundTag processTag;
         if (finishing) {
-            process = FinishingProcess.begin(plan.steps().size(), slots, ServerConfig.get(ServerConfig.FINISHING_SECONDS)).save();
+            snapshot.putInt("accent", brewProfile.accentColor() & 0xFFFFFF);
+            processTag = FinishingProcess.begin(plan.steps().size(), slots, ServerConfig.get(ServerConfig.FINISHING_SECONDS)).save();
         } else {
             var resolved = WorkshopProfiles.brewing(plan.brewProfile(), defs);
             snapshot.putString("workshopProfile", resolved.source());
             snapshot.putBoolean("workshopFallback", resolved.fallback());
             ResourceLocation presentation = WorkshopProfiles.presentationOf(resolved.source());
             if (presentation != null) snapshot.putString("presentation", presentation.toString());
-            process = KettleProcess.begin(kettleSetup(plan, resolved.value(), defs, approved.band()), slots, player.getUUID()).save();
+            Integer familyAccent = resolved.value().familyDef().accentColor();
+            snapshot.putInt("accent", (familyAccent != null ? familyAccent : brewProfile.accentColor()) & 0xFFFFFF);
+            processTag = KettleProcess.begin(kettleSetup(plan, resolved.value(), defs, approved), slots, player.getUUID()).save();
         }
-        ledger = new JobLedger(java.util.UUID.randomUUID(), finishing ? Operation.FINISH : Operation.BREW, JobState.RUNNING, bottles, reserved, needed,
+
+        JobLedger candidate = new JobLedger(java.util.UUID.randomUUID(), finishing ? Operation.FINISH : Operation.BREW, JobState.RUNNING, bottles, reserved, needed,
                 snapshot, plan.output().copy(), new long[0], new long[0], seed, selection.extraction(), player.getUUID(),
                 player.getGameProfile().getName(), List.of(), null, 0, defs.generation(), newLineage());
-        ledger.setProcess(process);
+        candidate.setProcess(processTag);
+        List<ItemStack> projectedOutputs = new ArrayList<>(bottles.size());
+        for (int i = 0; i < bottles.size(); i++) projectedOutputs.add(plan.output().copyWithCount(1));
+        LedgerValidation.Result preflight = LedgerValidation.preflight(candidate, projectedOutputs);
+        if (!preflight.valid()) {
+            return WorkshopResult.refuse(preflight.reasonKey() == null ? "notice.immersive_brewing.job_too_large" : preflight.reasonKey());
+        }
+
+        // ---- single atomic commit after every check and preflight passed ----
+        for (int rel : rackSlots) {
+            putDirect(RACK + rel, ItemStack.EMPTY);
+            finished[RACK + rel] = false;
+        }
+        for (int rel = 0; rel < TRAY_SIZE; rel++) {
+            if (trayDeductions[rel] > 0) {
+                ItemStack live = inventory.getStackInSlot(TRAY + rel);
+                putDirect(TRAY + rel, live.copyWithCount(live.getCount() - trayDeductions[rel]));
+            }
+        }
+        if (powderToConsume > 0) {
+            ItemStack fuelStack = inventory.getStackInSlot(FUEL);
+            putDirect(FUEL, fuelStack.copyWithCount(fuelStack.getCount() - powderToConsume));
+            fuelCharges += powderToConsume * perPowder;
+        }
+        fuelCharges -= needed;
+        ledger = candidate;
         this.process = null;
         this.finishingProcess = null;
+        pourQueue = fillQueue = queueCooldown = 0;
+        queueAt = 0;
+        settledNotified = false;
         paddleTrack.reset();
         leases.clear();
         carryPose.clear();
@@ -780,8 +822,10 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
             return WorkshopResult.refuse(why);
         }
         KettleSetupService.Route route = page.shown();
-        double band = 1.0 + Math.max(0, Math.min(25, intent.argument())) / 100.0;
-        WorkshopResult started = setOut(player, route.plan().key(), 1F, (float) band, route.finishing(), false);
+        double time = intent.requestedAssistTime();
+        double band = intent.assistBandHundredths() > 0 ? intent.requestedAssistBand()
+                : 1.0 + Math.max(0, Math.min(25, intent.argument())) / 100.0;
+        WorkshopResult started = setOut(player, route.plan().key(), (float) time, (float) band, route.finishing(), false);
         if (!started.accepted()) {
             setup.markDirty();
             return started;
@@ -798,34 +842,24 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
     }
 
     /**
-     * The physical setup for a plan (handoff 13): the reaction family and temperature bands from the workshop profile
-     * (or the translated brew profile), each step's cooling and trouble from its reagent profile. An approved
-     * assistance request only widens the temperature tolerances around the same centre; the attainable score is the
-     * same with or without it.
+     * The physical setup for a plan (handoff 13, 1.5.0 §4.4): delegates to {@link com.otectus.immersivebrewing.workshop.WorkshopTuning}
+     * so profile, global multipliers/budget, and approved assistance resolve in one place for simulation, previews, and practice.
      */
-    public static KettleProcess.Setup kettleSetup(BrewPlan plan, WorkshopProfiles.BrewingSpec brewing, BrewingDefinitions defs, double assistBand) {
-        int n = Math.min(KettleProcess.MAX_STEPS, plan.steps().size());
-        double[] cooling = new double[n];
-        double[] kick = new double[n];
-        for (int i = 0; i < n; i++) {
-            BrewPlan.Step s = plan.steps().get(i);
-            ProfileSelector.Choice<ReagentProfile> choice = defs.reagentProfile(s.reagent(), s.source(), s.spec().preparationProfile());
-            ReagentProfile.Reaction reaction = choice != null ? choice.value().reaction() : ReagentProfile.Reaction.DEFAULT;
-            cooling[i] = reaction.additionCooling();
-            kick[i] = Math.min(1, brewing.familyDef().doseKick() * reaction.sensitivity());
-        }
-        double widen = Math.max(1.0, Math.min(1.25, assistBand));
-        double centre = (brewing.idealLow() + brewing.idealHigh()) / 2;
-        double half = (brewing.idealHigh() - brewing.idealLow()) / 2 * widen;
-        double workHalfLow = (centre - brewing.workLow()) * widen, workHalfHigh = (brewing.workHigh() - centre) * widen;
-        return new KettleProcess.Setup(brewing.familyDef(), centre - half, centre + half, centre - workHalfLow, centre + workHalfHigh,
-                brewing.inertia(), brewing.stepSeconds(), brewing.restSeconds(), cooling, kick, plan.brewProfile().toString(), defs.generation());
+    public static KettleProcess.Setup kettleSetup(BrewPlan plan, WorkshopProfiles.BrewingSpec brewing, BrewingDefinitions defs,
+                                                  com.otectus.immersivebrewing.workshop.WorkshopTuning.Assist approved) {
+        return com.otectus.immersivebrewing.workshop.WorkshopTuning.kettleSetup(plan, brewing, defs, approved);
     }
 
-    /** A rough active-work estimate for the plan list, in seconds (a playtest target, never a promise). */
+    /** Delegating overload preserving legacy callers that only supply band widening. */
+    public static KettleProcess.Setup kettleSetup(BrewPlan plan, WorkshopProfiles.BrewingSpec brewing, BrewingDefinitions defs, double assistBand) {
+        return kettleSetup(plan, brewing, defs, new com.otectus.immersivebrewing.workshop.WorkshopTuning.Assist(1.0, assistBand));
+    }
+
+    /** Nominal active reaction seconds for the plan list (separate from heating, waiting for a dose, resting and filling). */
     public static int estimateSeconds(BrewPlan plan, BrewingDefinitions defs) {
-        var brewing = WorkshopProfiles.brewing(plan.brewProfile(), defs).value();
-        return (int) Math.round(6 + plan.steps().size() * (brewing.stepSeconds() + 2) + brewing.restSeconds() + 3);
+        return com.otectus.immersivebrewing.workshop.WorkshopTuning.nominalKettleSeconds(
+                plan, defs, com.otectus.immersivebrewing.workshop.WorkshopTuning.KettleParams.fromServerConfig(),
+                com.otectus.immersivebrewing.workshop.WorkshopTuning.Assist.NONE);
     }
 
     private CompoundTag display(ItemStack output, @Nullable BrewPlan plan, KettleSetup.Assist assist) {
@@ -852,8 +886,16 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
     @Override
     public void handleAction(ServerPlayer player, StationActionC2S.Action action, int argument) {
         switch (action) {
-            case REQUEST_PLANS -> com.otectus.immersivebrewing.recipe.CatalogSearch.submit(player,
-                    new com.otectus.immersivebrewing.network.packet.CatalogQueryC2S(worldPosition,0,"",List.of(),0,0,false,3));
+            case REQUEST_PLANS -> {
+                int menuId = player.containerMenu instanceof com.otectus.immersivebrewing.menu.StationMenu sm && sm.pos().equals(worldPosition)
+                        ? sm.containerId : com.otectus.immersivebrewing.menu.StationMenu.FOCUS_MENU_ID;
+                int focusEpoch = menuId == com.otectus.immersivebrewing.menu.StationMenu.FOCUS_MENU_ID
+                        ? com.otectus.immersivebrewing.interaction.WorkshopPresence.epoch(player.getUUID()) : 0;
+                com.otectus.immersivebrewing.recipe.CatalogSearch.submit(player,
+                        new com.otectus.immersivebrewing.network.packet.CatalogQueryC2S(
+                                worldPosition, com.otectus.immersivebrewing.config.EffectivePolicy.serverEpoch(),
+                                menuId, focusEpoch, 0, "", List.of(), 0, 0, false, 3));
+            }
             case RESUME -> {
                 if (ledger != null && ledger.physical()) {
                     WorkshopResult r = unsealPhysical(player);
@@ -938,13 +980,16 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
 
     private boolean finishingSlotsClear(JobLedger l) {
         int count = l.inputs().size();
-        FinishingProcess live = l.physical() ? liveFinishing() : null;
-        int[] slots = live != null ? live.slots() : new int[0];
-        for (int i = 0; i < count; i++) {
-            int slot = RACK + (i < slots.length ? slots[i] : i);
-            if (slot < RACK || slot >= RACK + RACK_SIZE || !inventory.getStackInSlot(slot).isEmpty()) return false;
+        if (l.physical()) {
+            FinishingProcess live = liveFinishing();
+            if (live == null) return false;
+            int[] slots = live.slots();
+            return OutputPlacement.planFixed(this, RACK, RACK_SIZE, slots, l.inputs(), true, "recovery.immersive_brewing.output_blocked").ok();
         }
-        return true;
+        // Legacy non-physical saves genuinely lack a slot map; use sequential 0..count-1.
+        int[] legacySlots = new int[count];
+        for (int i = 0; i < count; i++) legacySlots[i] = i;
+        return OutputPlacement.planFixed(this, RACK, RACK_SIZE, legacySlots, l.inputs(), true, "recovery.immersive_brewing.output_blocked").ok();
     }
 
     @Override
@@ -958,32 +1003,38 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
 
     @Override
     public void revalidateRecovery() {
-        if (ledger == null || ledger.operation() != Operation.BREW && ledger.operation()!=Operation.FINISH || ledger.unknownSchema() != null) return;
+        if (ledger == null || ledger.operation() != Operation.BREW && ledger.operation() != Operation.FINISH || ledger.unknownSchema() != null) return;
         if (ledger.physical() && ledger.operation() == Operation.BREW) {
             KettleProcess live = liveProcess();
             if (live != null && live.finalized()) {
-                // The outputs are final: only a full rack can hold bottling up, and it never needs the adapters again.
-                if (ledger.state() == JobState.RECOVERY && ledger.recoveryReason() != null && ledger.recoveryReason().startsWith("recovery.immersive_brewing.adapter")) {
+                // The outputs are final: never require adapters or recipes again.
+                if (ledger.state() == JobState.RECOVERY && ledger.recoveryReason() != null
+                        && (ledger.recoveryReason().startsWith("recovery.immersive_brewing.adapter")
+                        || "recovery.immersive_brewing.output_blocked".equals(ledger.recoveryReason()))) {
                     ledger.clearRecovery();
                     ledger.setState(JobState.SEALED);
                     changed();
+                    markWorkshopDirty(true);
                 }
                 return;
             }
         }
         String problem = recoveryProblem();
-        if (ledger.operation() == Operation.FINISH && ledger.state() == JobState.RECOVERY
-                && "recovery.immersive_brewing.output_blocked".equals(ledger.recoveryReason())) {
-            if (problem == null && byproductRoom(ledgerRemainders(ledger)) && finishingSlotsClear(ledger)) {
+        if (ledger.state() == JobState.RECOVERY && "recovery.immersive_brewing.output_blocked".equals(ledger.recoveryReason())) {
+            boolean returnsOk = byproductRoom(ledgerRemainders(ledger));
+            boolean rackOk = ledger.operation() != Operation.FINISH || finishingSlotsClear(ledger);
+            if (problem == null && returnsOk && rackOk) {
                 ledger.clearRecovery();
                 ledger.setState(JobState.SEALED);
                 changed();
+                markWorkshopDirty(true);
             }
             return;
         }
         if (problem != null && ledger.state() != JobState.RECOVERY) {
             ledger.hold(problem);
             changed();
+            markWorkshopDirty(true);
         } else if (problem == null && ledger.state() == JobState.RECOVERY && ledger.recoveryReason() != null) {
             String reason = ledger.recoveryReason();
             if (reason.startsWith("recovery.immersive_brewing.adapter")
@@ -991,6 +1042,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
                 ledger.clearRecovery();
                 ledger.setState(JobState.SEALED);
                 changed();
+                markWorkshopDirty(true);
             }
         }
     }
@@ -1150,6 +1202,15 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
                 ledger.lineage(), ledger.brewerId(), ledger.brewerName());
         int servings = outputs.size();
 
+        List<ItemStack> remainders = ledgerRemainders(ledger);
+        OutputPlacement.Plan returnPlan = OutputPlacement.planPooled(this, BYPRODUCT, BYPRODUCT_SIZE, remainders, false, "recovery.immersive_brewing.output_blocked");
+        int[] legacySlots = new int[outputs.size()];
+        for (int i = 0; i < outputs.size(); i++) legacySlots[i] = i;
+        OutputPlacement.Plan rackPlan = OutputPlacement.planFixed(this, RACK, RACK_SIZE, legacySlots, outputs, true, "recovery.immersive_brewing.output_blocked");
+        if (!returnPlan.ok() || !rackPlan.ok()) {
+            return holdWith(sim, "recovery.immersive_brewing.output_blocked");
+        }
+
         BrewResultEvent.Pre pre = new BrewResultEvent.Pre(player, worldPosition, outputs.get(0), servings, outcome.metadata().extraction(),
                 score.control(), outcome.metadata().quality());
         if (MinecraftForge.EVENT_BUS.post(pre)) return holdWith(sim, "recovery.immersive_brewing.vetoed");
@@ -1165,7 +1226,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
             putDirect(RACK + i, out);
             finished[RACK + i] = true;
         }
-        for (ItemStack remainder : ledgerRemainders(l)) addByproduct(remainder);
+        returnPlan.apply(this);
         wearPaddle();
         lastLineage = meta.lineage();
         ItemStack shown = outputs.get(0).copyWithCount(1);
@@ -1245,22 +1306,6 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
         return tag;
     }
 
-    private void addByproduct(ItemStack stack) {
-        ItemStack left = stack;
-        for (int i = 0; i < BYPRODUCT_SIZE && !left.isEmpty(); i++) {
-            ItemStack s = inventory.getStackInSlot(BYPRODUCT + i);
-            if (s.isEmpty()) {
-                putDirect(BYPRODUCT + i, left);
-                left = ItemStack.EMPTY;
-            } else if (ItemStack.isSameItemSameTags(s, left) && s.getCount() < s.getMaxStackSize()) {
-                int move = Math.min(left.getCount(), s.getMaxStackSize() - s.getCount());
-                putDirect(BYPRODUCT + i, s.copyWithCount(s.getCount() + move));
-                left = left.copyWithCount(left.getCount() - move);
-            }
-        }
-        if (!left.isEmpty()) dropSafely(left);
-    }
-
     private void wearPaddle() {
         ItemStack paddle = inventory.getStackInSlot(PADDLE);
         if (paddle.isEmpty() || !paddle.isDamageableItem() || level == null) return;
@@ -1312,12 +1357,23 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
             }
             outputs.add(state);
         }
-        List<ItemStack> returns=ledgerRemainders(l);
-        if(!byproductRoom(returns) || !finishingSlotsClear(l)) { l.hold("recovery.immersive_brewing.output_blocked"); changed(); return; }
-        ledger=null;
-        for(int i=0;i<outputs.size();i++) { putDirect(RACK+i,outputs.get(i)); finished[RACK+i]=true; }
-        for(ItemStack remainder:returns) addByproduct(remainder);
-        setVisual(StationVisual.IDLE); changed();
+        List<ItemStack> returns = ledgerRemainders(l);
+        OutputPlacement.Plan returnPlan = OutputPlacement.planPooled(this, BYPRODUCT, BYPRODUCT_SIZE, returns, false, "recovery.immersive_brewing.output_blocked");
+        int[] legacySlots = new int[outputs.size()];
+        for (int i = 0; i < outputs.size(); i++) legacySlots[i] = i;
+        OutputPlacement.Plan rackPlan = OutputPlacement.planFixed(this, RACK, RACK_SIZE, legacySlots, outputs, true, "recovery.immersive_brewing.output_blocked");
+        if (!returnPlan.ok() || !rackPlan.ok()) {
+            l.hold("recovery.immersive_brewing.output_blocked");
+            changed();
+            effect(com.otectus.immersivebrewing.network.packet.StationEffectEvent.Kind.BLOCKED, l.jobId(), 0,
+                    !rackPlan.ok() && rackPlan.affectedIndices().length > 0 ? rackPlan.affectedIndices()[0] : 0, 0);
+            return;
+        }
+        ledger = null;
+        rackPlan.apply(this);
+        returnPlan.apply(this);
+        changed();
+        setVisual(StationVisual.IDLE);
         effect(com.otectus.immersivebrewing.network.packet.StationEffectEvent.Kind.COMPLETE, l.jobId(), 0, 0, 0);
         // Finishing grants no brewing score, milestone, XP, or replayable completion event.
     }
@@ -1391,6 +1447,10 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
     private void carrierExchange(Player player, ItemStack carrier) {
         if (ledger != null) {
             notice(player, Component.translatable("notice.immersive_brewing.busy"), true);
+            return;
+        }
+        if (!CarrierContents.isWritable(carrier)) {
+            notice(player, Component.translatable("notice.immersive_brewing.carrier.equip.unreadable_data"), true);
             return;
         }
         List<ItemStack> contents = CarrierContents.read(carrier);
@@ -1493,13 +1553,13 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
         return WorkshopKind.KETTLE;
     }
 
-    /** The live brewing process, decoded on first use; null (and the job held) when its payload can not be read. */
+    /** The live brewing process, decoded on first use with explicit server family resolution; null (and held) if unreadable. */
     @Nullable
     public KettleProcess liveProcess() {
         if (ledger == null || !ledger.physical() || ledger.operation() != Operation.BREW) return null;
         if (process == null) {
             try {
-                process = KettleProcess.load(ledger.process());
+                process = KettleProcess.load(ledger.process(), id -> BrewingDefinitions.server().reactionFamilies().get(id));
             } catch (RuntimeException e) {
                 // Never overwrite a payload we can not read: hold it as it is.
                 if (ledger.state() != JobState.RECOVERY) {
@@ -1570,9 +1630,20 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
         KettleProcess live = liveProcess();
         if (live != null) live.seal();
         paddleTrack.reset();
-        pourQueue = fillQueue = 0;
+        pourQueue = fillQueue = queueCooldown = 0;
         queueAt = 0;
+        settledNotified = false;
         carryPose.clear();
+    }
+
+    @Override
+    public void onChunkUnloaded() {
+        pourQueue = fillQueue = queueCooldown = 0;
+        queueAt = 0;
+        settledNotified = false;
+        carryPose.clear();
+        paddleTrack.reset();
+        super.onChunkUnloaded();
     }
 
     @Override
@@ -1595,6 +1666,11 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
                 if (problem != null) return problem;
                 if (!hasPaddle()) return "plan.immersive_brewing.missing.paddle";
             }
+        } else if (ledger != null && ledger.operation() == Operation.FINISH) {
+            FinishingProcess live = liveFinishing();
+            if (live == null) return "recovery.immersive_brewing.process_unreadable";
+            String problem = recoveryProblem();
+            if (problem != null) return problem;
         }
         return null;
     }
@@ -1617,6 +1693,8 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
         }
         KettleProcess p = liveProcess();
         if (p == null) return;
+        int pourPace = frozenQueuePace("pourIntervalTicks", POUR_PACE);
+        int fillPace = frozenQueuePace("fillIntervalTicks", FILL_PACE);
         if (queueCooldown > 0) {
             queueCooldown--;
         } else if (pourQueue > 0) {
@@ -1627,21 +1705,63 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
                 markWorkshopDirty(true);
             }
             pourQueue = next < 0 ? 0 : pourQueue - 1;
-            queueCooldown = POUR_PACE;
-            queueAt = pourQueue > 0 ? now + POUR_PACE + 1 : 0;
+            queueCooldown = pourPace;
+            queueAt = pourQueue > 0 ? now + pourPace + 1 : 0;
         } else if (fillQueue > 0) {
             int next = nextQueued(p, KettleProcess.Portion.READY, now);
-            if (next < 0 || fill(null, next) != WorkshopResult.ACCEPTED) fillQueue = 0;
-            else fillQueue--;
-            queueCooldown = FILL_PACE;
-            queueAt = fillQueue > 0 ? now + FILL_PACE + 1 : 0;
+            if (next < 0) {
+                fillQueue = 0;
+                queueAt = 0;
+                int blockedHole = firstBlockedReadySlot(p);
+                if (blockedHole >= 0) {
+                    effect(com.otectus.immersivebrewing.network.packet.StationEffectEvent.Kind.BLOCKED, ledger.jobId(), (int) p.ticks(), blockedHole, 0);
+                    ServerPlayer actor = actingPlayer(ledger);
+                    if (actor != null) {
+                        notice(actor, Component.translatable("workshop.immersive_brewing.kettle.slot_occupied", blockedHole + 1), true);
+                    }
+                    markWorkshopDirty(true);
+                }
+            } else if (fill(null, next) != WorkshopResult.ACCEPTED) {
+                fillQueue = 0;
+                queueAt = 0;
+            } else {
+                fillQueue--;
+                queueCooldown = fillPace;
+                queueAt = fillQueue > 0 ? now + fillPace + 1 : 0;
+            }
             if (ledger == null) return;
         }
         boolean paddleHeld = leases.holder(WorkshopParts.K_PADDLE, now) != null;
         double stir = paddleHeld ? paddleTrack.take(now) : 0;
+        KettleProcess.Stage stageBefore = p.stage();
+        boolean calmBefore = stageBefore == KettleProcess.Stage.RESTING && p.isCalmForRest();
         p.tick(stir, paddleTrack.broadness(), paddleTrack.depth());
+        boolean calmNow = p.stage() == KettleProcess.Stage.RESTING && p.isCalmForRest();
+        if (calmNow && !calmBefore && !settledNotified) {
+            settledNotified = true;
+            effect(com.otectus.immersivebrewing.network.packet.StationEffectEvent.Kind.SETTLED, ledger.jobId(), (int) p.ticks(), 0, 0);
+        } else if (p.stage() != KettleProcess.Stage.RESTING) {
+            settledNotified = false;
+        }
         if (p.readyToFinalize()) finalizeBrew(p);
         markWorkshopDirty(false);
+    }
+
+    private int frozenQueuePace(String snapshotKey, int defaultPace) {
+        if (ledger != null && ledger.snapshot().contains(snapshotKey, Tag.TAG_ANY_NUMERIC)) {
+            int interval = Math.max(4, Math.min(40, ledger.snapshot().getInt(snapshotKey)));
+            return Math.max(0, interval - 1);
+        }
+        return defaultPace;
+    }
+
+    private int firstBlockedReadySlot(KettleProcess p) {
+        for (int i = 0; i < p.portions(); i++) {
+            if (p.portion(i) == KettleProcess.Portion.READY && !inventory.getStackInSlot(RACK + p.slotOf(i)).isEmpty()) {
+                return p.slotOf(i);
+            }
+        }
+        return -1;
     }
 
     /** The first portion in this state whose bottle nobody is holding, or -1. */
@@ -1667,6 +1787,18 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
         if (problem != null) {
             holdPhysical(problem);
             return;
+        }
+        // Preflight returned containers BEFORE adapter commit and BEFORE BrewResultEvent.Pre (§3.1 #3).
+        List<ItemStack> remainders = ledgerRemainders(l);
+        OutputPlacement.Plan returnPlan = OutputPlacement.planPooled(this, BYPRODUCT, BYPRODUCT_SIZE, remainders, false, "recovery.immersive_brewing.output_blocked");
+        if (!returnPlan.ok()) {
+            holdPhysical("recovery.immersive_brewing.output_blocked");
+            effect(com.otectus.immersivebrewing.network.packet.StationEffectEvent.Kind.BLOCKED, l.jobId(), (int) p.ticks(), BYPRODUCT, 0);
+            return;
+        }
+        // Freeze stage colors for legacy saves that lacked them before inputs become finalized outputs.
+        if (!l.snapshot().contains("stageColors", Tag.TAG_INT_ARRAY) && !l.inputs().isEmpty()) {
+            l.snapshot().putIntArray("stageColors", StationPresentations.computeStageColors(l.inputs().get(0), l.snapshot().getList("steps", Tag.TAG_COMPOUND)));
         }
         ListTag steps = l.snapshot().getList("steps", Tag.TAG_COMPOUND);
         List<ItemStack> ingredients = new ArrayList<>();
@@ -1722,7 +1854,6 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
         if (pre.quality() < meta.quality()) meta = meta.withScores(meta.extraction(), meta.control(), pre.quality());
 
         // ---- the transition: the servings become their finished stacks, still owned by the batch until bottled ----
-        List<ItemStack> remainders = ledgerRemainders(l);
         for (int i = 0; i < outputs.size(); i++) {
             ItemStack out = outputs.get(i);
             BrewingMetadata.write(out, meta);
@@ -1730,7 +1861,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
         }
         l.reserved().clear(); // consumed by the reaction; their containers are paid below, exactly once
         p.markFinalized();
-        for (ItemStack remainder : remainders) addByproduct(remainder);
+        returnPlan.apply(this);
         wearPaddle();
         lastLineage = meta.lineage();
         ItemStack shown = outputs.get(0).copyWithCount(1);
@@ -1750,7 +1881,9 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
             if (meta.grade() == Grade.MASTERWORK) ModAdvancements.milestone(actor, Milestone.MASTERWORK_BATCH);
             if (servings >= 6) ModAdvancements.milestone(actor, Milestone.SIX_SERVINGS);
             PlayerGuide.recordResult(actor, result);
-            int xp = ServerConfig.get(ServerConfig.COMPLETION_EXPERIENCE);
+            int xp = l.snapshot().contains("completionExperience", Tag.TAG_ANY_NUMERIC)
+                    ? Math.max(0, l.snapshot().getInt("completionExperience"))
+                    : ServerConfig.get(ServerConfig.COMPLETION_EXPERIENCE);
             if (xp > 0 && level instanceof ServerLevel sl) ExperienceOrb.award(sl, actor.position(), xp);
             notice(actor, Component.translatable("workshop.immersive_brewing.kettle.ready", servings, shown.getHoverName(),
                     Component.translatable(meta.grade().key()), p.tipComponent()), false);
@@ -1817,7 +1950,10 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
         if (p == null || ledger == null || !p.finalized()) return WorkshopResult.refuse("workshop.immersive_brewing.kettle.not_ready");
         if (portion < 0 || portion >= p.portions() || p.portion(portion) != KettleProcess.Portion.READY) return WorkshopResult.IGNORED;
         int slot = RACK + p.slotOf(portion);
-        if (!inventory.getStackInSlot(slot).isEmpty()) return WorkshopResult.refuse("workshop.immersive_brewing.kettle.slot_occupied");
+        if (!inventory.getStackInSlot(slot).isEmpty()) {
+            effect(com.otectus.immersivebrewing.network.packet.StationEffectEvent.Kind.BLOCKED, ledger.jobId(), (int) p.ticks(), p.slotOf(portion), 0);
+            return WorkshopResult.refuse("workshop.immersive_brewing.kettle.slot_occupied", p.slotOf(portion) + 1);
+        }
         if (portion >= ledger.inputs().size()) return WorkshopResult.IGNORED;
         ItemStack out = ledger.inputs().remove(portion);
         p.removePortion(portion);
@@ -1844,8 +1980,8 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
         paddleTrack.reset();
         leases.clear();
         carryPose.clear();
-        setVisual(StationVisual.IDLE);
         changed();
+        setVisual(StationVisual.IDLE);
         markWorkshopDirty(true);
     }
 
@@ -1889,29 +2025,21 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
             outputs.add(state);
         }
         List<ItemStack> returns = ledgerRemainders(l);
-        if (!byproductRoom(returns)) {
+        OutputPlacement.Plan returnPlan = OutputPlacement.planPooled(this, BYPRODUCT, BYPRODUCT_SIZE, returns, false, "recovery.immersive_brewing.output_blocked");
+        OutputPlacement.Plan rackPlan = OutputPlacement.planFixed(this, RACK, RACK_SIZE, f.slots(), outputs, true, "recovery.immersive_brewing.output_blocked");
+        if (!returnPlan.ok() || !rackPlan.ok()) {
             holdPhysical("recovery.immersive_brewing.output_blocked");
+            int blockedSlot = !rackPlan.ok() && rackPlan.affectedIndices().length > 0 ? rackPlan.affectedIndices()[0] : BYPRODUCT;
+            effect(com.otectus.immersivebrewing.network.packet.StationEffectEvent.Kind.BLOCKED, l.jobId(), 0, blockedSlot, 0);
             return;
-        }
-        int[] slots = f.slots();
-        for (int i = 0; i < outputs.size(); i++) {
-            int slot = RACK + (i < slots.length ? slots[i] : i);
-            if (!inventory.getStackInSlot(slot).isEmpty()) {
-                holdPhysical("recovery.immersive_brewing.output_blocked");
-                return;
-            }
         }
         ledger = null;
         finishingProcess = null;
-        for (int i = 0; i < outputs.size(); i++) {
-            int slot = RACK + (i < slots.length ? slots[i] : i);
-            putDirect(slot, outputs.get(i));
-            finished[slot] = true;
-        }
-        for (ItemStack remainder : returns) addByproduct(remainder);
+        rackPlan.apply(this);
+        returnPlan.apply(this);
         leases.clear();
-        setVisual(StationVisual.IDLE);
         changed();
+        setVisual(StationVisual.IDLE);
         effect(com.otectus.immersivebrewing.network.packet.StationEffectEvent.Kind.COMPLETE, l.jobId(), 0, 0, 0);
         markWorkshopDirty(true);
         // Finishing grants no brewing score, milestone, XP, or replayable completion event.
@@ -1922,13 +2050,12 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
     protected StationVisual physicalVisual() {
         KettleProcess p = liveProcess();
         if (p == null) return null;
-        int[] colors = ledger == null ? new int[] {0x385DC6} : StationPresentations.stageColors(ledger);
-        int current = colors[Math.max(0, Math.min(colors.length - 1, Math.max(0, p.doses() - 1)))];
-        int next = colors[Math.max(0, Math.min(colors.length - 1, p.doses()))];
+        int[] colors = StationPresentations.stageColors(ledger);
+        int[] pair = StationPresentations.colorPair(colors, p.doses(), p.stage() == KettleProcess.Stage.REACTING);
         int signature = p.setup().familyDef().visualPreset().signatureOrdinal();
         StationVisual base = new StationVisual(Math.min(2, p.doses()), signature, (float) p.temperature(), (float) p.circulation(), (float) p.trouble(),
                 (float) p.progress(), true);
-        return base.details(StationVisual.Mortar.EMPTY, new StationVisual.Kettle(p.burner(), (float) p.flame(), p.doses(), 0, current, next, (float) p.progress()),
+        return base.details(StationVisual.Mortar.EMPTY, new StationVisual.Kettle(p.burner(), (float) p.flame(), p.doses(), 0, pair[0], pair[1], (float) p.progress()),
                 StationVisual.Alembic.EMPTY, (int) p.ticks(), Operation.BREW);
     }
 
@@ -2046,8 +2173,12 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
             case BOOK -> {
                 // The optional expanded planner (searchable catalog); ordinary batches start from the recipe page.
                 if (ledger != null && ledger.legacy()) return WorkshopResult.refuse("workshop.immersive_brewing.legacy.finish_first");
+                int focusEpoch = com.otectus.immersivebrewing.interaction.WorkshopPresence.epoch(player.getUUID());
                 com.otectus.immersivebrewing.recipe.CatalogSearch.submit(player,
-                        new com.otectus.immersivebrewing.network.packet.CatalogQueryC2S(worldPosition, 0, "", List.of(), 0, 0, false, 3));
+                        new com.otectus.immersivebrewing.network.packet.CatalogQueryC2S(
+                                worldPosition, com.otectus.immersivebrewing.config.EffectivePolicy.serverEpoch(),
+                                com.otectus.immersivebrewing.menu.StationMenu.FOCUS_MENU_ID, focusEpoch,
+                                0, "", List.of(), 0, 0, false, 3));
                 return WorkshopResult.ACCEPTED;
             }
             case SETUP_PAGE -> {
@@ -2435,6 +2566,35 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
     }
 
     @Override
+    protected void writeRecoveryDetails(CompoundTag t) {
+        if (ledger == null || ledger.unknownSchema() != null) return;
+        if ("recovery.immersive_brewing.output_blocked".equals(ledger.recoveryReason())) {
+            OutputPlacement.Plan retPlan = OutputPlacement.planPooled(this, BYPRODUCT, BYPRODUCT_SIZE, ledgerRemainders(ledger), false, "recovery.immersive_brewing.output_blocked");
+            if (!retPlan.ok()) {
+                t.putInt("blockingSlot", BYPRODUCT);
+                t.putInt("requiredSlots", retPlan.requiredSlots());
+                t.putInt("availableSlots", retPlan.availableSlots());
+                return;
+            }
+            if (ledger.operation() == Operation.FINISH) {
+                FinishingProcess f = ledger.physical() ? liveFinishing() : null;
+                int[] slots;
+                if (f != null) slots = f.slots();
+                else {
+                    slots = new int[ledger.inputs().size()];
+                    for (int i = 0; i < slots.length; i++) slots[i] = i;
+                }
+                OutputPlacement.Plan rackPlan = OutputPlacement.planFixed(this, RACK, RACK_SIZE, slots, ledger.inputs(), true, "recovery.immersive_brewing.output_blocked");
+                if (!rackPlan.ok()) {
+                    if (rackPlan.affectedIndices().length > 0) t.putInt("blockingSlot", rackPlan.affectedIndices()[0]);
+                    t.putInt("requiredSlots", rackPlan.requiredSlots());
+                    t.putInt("availableSlots", rackPlan.availableSlots());
+                }
+            }
+        }
+    }
+
+    @Override
     protected void writeWorkshopSnapshot(CompoundTag t) {
         t.putBoolean("paddle", hasPaddle());
         t.putInt("fuel", fuelCharges + inventory.getStackInSlot(FUEL).getCount() * ServerConfig.fuelChargesPerBlazePowder());
@@ -2508,6 +2668,10 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
      * no water, it only fills bottles, and overlays must not show an empty reservoir.
      */
     private final class WaterHandler implements IFluidHandler {
+        private boolean accessible() {
+            return automationOwnerValid() && ledger == null;
+        }
+
         @Override
         public int getTanks() {
             return 0;
@@ -2525,7 +2689,8 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
 
         @Override
         public boolean isFluidValid(int tank, @NotNull FluidStack stack) {
-            return ServerConfig.get(ServerConfig.ALLOW_AUTOMATION_INPUTS)
+            return accessible()
+                    && ServerConfig.get(ServerConfig.ALLOW_AUTOMATION_INPUTS)
                     && ServerConfig.get(ServerConfig.ALLOW_WATER_FLUID_FILLING)
                     && isWater(stack);
         }
@@ -2536,7 +2701,12 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
 
         @Override
         public int fill(FluidStack resource, FluidAction action) {
-            if (!ServerConfig.get(ServerConfig.ALLOW_AUTOMATION_INPUTS) || resource.isEmpty() || !isWater(resource)) return 0;
+            if (!accessible()
+                    || !ServerConfig.get(ServerConfig.ALLOW_AUTOMATION_INPUTS)
+                    || !ServerConfig.get(ServerConfig.ALLOW_WATER_FLUID_FILLING)
+                    || resource.isEmpty() || !isWater(resource)) {
+                return 0;
+            }
             int bottles = resource.getAmount() / MB_PER_BOTTLE;
             if (bottles <= 0) return 0;
             int filled = fillWater(bottles, action.simulate());
@@ -2581,6 +2751,10 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
         if (tag.contains("Ledger", Tag.TAG_COMPOUND) || tag.contains("Inventory", Tag.TAG_COMPOUND) && level != null && !level.isClientSide) {
             process = null;
             finishingProcess = null;
+            pourQueue = fillQueue = queueCooldown = 0;
+            queueAt = 0;
+            settledNotified = false;
+            carryPose.clear();
             paddleTrack.reset();
         }
     }
@@ -2589,6 +2763,10 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
     protected void afterRecoveryInstalled() {
         process = null;
         finishingProcess = null;
+        pourQueue = fillQueue = queueCooldown = 0;
+        queueAt = 0;
+        settledNotified = false;
+        carryPose.clear();
         paddleTrack.reset();
         leases.clear();
         super.afterRecoveryInstalled();

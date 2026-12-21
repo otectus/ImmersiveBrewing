@@ -26,6 +26,7 @@ public class RouteCard extends NotebookCard {
     String output;
     private transient ItemStack shown = ItemStack.EMPTY;
     private transient int supported = -1;
+    private transient ItemStack replacement = ItemStack.EMPTY;
 
     @Override
     protected void resolve(UnaryOperator<vazkii.patchouli.api.IVariable> lookup) {
@@ -38,15 +39,24 @@ public class RouteCard extends NotebookCard {
         Potion potion = id == null ? null : BuiltInRegistries.POTION.getOptional(id).orElse(null);
         shown = potion == null ? ItemStack.EMPTY : PotionUtils.setPotion(new ItemStack(Items.POTION), potion);
         supported = -1;
+        replacement = ItemStack.EMPTY;
         var level = Minecraft.getInstance().level;
         if (potion == null || level == null || !ServerCatalog.ready()) return;
         int n = 0;
+        InfusionRecipe fallback = null;
         for (InfusionRecipe r : level.getRecipeManager().getAllRecipesFor(ModRecipeTypes.INFUSION.get())) {
-            if (r.expectedOutput().potion() != potion) continue;
             PlanIndex.Entry entry = ServerCatalog.entry(r.getId());
-            if (entry != null && (entry.status() == PlanIndex.Status.SUPPORTED || entry.status() == PlanIndex.Status.METADATA_ONLY)) n++;
+            if (entry == null || (entry.status() != PlanIndex.Status.SUPPORTED && entry.status() != PlanIndex.Status.METADATA_ONLY)) continue;
+            if (r.expectedOutput().potion() == potion) {
+                n++;
+            } else if (!r.generic() && (fallback == null || r.getId().toString().compareTo(fallback.getId().toString()) < 0)) {
+                fallback = r;
+            }
         }
         supported = n;
+        if (n == 0 && fallback != null) {
+            replacement = fallback.expectedOutput().stack(null);
+        }
     }
 
     @Override
@@ -57,8 +67,15 @@ public class RouteCard extends NotebookCard {
             text(g, context, shown.getHoverName(), x + 20, top + 4, PAGE_WIDTH - 20, context.getTextColor());
             top += 20;
         }
-        if (supported <= 0) top = muted(g, context, Component.translatable("book.immersive_brewing.card.route.unknown"), top);
-        else top = line(g, context, Component.translatable("book.immersive_brewing.card.route.supported", supported), top);
+        if (supported <= 0) {
+            top = muted(g, context, Component.translatable("book.immersive_brewing.card.route.unknown"), top);
+            if (!replacement.isEmpty()) {
+                context.renderItemStack(g, x, top + 2, mouseX, mouseY, replacement);
+                top = text(g, context, replacement.getHoverName(), x + 20, top + 6, PAGE_WIDTH - 20, context.getTextColor()) + 12;
+            }
+        } else {
+            top = line(g, context, Component.translatable("book.immersive_brewing.card.route.supported", supported), top);
+        }
         provenance(g, context, supported >= 0, top + 2);
     }
 }

@@ -87,31 +87,58 @@ public final class CoverageReport {
             if (out.size() > MAX_LINES) break;
         }
         out.add("");
-        out.add("Optional potion mods (data under compat/, loaded only with its mod):");
+        out.add("Optional potion mods (packaged data under compat/, origin-aware filtering; 35 integrations):");
+        out.add("  enableBuiltInCompat=" + ServerConfig.enableBuiltInCompat()
+                + ", disabledCompatMods=" + ServerConfig.disabledCompatMods()
+                + ", packaged entries=" + PotionMods.totalPackagedCount());
+        BrewingDataLoader.Provenance provenance = BrewingDataLoader.activeProvenance();
         for (String mod : PotionMods.ALL_IDS) {
             var container = ModList.get().getModContainerById(mod);
             if (container.isEmpty()) {
-                out.add("  " + mod + ": not installed");
+                out.add("  " + mod + ": not installed (missing dependency)");
                 continue;
             }
-            if (!com.otectus.immersivebrewing.config.ServerConfig.isCompatEnabled(mod)) {
-                out.add("  " + mod + " " + container.get().getModInfo().getVersion() + ": disabled in server config");
-                continue;
-            }
+            boolean enabled = ServerConfig.isCompatEnabled(mod);
             String prefix = PotionMods.prefix(mod);
             Map<PlanIndex.Status, Integer> own = new EnumMap<>(PlanIndex.Status.class);
+            int userOverrides = 0;
+            int missingSharedDeps = 0;
+            for (var e : PotionMods.allPackaged(PotionMods.Kind.RECIPES).entrySet()) {
+                if (!e.getValue().owner().equals(mod) && !e.getValue().requiredMods().contains(mod)) continue;
+                if (provenance.isOverridden(PotionMods.Kind.RECIPES, e.getKey())) userOverrides++;
+                for (String req : e.getValue().requiredMods()) {
+                    if (!PotionMods.loaded(req)) {
+                        missingSharedDeps++;
+                        break;
+                    }
+                }
+            }
             for (PlanIndex.Entry e : plans.report()) {
-                if (e.recipe().getNamespace().equals(ImmersiveBrewing.MOD_ID) && e.recipe().getPath().startsWith(prefix)) own.merge(e.status(), 1, Integer::sum);
+                if (e.recipe().getNamespace().equals(ImmersiveBrewing.MOD_ID) && e.recipe().getPath().startsWith(prefix)) {
+                    own.merge(e.status(), 1, Integer::sum);
+                }
             }
             long profiles = defs.reagentProfiles().stream().filter(p -> p.id().getPath().startsWith(prefix)).count();
             boolean policy = defs.effectPolicies().stream().anyMatch(p -> p.id().getPath().equals("compat/" + mod));
-            out.add("  " + mod + " " + container.get().getModInfo().getVersion() + ": plans " + own + ", " + profiles + " reagent profiles, effect policy "
-                    + (policy ? "active" : "missing"));
+            if (!enabled) {
+                out.add("  " + mod + " " + container.get().getModInfo().getVersion()
+                        + ": disabled in server config (packaged routes suppressed; user overrides=" + userOverrides
+                        + "; independent contextual Forge queries remain separate)");
+                continue;
+            }
+            out.add("  " + mod + " " + container.get().getModInfo().getVersion()
+                    + ": installed, plans " + own + ", " + profiles + " reagent profiles, effect policy "
+                    + (policy ? "active" : "missing")
+                    + (userOverrides > 0 ? ", user overrides=" + userOverrides : "")
+                    + (missingSharedDeps > 0 ? ", shared-dependency skipped=" + missingSharedDeps : ""));
+        }
+        if (!data.errors().isEmpty()) {
+            out.add("Invalid definitions/mappings (" + data.errors().size() + "): see error lines above");
         }
         DiscoveryIndex discovery = DiscoveryIndex.get(server.getRecipeManager());
         out.add("");
-        out.add("Discovery: " + discovery.queries() + " queries" + (discovery.truncated() ? " (budget reached)" : "") + ", "
-                + discovery.found().size() + " transformations, " + discovery.uncovered() + " not covered by a plan, "
+        out.add("Discovery (contextual Forge registry queries, distinct from packaged plans): " + discovery.queries() + " queries" + (discovery.truncated() ? " (budget reached)" : "") + ", "
+                + discovery.found().size() + " transformations, " + discovery.uncovered() + " not covered by a packaged/authored plan, "
                 + discovery.excluded() + " excluded by data, " + discovery.loose() + " loose (not offered)");
         out.add("Unresolved contextual steps: "+discovery.uncovered()+"; omitted discovery pairs: "+(discovery.truncated()?"unknown (budget reached)":"0 in enumerated search")
                 +"; arbitrary handlers may remain non-enumerable");

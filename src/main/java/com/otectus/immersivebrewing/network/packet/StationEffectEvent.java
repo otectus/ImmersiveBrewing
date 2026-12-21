@@ -22,7 +22,7 @@ public record StationEffectEvent(BlockPos pos, UUID incarnation, UUID jobId, lon
     }
 
     /** Accepted outcomes observers hear and see. Appended kinds (POUR onwards) are the hands-on workshop's. */
-    public enum Kind { LOAD, ADDITION, FOLD, RECEIVER, COMPLETE, SEAL, RECOVERY_INSTALL, COLLECT, WATER, VALVE, POUR, FILL, PRESS, RESUME, GRAB, DROP }
+    public enum Kind { LOAD, ADDITION, FOLD, RECEIVER, COMPLETE, SEAL, RECOVERY_INSTALL, COLLECT, WATER, VALVE, POUR, FILL, PRESS, RESUME, GRAB, DROP, SETTLED, BLOCKED }
     public static volatile Consumer<StationEffectEvent> clientHandler = packet -> {};
     public void encode(FriendlyByteBuf b) {
         b.writeBlockPos(pos); b.writeUUID(incarnation); b.writeUUID(jobId); b.writeVarLong(sequence); b.writeVarLong(sampleTime);

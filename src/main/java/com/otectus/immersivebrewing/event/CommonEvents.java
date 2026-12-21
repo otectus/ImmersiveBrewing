@@ -59,13 +59,13 @@ public final class CommonEvents {
 
     @SubscribeEvent
     public static void onServerStarting(net.minecraftforge.event.server.ServerStartingEvent event) {
-        BrewingDataLoader.applyServerConfig();
+        BrewingDataLoader.applyServerConfig(event.getServer(), false, false);
     }
 
     @SubscribeEvent
     public static void onServerStarted(ServerStartedEvent event) {
-        BrewingDataLoader.applyServerConfig();
         checkTippedArrowOverride(event.getServer());
+        BrewingDataLoader.applyServerConfig(event.getServer(), false, true);
         if (BrewingStandBlockEntity.FUEL_USES != ServerConfig.fuelChargesPerBlazePowder()) {
             ImmersiveBrewing.LOGGER.info("Immersive Brewing: the brewing stand gives {} brews per blaze powder; the burner is configured for {} charges",
                     BrewingStandBlockEntity.FUEL_USES, ServerConfig.fuelChargesPerBlazePowder());
@@ -83,6 +83,9 @@ public final class CommonEvents {
         com.otectus.immersivebrewing.interaction.WorkshopPresence.clear();
         com.otectus.immersivebrewing.interaction.WorkshopIntents.clear();
         com.otectus.immersivebrewing.recipe.CatalogSearch.clear();
+        com.otectus.immersivebrewing.blockentity.BatchStaging.clear();
+        com.otectus.immersivebrewing.blockentity.ApothecaryRackBlockEntity.clearRackPreviews();
+        BrewingStandGuard.clear();
         PlanIndex.invalidate();
         BrewingDataLoader.reset();
     }
@@ -96,9 +99,9 @@ public final class CommonEvents {
         MinecraftServer server = event.getPlayerList().getServer();
         if (event.getPlayer() == null) {
             SessionManager.sealAll(server, "session.immersive_brewing.end.reload");
-            PlanIndex.invalidate();
             checkTippedArrowOverride(server);
-            for (ServerPlayer p : event.getPlayerList().getPlayers()) ModNetwork.syncDefinitions(p, BrewingDefinitions.server());
+            com.otectus.immersivebrewing.network.SyncCodec.SyncBundle bundle = BrewingDataLoader.revalidateAfterDatapackSync(server);
+            ModNetwork.syncAllPlayers(server, bundle);
         } else {
             ModNetwork.syncDefinitions(event.getPlayer(), BrewingDefinitions.server());
             PlayerGuide.sync(event.getPlayer());
@@ -107,12 +110,16 @@ public final class CommonEvents {
 
     @SubscribeEvent
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
-        if(event.getEntity() instanceof ServerPlayer player) com.otectus.immersivebrewing.recipe.CatalogSearch.leave(player);
-        if (event.getEntity() instanceof ServerPlayer player) SessionManager.sealPlayer(player, "session.immersive_brewing.end.disconnected");
         if (event.getEntity() instanceof ServerPlayer player) {
+            com.otectus.immersivebrewing.recipe.CatalogSearch.leave(player);
+            com.otectus.immersivebrewing.blockentity.BatchStaging.forget(player.getUUID());
+            com.otectus.immersivebrewing.blockentity.ApothecaryRackBlockEntity.forgetRackPreview(player.getUUID());
+            BrewingStandGuard.forget(player.getUUID());
+            SessionManager.sealPlayer(player, "session.immersive_brewing.end.disconnected");
             // Leases release at once; any batch follows the attended-workshop rule (it seals if nobody else is near).
             com.otectus.immersivebrewing.interaction.WorkshopPresence.drop(player);
             com.otectus.immersivebrewing.interaction.WorkshopIntents.forget(player.getUUID());
+            ModNetwork.forgetRetryThrottle(player.getUUID());
         }
     }
 

@@ -10,19 +10,30 @@ import net.minecraftforge.network.NetworkEvent;
 
 import java.util.function.Supplier;
 
-/** Carrier-screen preferences. Only the currently open, still-held carrier can be changed. */
-public record CarrierSettingsC2S(Action action, int value, String text) {
+/** Carrier-screen preferences (Protocol 10 §3.6). Bound to open menu ID and still-held carrier identity. */
+public record CarrierSettingsC2S(int menuId, Action action, int value, String text) {
     public enum Action { SELECT, SAVE_LOADOUT, SET_COLOR, SET_EMBLEM, SET_ADVANCE }
-    private static final int MAX_WIRE = 64;
+    public static final int MAX_WIRE = 64;
+
+    public CarrierSettingsC2S {
+        if (menuId < 0) throw new IllegalArgumentException("carrier settings menuId < 0");
+        if (action == Action.SET_ADVANCE && value != 0 && value != 1) {
+            throw new IllegalArgumentException("carrier advance must be strict 0 or 1: " + value);
+        }
+        if (text == null || text.length() > MAX_WIRE) {
+            throw new IllegalArgumentException("carrier settings text bounds");
+        }
+    }
 
     public void encode(FriendlyByteBuf buf) {
+        buf.writeVarInt(menuId);
         buf.writeEnum(action);
         buf.writeVarInt(value);
         buf.writeUtf(text, MAX_WIRE);
     }
 
     public static CarrierSettingsC2S decode(FriendlyByteBuf buf) {
-        return new CarrierSettingsC2S(buf.readEnum(Action.class), buf.readVarInt(), buf.readUtf(MAX_WIRE));
+        return new CarrierSettingsC2S(buf.readVarInt(), buf.readEnum(Action.class), buf.readVarInt(), buf.readUtf(MAX_WIRE));
     }
 
     public void handle(Supplier<NetworkEvent.Context> ctx) {
@@ -31,7 +42,7 @@ public record CarrierSettingsC2S(Action action, int value, String text) {
     }
 
     public boolean apply(ServerPlayer player) {
-        if (!(player.containerMenu instanceof BatchCarrierMenu menu) || !menu.stillValid(player)) return false;
+        if (!(player.containerMenu instanceof BatchCarrierMenu menu) || menu.containerId != menuId || !menu.stillValid(player)) return false;
         ItemStack carrier = menu.carrier();
         if (!CarrierContents.metadataWritable(carrier)) return false;
         CarrierContents.Meta m = CarrierContents.meta(carrier);
@@ -43,8 +54,8 @@ public record CarrierSettingsC2S(Action action, int value, String text) {
                     value & 0xFFFFFF, m.emblem(), m.advanceOnEmpty(), m.templates()));
             case SET_EMBLEM -> value >= 0 && value < CarrierContents.EMBLEM_COUNT && CarrierContents.writeMeta(carrier,
                     new CarrierContents.Meta(m.selected(), m.loadoutName(), m.labelColor(), value, m.advanceOnEmpty(), m.templates()));
-            case SET_ADVANCE -> CarrierContents.writeMeta(carrier, new CarrierContents.Meta(m.selected(), m.loadoutName(),
-                    m.labelColor(), m.emblem(), value != 0, m.templates()));
+            case SET_ADVANCE -> (value == 0 || value == 1) && CarrierContents.writeMeta(carrier, new CarrierContents.Meta(m.selected(), m.loadoutName(),
+                    m.labelColor(), m.emblem(), value == 1, m.templates()));
         };
     }
 }

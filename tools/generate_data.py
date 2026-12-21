@@ -12,6 +12,7 @@ under compat/ (plans, reagent profiles, effect policies and Alembic recipes, eac
 swiftness example, advancements) are not touched.
 """
 import argparse
+import hashlib
 import json
 import sys
 from pathlib import Path
@@ -1847,7 +1848,9 @@ def files():
         out[DATA / f'recipes/{name}.json'] = recipe
     for name, recipe in INTEGRATION_RECIPES.items():
         out[DATA / f'recipes/{name}.json'] = recipe
-    out.update(compat_files())
+    compat = compat_files()
+    out.update(compat)
+    out[RES / 'immersive_brewing-compat.json'] = compat_ownership_manifest(compat)
     for name, adv in ADVANCEMENTS.items():
         out[DATA / f'advancements/{name}.json'] = adv
     for path, values in TAGS.items():
@@ -1859,8 +1862,10 @@ def files():
         out[ASSETS / f'blockstates/{block}.json'] = blockstate(block)
     # Additional model dependency keeps presentation-only materials and cutout effect masks in the block atlas.
     presentation = [
-        'apparatus_common', 'station_kettle', 'station_alembic', 'ember_bed', 'brew_still', 'brew_flow', 'fx_shadow',
+        'apparatus_common', 'station_kettle', 'station_alembic', 'station_mortar', 'station_rack',
+        'ember_bed', 'brew_still', 'brew_flow', 'fx_shadow',
         'apparatus_ceramic', 'apparatus_paper', 'apparatus_neutral', 'apparatus_steel', 'apparatus_wood',
+        'mortar_stone', 'mortar_pestle', 'alembic_glass',
     ] + ['fx_' + n for n in ('bubble', 'ripple', 'foam', 'flame', 'shard', 'flake', 'spark')]
     out[ASSETS / 'models/block/presentation_assets.json'] = {
         'textures': {name: f'{MOD}:block/{name}' for name in presentation},
@@ -1875,6 +1880,102 @@ def files():
     for name, model in ITEM_MODELS.items():
         out[ASSETS / f'models/item/{name}.json'] = model
     return out
+
+
+def _extract_required_mods(conditions):
+    mods = []
+    for cond in conditions or []:
+        if not isinstance(cond, dict):
+            continue
+        ctype = cond.get('type')
+        if ctype == 'forge:mod_loaded' and isinstance(cond.get('modid'), str):
+            mid = cond['modid'].strip().lower()
+            if mid and mid not in mods:
+                mods.append(mid)
+        elif ctype in ('forge:and', 'forge:or'):
+            for sub in _extract_required_mods(cond.get('values', [])):
+                if sub not in mods:
+                    mods.append(sub)
+    return mods
+
+
+def compat_ownership_manifest(compat):
+    entries = {
+        'recipes': {},
+        'reagent_profiles': {},
+        'effect_policies': {},
+        'brew_profiles': {},
+        'workshop_profiles': {},
+        'reaction_families': {},
+    }
+    known_mods = list(COMPAT.keys()) + list(EXTENDED_COMPAT.keys())
+    # Ensure every mod that appears in EXTENDED_REAGENTS/EXTENDED_EFFECTS/EXTENDED_EXTRA_PLANS is listed once.
+    extra_known = [
+        'apotheosis', 'alexsmobs', 'alexscaves', 'irons_spellbooks',
+        'brewing_notes', 'floral_tonics_and_tinctures',
+        'ars_nouveau',
+        'autumnity', 'upgrade_aquatic', 'atmospheric', 'buzzier_bees', 'caverns_and_chasms',
+        'the_bumblezone', 'netherdepthsupgrade', 'l2complements', 'mythicupgrades',
+        'undergarden', 'eidolon', 'forbidden_arcanus', 'malum',
+        'sizeshiftingpotions', 'cyclic', 'enigmaticlegacy', 'davespotioneering',
+        'miners_delight', 'deeperdarker', 'illagerinvasion', 'rottencreatures',
+        'mowziesmobs', 'parcool', 'iceandfire',
+    ]
+    ordered_known = []
+    for m in ['apothecary', 'morepotions', 'potionsmaster', 'rpg_potions'] + extra_known + known_mods:
+        if m not in ordered_known:
+            ordered_known.append(m)
+
+    all_compat = {}
+    for path in sorted(DATA.rglob('*.json')):
+        rel = path.relative_to(DATA).as_posix()
+        if '/compat/' in f'/{rel}':
+            raw = path.read_bytes()
+            all_compat[path] = (json.loads(raw.decode('utf-8')), raw)
+    for path, obj in compat.items():
+        all_compat[path] = (obj, render(obj).encode('utf-8'))
+
+    for path in sorted(all_compat.keys()):
+        obj, raw_bytes = all_compat[path]
+        rel = path.relative_to(DATA).as_posix()
+        if rel.startswith('recipes/'):
+            kind = 'recipes'
+            res_path = rel[len('recipes/'):-len('.json')]
+        elif rel.startswith(f'{MOD}/reagent_profiles/'):
+            kind = 'reagent_profiles'
+            res_path = rel[len(f'{MOD}/reagent_profiles/'):-len('.json')]
+        elif rel.startswith(f'{MOD}/effect_policies/'):
+            kind = 'effect_policies'
+            res_path = rel[len(f'{MOD}/effect_policies/'):-len('.json')]
+        elif rel.startswith(f'{MOD}/brew_profiles/'):
+            kind = 'brew_profiles'
+            res_path = rel[len(f'{MOD}/brew_profiles/'):-len('.json')]
+        elif rel.startswith(f'{MOD}/workshop_profiles/'):
+            kind = 'workshop_profiles'
+            res_path = rel[len(f'{MOD}/workshop_profiles/'):-len('.json')]
+        elif rel.startswith(f'{MOD}/reaction_families/'):
+            kind = 'reaction_families'
+            res_path = rel[len(f'{MOD}/reaction_families/'):-len('.json')]
+        else:
+            raise AssertionError(f'Unexpected compat path: {rel}')
+        assert res_path.startswith('compat/'), res_path
+        rest = res_path[len('compat/'):]
+        owner = rest.split('/', 1)[0]
+        required = _extract_required_mods(obj.get('conditions', []))
+        if not required:
+            required = [owner]
+        elif owner not in required:
+            required = [owner] + required
+        sha = hashlib.sha256(raw_bytes).hexdigest()
+        rec = {'owner': owner, 'required_mods': required, 'sha256': sha}
+        if kind == 'recipes':
+            rec['recipe_type'] = obj['type']
+        entries[kind][f'{MOD}:{res_path}'] = rec
+    return {
+        'schema_version': 1,
+        'known_mods': ordered_known,
+        'entries': entries,
+    }
 
 
 def render(obj):

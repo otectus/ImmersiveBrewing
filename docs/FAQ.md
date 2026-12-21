@@ -63,8 +63,20 @@ Tipped Arrow quality preservation requires Immersive Brewing's override of `mine
 ### Why does a vanilla Brewing Stand refuse to brew my potions?
 The world's `<world>/serverconfig/immersive_brewing-server.toml` has `brewing.brewingMode` set to `REPLACE_COVERED` (or `DISABLED`). Switch `brewingMode = "COEXIST"` if you want vanilla Brewing Stands to remain active alongside the Kettle.
 
+### Why does the Kettle planner or Alembic say "Waiting for brewing data from the server..." or refuse starts after joining?
+In `1.5.0` (Protocol `10`), the client holds new batch starts and JEI transfers until the server's `EffectivePolicy`, brewing definitions, and catalog support commit as a single matching epoch. If packets are delayed, the client automatically retries once after `200` ticks (`sync_retry`). If the retry still fails (`sync_failed`), reconnect to the server (and confirm both sides run the exact same `1.5.0` build and no proxy/packet-size cap dropped the chunked sync).
+
+### Why is my batch held for "no room for the output" (`output_blocked` / `no_room`)?
+Immersive Brewing `1.5.0` validates exact output slot availability before committing Kettle finishing, Mortar kit packaging, or Alembic purification/reclamation and **never drops overflow on the floor**. Look at the highlighted blocking slot (`blockingSlot`) on the station (or run `/immersivebrewing inspect <x> <y> <z>`), clear that specific slot (clearing an unrelated slot will not release the hold), and reopen/resume the station—all finished items and paid costs stay intact and materialize exactly once.
+
 ### My batch is stuck in "held for recovery" (`RECOVERY`). How do I fix it?
-A job is held when a required mod, adapter version, or datapack recipe went missing after the batch started, or if an event listener vetoed completion. Restore the missing mod/datapack, run `/reload`, and run `/immersivebrewing recover <x> <y> <z>` (or open the station) to revalidate and resume.
+A job is held when a required mod, adapter version, or datapack recipe/legacy custom family went missing after the batch started, an output slot is obstructed (`output_blocked` / `no_room`), or an event listener vetoed completion. Restore the missing mod/datapack (or clear the highlighted blocking slot), run `/reload` if data changed, and run `/immersivebrewing recover <x> <y> <z>` (or reopen the station) to revalidate and resume.
+
+### Why did EMI not update recipes after `/reload`?
+Immersive Brewing provides a native **JEI** plugin that coalesces recipe, tag, policy, and catalog updates into a single refresh. No native EMI plugin is shipped; if you run EMI's JEI compatibility bridge and recipes look stale after a live `/reload`, reconnect or trigger EMI's own recipe reload.
+
+### Why didn't my inspection panel show up (or why did two overlays appear)?
+Under `display.inspectionMode = AUTO` (default), Immersive Brewing hides its built-in inspection panel whenever **`jade`**, **`theoneprobe`**, or **`wthit`** is installed. If you disabled that external overlay inside its own settings, set `display.inspectionMode = "ALWAYS"` (with `display.inspectionHints = true`). Set `"OFF"` to hide the built-in panel completely.
 
 ---
 
@@ -72,7 +84,7 @@ A job is held when a required mod, adapter version, or datapack recipe went miss
 
 When reporting an issue on the [Immersive Brewing issue tracker](https://github.com/otectus/ImmersiveBrewing/issues), please include:
 
-1. **Versions:** Minecraft (`1.20.1` Forge `47.4.23` with Immersive Brewing `1.4.3`, or `1.21.1` NeoForge `21.1.268` with Immersive Brewing `1.4.2`), loader version, and versions of Patchouli, GeckoLib, Ponder (`1.0.91` / `1.0.69`), Flywheel, playerAnimator, JEI, Jade, or sister/potion mods present.
+1. **Versions:** Minecraft (`1.20.1` Forge `47.4.23` with Immersive Brewing `1.5.0`, Protocol `10`), loader version, and versions of Patchouli, GeckoLib, Ponder (`1.0.91`), Flywheel, playerAnimator, JEI, Jade/TOP/WTHIT, Curios, or sister/potion mods present.
 2. **Environment:** Singleplayer vs Dedicated Server, and whether client & server mod lists match.
 3. **Diagnostics (if reproducible in-world):**
    - Output of `/immersivebrewing report` (`<world>/immersive_brewing/coverage-report.txt`)

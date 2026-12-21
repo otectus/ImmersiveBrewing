@@ -184,4 +184,78 @@ class ConfigReagentPrecedenceTest {
         assertNull(PotionMods.compatModOf(new ResourceLocation("user_pack", "custom_reagent")));
         assertNull(PotionMods.compatModOf(new ResourceLocation("immersive_brewing", "nether_wart")));
     }
+
+    @Test
+    void rejectsDuplicateAliasesDisabledSourcesOversizedListsAndHonorsWorkshopSelectorAndTies() {
+        ResourceLocation sugarId = new ResourceLocation("minecraft", "sugar");
+        ResourceLocation disabledProfileId = new ResourceLocation("immersive_brewing", "compat/apothecary/herb");
+        ReagentProfile disabledProfile = new ReagentProfile(
+                disabledProfileId, 100,
+                new Selector(Set.of(new ResourceLocation("apothecary", "herb")), Set.of(), Set.of(), Set.of()),
+                new ReagentProfile.Preparation(PreparationMode.SOFT, 240, 0.55, 0.75, 0.50, 0.85),
+                ReagentProfile.Reaction.DEFAULT);
+
+        // Duplicate aliases + disabled source diagnostic + empty tag warning + >512 char line
+        String overLong = "minecraft:sugar = light_foam, " + "x".repeat(500);
+        ConfigReagentMappings.Compiled res = ConfigReagentMappings.compile(
+                List.of(
+                        "minecraft:sugar = light_foam, cooling=0.05, addition_cooling=0.08",
+                        "minecraft:sugar = light_foam, soft, material=crystalline",
+                        "minecraft:sugar = light_foam, compat/apothecary/herb",
+                        "#mod_a:empty_tag = light_foam, soft",
+                        overLong
+                ),
+                id -> id.equals(sugarId),
+                FAMILIES,
+                List.of(),
+                List.of(),
+                Map.of(disabledProfileId, disabledProfile),
+                tag -> tag.equals(new ResourceLocation("mod_a", "empty_tag")));
+
+        assertEquals(4, res.errors().size(), "errors: " + res.errors());
+        assertTrue(res.errors().get(0).contains("duplicate cooling"));
+        assertTrue(res.errors().get(1).contains("duplicate preparation"));
+        assertTrue(res.errors().get(2).contains("compat/apothecary/herb") && res.errors().get(2).contains("soft"),
+                "disabled source diagnostic names profile id and suggests preset: " + res.errors().get(2));
+        assertTrue(res.errors().get(3).contains("512"));
+        assertEquals(1, res.reagents().size(), "empty tag mapping preserved");
+        assertEquals(1, res.warnings().size(), "empty tag warns");
+
+        // Oversized mappings list (>2048) triggers structuralFailure
+        List<String> tooMany = new java.util.ArrayList<>();
+        for (int i = 0; i < 2049; i++) tooMany.add("minecraft:sugar = light_foam");
+        ConfigReagentMappings.Compiled overflow = ConfigReagentMappings.compile(
+                tooMany, id -> true, FAMILIES, List.of(), List.of());
+        assertTrue(overflow.structuralFailure());
+        assertTrue(overflow.reagents().isEmpty());
+
+        // WorkshopProfiles.preparation must still check a non-empty selector even when source_profile matches,
+        // and must break equal-priority ties by lowest id ascending.
+        ResourceLocation baseId = new ResourceLocation("immersive_brewing", "shared_herb");
+        ReagentProfile base = new ReagentProfile(
+                baseId, 0,
+                new Selector(Set.of(sugarId), Set.of(), Set.of(), Set.of()),
+                new ReagentProfile.Preparation(PreparationMode.SOFT, 240, 0.55, 0.75, 0.50, 0.85),
+                ReagentProfile.Reaction.DEFAULT);
+        WorkshopProfile.Preparation prepA = new WorkshopProfile.Preparation(
+                PreparationMode.FIBROUS, List.of("press", "grind", "fold"), 1.0, 0.05, 0.25, 0.65, 0.55, 0.75, 0.85);
+        WorkshopProfile.Preparation prepB = new WorkshopProfile.Preparation(
+                PreparationMode.CRYSTALLINE, List.of("press", "grind", "fold"), 1.0, 0.05, 0.25, 0.70, 0.60, 0.78, 0.86);
+        WorkshopProfile mismatchedSelector = new WorkshopProfile(
+                new ResourceLocation("pack", "a_wrong_item"), WorkshopProfile.Kind.PREPARATION, 500,
+                new Selector(Set.of(new ResourceLocation("minecraft", "redstone")), Set.of(), Set.of(), Set.of()),
+                baseId, null, prepA, null, null, null);
+        WorkshopProfile tieZ = new WorkshopProfile(
+                new ResourceLocation("pack", "z_tie"), WorkshopProfile.Kind.PREPARATION, 100,
+                Selector.NONE, baseId, null, prepA, null, null, null);
+        WorkshopProfile tieA = new WorkshopProfile(
+                new ResourceLocation("pack", "a_tie"), WorkshopProfile.Kind.PREPARATION, 100,
+                Selector.NONE, baseId, null, prepB, null, null, null);
+
+        var resolved = com.otectus.immersivebrewing.workshop.WorkshopProfiles.preparation(
+                List.of(mismatchedSelector, tieZ, tieA), sugarId, t -> false, base);
+        assertNotNull(resolved);
+        assertEquals("pack:a_tie", resolved.source(), "mismatched selector skipped and lowest id won tie");
+        assertEquals(new ResourceLocation("pack", "z_tie"), resolved.tiedWith());
+    }
 }

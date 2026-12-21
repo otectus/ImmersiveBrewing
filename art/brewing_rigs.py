@@ -323,11 +323,8 @@ def apothecary_rack():
     return bones
 
 
-RIGS = {
-    'mortar_tools': mortar_tools,
-    'mortar_station': mortar_station,
-    'apothecary_rack': apothecary_rack,
-}
+# All five station rigs are now authored directly in art/author_{kettle,mortar,alembic,rack}.py.
+RIGS = {}
 
 
 # ---------------------------------------------------------------------------------------------------- animations

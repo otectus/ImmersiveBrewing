@@ -8,15 +8,20 @@ import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Screen-side apparatus sounds (spec 24.4): simmer and rolling boil loops that follow heat, a paddle swirl whose pitch
- * follows circulation, and short cue sounds. Every cue is redundant with a written and visual cue. Loops stop when the
- * screen closes, the session ends or the player leaves the level.
+ * Shared gain routing (§5.2) and screen-side apparatus sounds for local practice.
+ *
+ * <p>All production and practice sound paths compute layer volume through {@link #gain(Layer)}:
+ * {@code LOOP = apparatusVolume * loopVolume}, {@code CONTACT = apparatusVolume},
+ * {@code WARNING = cueVolume * warningVolume}, {@code COMPLETE = cueVolume}.
  */
 public final class BrewingSounds {
+    public enum Layer { LOOP, CONTACT, WARNING, COMPLETE }
+
     @Nullable
     private static Loop simmer;
     @Nullable
@@ -26,27 +31,43 @@ public final class BrewingSounds {
     private static int grindCooldown;
     private static int dripCooldown;
 
-    private static float apparatus() {
-        return (float) (double) ClientConfig.get(ClientConfig.APPARATUS_VOLUME);
+    /** Shared §5.2 gain helper used by StationSoundManager, BrewingSounds, and PracticeBench. */
+    public static float gain(Layer layer) {
+        return gain(layer,
+                ClientConfig.get(ClientConfig.APPARATUS_VOLUME),
+                ClientConfig.get(ClientConfig.LOOP_VOLUME),
+                ClientConfig.get(ClientConfig.CUE_VOLUME),
+                ClientConfig.get(ClientConfig.WARNING_VOLUME));
     }
 
-    private static float cueVolume() {
-        return (float) (double) ClientConfig.get(ClientConfig.CUE_VOLUME);
+    /** Pure overload for unit testing exact layer combinations. */
+    public static float gain(Layer layer, double apparatusVolume, double loopVolume, double cueVolume, double warningVolume) {
+        double app = Mth.clamp(apparatusVolume, 0.0, 1.0);
+        double loop = Mth.clamp(loopVolume, 0.0, 1.0);
+        double cue = Mth.clamp(cueVolume, 0.0, 1.0);
+        double warn = Mth.clamp(warningVolume, 0.0, 1.0);
+        return (float) switch (layer) {
+            case LOOP -> app * loop;
+            case CONTACT -> app;
+            case WARNING -> cue * warn;
+            case COMPLETE -> cue;
+        };
     }
 
     /** Kettle loops for the current predicted state. */
     public static void kettle(double heat, double circulation, double foam, boolean countingIn) {
         if (!localPractice()) return;
-        float a = apparatus();
+        float loopGain = gain(Layer.LOOP);
+        float contactGain = gain(Layer.CONTACT);
         simmer = ensure(simmer, ModSounds.KETTLE_SIMMER.get());
         boil = ensure(boil, ModSounds.KETTLE_BOIL.get());
         swirl = ensure(swirl, ModSounds.PADDLE_SWIRL.get());
-        simmer.target((float) (a * Math.max(0, Math.min(1, (heat - 0.3) * 3)) * 0.6), 1.0F);
-        boil.target((float) (a * Math.max(0, Math.min(1, (heat - 0.66) * 4)) * 0.7), 1.0F);
+        simmer.target((float) (loopGain * Math.max(0, Math.min(1, (heat - 0.3) * 3)) * 0.6), 1.0F);
+        boil.target((float) (loopGain * Math.max(0, Math.min(1, (heat - 0.66) * 4)) * 0.7), 1.0F);
         double v = Math.abs(circulation);
-        swirl.target((float) (a * Math.min(1, v * 1.4) * 0.5), (float) (0.8 + v * 0.6));
-        if (foam > 0.5 && grindCooldown-- <= 0) {
-            play(ModSounds.FOAM_HISS.get(), a * 0.4F, 1.0F);
+        swirl.target((float) (loopGain * Math.min(1, v * 1.4) * 0.5), (float) (0.8 + v * 0.6));
+        if (foam > 0.60 && grindCooldown-- <= 0) {
+            play(ModSounds.FOAM_HISS.get(), contactGain * 0.4F, 1.0F);
             grindCooldown = 30;
         }
     }
@@ -61,7 +82,7 @@ public final class BrewingSounds {
     /** Mortar: a crunch, grind or mash per stroke of real work, scaled by how much was processed. */
     public static void mortar(double work, int texture, boolean lifted) {
         if (!localPractice()) return;
-        float a = apparatus();
+        float a = gain(Layer.CONTACT);
         if (lifted) {
             play(ModSounds.PESTLE_LIFT.get(), a * 0.6F, 1.0F);
             return;
@@ -77,29 +98,30 @@ public final class BrewingSounds {
         if (!localPractice()) return;
         if (condensed <= 0 || dripCooldown-- > 0) return;
         dripCooldown = (int) Math.max(3, 20 - condensed * 4000);
-        play(ModSounds.CONDENSATE_DROP.get(), apparatus() * 0.5F, 0.9F + (float) Math.random() * 0.2F);
+        play(ModSounds.CONDENSATE_DROP.get(), gain(Layer.CONTACT) * 0.5F, 0.9F + (float) Math.random() * 0.2F);
     }
 
     public static void valve() {
         if (!localPractice()) return;
-        play(ModSounds.VALVE_TURN.get(), apparatus() * 0.6F, 1.0F);
+        play(ModSounds.VALVE_TURN.get(), gain(Layer.CONTACT) * 0.6F, 1.0F);
     }
 
     public static void receiver() {
         if (!localPractice()) return;
-        play(ModSounds.RECEIVER_SWITCH.get(), apparatus() * 0.7F, 1.0F);
+        play(ModSounds.RECEIVER_SWITCH.get(), gain(Layer.CONTACT) * 0.7F, 1.0F);
     }
 
     public static void cue(boolean warning) {
-        play(warning ? ModSounds.CUE_WARNING.get() : ModSounds.CUE_READY.get(), cueVolume() * 0.8F, 1.0F);
+        float vol = gain(warning ? Layer.WARNING : Layer.COMPLETE);
+        play(warning ? ModSounds.CUE_WARNING.get() : ModSounds.CUE_READY.get(), vol * 0.8F, 1.0F);
     }
 
     public static void complete() {
-        play(ModSounds.BREW_COMPLETE.get(), cueVolume() * 0.8F, 1.0F);
+        play(ModSounds.BREW_COMPLETE.get(), gain(Layer.COMPLETE) * 0.8F, 1.0F);
     }
 
     private static void play(SoundEvent event, float volume, float pitch) {
-        if (volume <= 0.01F) return;
+        if (volume <= 0.001F) return;
         Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(event, pitch, volume));
     }
 

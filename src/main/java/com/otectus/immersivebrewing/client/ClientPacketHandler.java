@@ -1,37 +1,323 @@
 package com.otectus.immersivebrewing.client;
 
-import net.minecraft.world.item.ItemStack;
-
 import com.otectus.immersivebrewing.ImmersiveBrewing;
 import com.otectus.immersivebrewing.client.screen.DistillationScreen;
 import com.otectus.immersivebrewing.client.screen.KettleBrewScreen;
 import com.otectus.immersivebrewing.client.screen.KettlePlanScreen;
 import com.otectus.immersivebrewing.client.screen.PreparationScreen;
 import com.otectus.immersivebrewing.client.screen.ResultScreen;
+import com.otectus.immersivebrewing.config.EffectivePolicy;
 import com.otectus.immersivebrewing.data.BrewingDefinitions;
+import com.otectus.immersivebrewing.network.ModNetwork;
+import com.otectus.immersivebrewing.network.packet.CatalogSupportS2C;
 import com.otectus.immersivebrewing.network.packet.DefinitionsSyncS2C;
 import com.otectus.immersivebrewing.network.packet.GuideSyncS2C;
 import com.otectus.immersivebrewing.network.packet.OpenPracticeS2C;
 import com.otectus.immersivebrewing.network.packet.PlanListS2C;
+import com.otectus.immersivebrewing.network.packet.RequestDefinitionsC2S;
 import com.otectus.immersivebrewing.network.packet.SessionEndS2C;
 import com.otectus.immersivebrewing.network.packet.SessionResultS2C;
 import com.otectus.immersivebrewing.network.packet.SessionStartS2C;
 import com.otectus.immersivebrewing.network.packet.StateSnapshotS2C;
 import com.otectus.immersivebrewing.network.packet.StationNoticeS2C;
+import com.otectus.immersivebrewing.potion.EffectPolicies;
+import com.otectus.immersivebrewing.recipe.PlanIndex;
 import com.otectus.immersivebrewing.session.SessionKind;
 import io.netty.buffer.Unpooled;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.ByteArrayOutputStream;
 import java.lang.ref.WeakReference;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.function.BiConsumer;
+import java.util.function.LongConsumer;
 
 /** Client-side packet handling (reached only through {@code DistExecutor}). */
 public final class ClientPacketHandler {
-    private static int syncGeneration = -1;
-    private static int syncNext;
-    private static ByteArrayOutputStream syncBuffer = new ByteArrayOutputStream();
+    public static final int ASSEMBLY_TIMEOUT_TICKS = 200;
+
+    /**
+     * Pure, testable state machine for atomic pair assembly of {@link DefinitionsSyncS2C} + {@link CatalogSupportS2C}
+     * (1.5.0 §4.6 step 5). Keeps at most one in-progress candidate alongside the previous committed pair, validates
+     * strict adjacent indices, fixed counts, exact byte totals, no unread trailing bytes, and 200-tick timeout/retry.
+     */
+    public static final class SyncAssembler {
+        public interface CommitSink {
+            void commit(long epoch, EffectivePolicy policy, BrewingDefinitions defs,
+                        int indexGeneration, boolean arrowConflict, Map<ResourceLocation, PlanIndex.Entry> catalog);
+        }
+
+        private static final class Candidate {
+            final long epoch;
+            boolean defStarted;
+            int defGeneration = -1;
+            int expectedIndexGen = -1;
+            int expectedDefChunks;
+            int nextDefChunk;
+            int expectedDefBytes;
+            final ByteArrayOutputStream defBytes = new ByteArrayOutputStream();
+            boolean defsDone;
+            @Nullable EffectivePolicy policy;
+            @Nullable BrewingDefinitions defs;
+
+            boolean catalogStarted;
+            int catalogDefGen = -1;
+            int catalogIndexGen = -1;
+            int expectedCatalogPages;
+            int nextCatalogPage;
+            boolean arrowConflict;
+            final Map<ResourceLocation, PlanIndex.Entry> catalog = new LinkedHashMap<>();
+            boolean catalogDone;
+
+            int ageTicks;
+
+            Candidate(long epoch) {
+                this.epoch = epoch;
+            }
+        }
+
+        private long committedEpoch;
+        @Nullable
+        private Candidate pending;
+        private boolean retryRequested;
+        private int retryWaitTicks;
+        private boolean syncFailed;
+
+        public long committedEpoch() {
+            return committedEpoch;
+        }
+
+        public boolean hasPending() {
+            return pending != null;
+        }
+
+        public boolean syncBlocked() {
+            return syncFailed;
+        }
+
+        public boolean retryRequested() {
+            return retryRequested;
+        }
+
+        public void reset() {
+            committedEpoch = 0L;
+            pending = null;
+            retryRequested = false;
+            retryWaitTicks = 0;
+            syncFailed = false;
+        }
+
+        public boolean acceptDefinitions(DefinitionsSyncS2C msg, CommitSink sink) {
+            if (msg.syncEpoch() <= 0L || msg.syncEpoch() < committedEpoch) {
+                return false;
+            }
+            if (msg.index() == 0) {
+                if (msg.policyVersion() != EffectivePolicy.POLICY_VERSION
+                        || msg.totalDefinitionBytes() < 1
+                        || msg.totalDefinitionBytes() > DefinitionsSyncS2C.MAX_TOTAL_BYTES) {
+                    return false;
+                }
+                if (pending == null || pending.epoch < msg.syncEpoch()) {
+                    pending = new Candidate(msg.syncEpoch());
+                } else if (pending.epoch > msg.syncEpoch()) {
+                    return false;
+                } else if (pending.defStarted) {
+                    // Duplicate chunk 0 for the same epoch: reject and discard incomplete candidate.
+                    pending = null;
+                    return false;
+                }
+                pending.defStarted = true;
+                pending.defGeneration = msg.generation();
+                pending.expectedIndexGen = msg.expectedIndexGeneration();
+                pending.expectedDefChunks = msg.count();
+                pending.expectedDefBytes = msg.totalDefinitionBytes();
+                pending.nextDefChunk = 0;
+                pending.ageTicks = 0;
+            } else {
+                if (pending == null || !pending.defStarted
+                        || pending.epoch != msg.syncEpoch()
+                        || pending.defGeneration != msg.generation()
+                        || pending.expectedDefChunks != msg.count()
+                        || msg.index() != pending.nextDefChunk) {
+                    if (pending != null && pending.epoch == msg.syncEpoch()) {
+                        pending = null;
+                    }
+                    return false;
+                }
+                pending.ageTicks = 0;
+            }
+
+            if (pending.defBytes.size() + msg.data().length > pending.expectedDefBytes) {
+                pending = null;
+                return false;
+            }
+            pending.defBytes.writeBytes(msg.data());
+            pending.nextDefChunk++;
+
+            if (pending.nextDefChunk == pending.expectedDefChunks) {
+                if (pending.defBytes.size() != pending.expectedDefBytes) {
+                    pending = null;
+                    return false;
+                }
+                FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.wrappedBuffer(pending.defBytes.toByteArray()));
+                try {
+                    EffectivePolicy pol = EffectivePolicy.read(buf);
+                    BrewingDefinitions defs = BrewingDefinitions.read(buf);
+                    if (defs.generation() != pending.defGeneration || buf.readableBytes() != 0) {
+                        pending = null;
+                        return false;
+                    }
+                    pending.policy = pol;
+                    pending.defs = defs;
+                    pending.defsDone = true;
+                } catch (RuntimeException e) {
+                    ImmersiveBrewing.LOGGER.error("Immersive Brewing: could not decode synced policy/definitions", e);
+                    pending = null;
+                    return false;
+                } finally {
+                    buf.release();
+                }
+            }
+            return tryCommit(sink);
+        }
+
+        public boolean acceptCatalog(CatalogSupportS2C msg, CommitSink sink) {
+            if (msg.syncEpoch() <= 0L || msg.syncEpoch() < committedEpoch) {
+                return false;
+            }
+            if (msg.page() == 0) {
+                if (pending == null || pending.epoch < msg.syncEpoch()) {
+                    pending = new Candidate(msg.syncEpoch());
+                } else if (pending.epoch > msg.syncEpoch()) {
+                    return false;
+                } else if (pending.catalogStarted) {
+                    pending = null;
+                    return false;
+                }
+                pending.catalogStarted = true;
+                pending.catalogDefGen = msg.definitionGeneration();
+                pending.catalogIndexGen = msg.generation();
+                pending.expectedCatalogPages = msg.pages();
+                pending.arrowConflict = msg.arrowConflict();
+                pending.nextCatalogPage = 0;
+                pending.ageTicks = 0;
+            } else {
+                if (pending == null || !pending.catalogStarted
+                        || pending.epoch != msg.syncEpoch()
+                        || pending.catalogDefGen != msg.definitionGeneration()
+                        || pending.catalogIndexGen != msg.generation()
+                        || pending.expectedCatalogPages != msg.pages()
+                        || msg.page() != pending.nextCatalogPage) {
+                    if (pending != null && pending.epoch == msg.syncEpoch()) {
+                        pending = null;
+                    }
+                    return false;
+                }
+                pending.ageTicks = 0;
+            }
+
+            for (PlanIndex.Entry e : msg.entries()) {
+                pending.catalog.put(e.recipe(), e);
+            }
+            pending.nextCatalogPage++;
+            if (pending.nextCatalogPage == pending.expectedCatalogPages) {
+                pending.catalogDone = true;
+            }
+            return tryCommit(sink);
+        }
+
+        private boolean tryCommit(CommitSink sink) {
+            if (pending == null || !pending.defsDone || !pending.catalogDone) return false;
+            if (pending.catalogDefGen != pending.defGeneration || pending.catalogIndexGen != pending.expectedIndexGen) {
+                ImmersiveBrewing.LOGGER.warn("Immersive Brewing: definitions/catalog generation mismatch for epoch {}; discarding candidate",
+                        pending.epoch);
+                pending = null;
+                return false;
+            }
+            Candidate ready = pending;
+            pending = null;
+            committedEpoch = ready.epoch;
+            retryRequested = false;
+            retryWaitTicks = 0;
+            syncFailed = false;
+            sink.commit(ready.epoch, ready.policy, ready.defs, ready.catalogIndexGen, ready.arrowConflict, ready.catalog);
+            return true;
+        }
+
+        /**
+         * Advances client assembly timeout clocks by one tick. Issues at most one retry request after
+         * {@link #ASSEMBLY_TIMEOUT_TICKS}; a second timeout marks sync as failed and disables stale starts.
+         */
+        public void tick(LongConsumer sendRetry, BiConsumer<String, Boolean> notify) {
+            if (pending != null) {
+                pending.ageTicks++;
+                if (pending.ageTicks >= ASSEMBLY_TIMEOUT_TICKS) {
+                    pending = null;
+                    if (!retryRequested) {
+                        retryRequested = true;
+                        retryWaitTicks = 0;
+                        sendRetry.accept(committedEpoch);
+                        notify.accept("notice.immersive_brewing.sync_retry", false);
+                    } else {
+                        syncFailed = true;
+                        notify.accept("notice.immersive_brewing.sync_failed", true);
+                    }
+                }
+            } else if (retryRequested && !syncFailed) {
+                retryWaitTicks++;
+                if (retryWaitTicks >= ASSEMBLY_TIMEOUT_TICKS) {
+                    syncFailed = true;
+                    notify.accept("notice.immersive_brewing.sync_failed", true);
+                }
+            }
+        }
+    }
+
+    private static final SyncAssembler ASSEMBLER = new SyncAssembler();
+    private static final PlanListS2C.FragmentAssembler PLAN_ASSEMBLER = new PlanListS2C.FragmentAssembler();
+    private static int clientRequestSeq;
+    public static volatile Runnable syncCommitted = () -> {};
+
+    public static int nextClientRequestId() {
+        clientRequestSeq = clientRequestSeq >= Integer.MAX_VALUE - 1 ? 1 : clientRequestSeq + 1;
+        return clientRequestSeq;
+    }
+
+    private static void commitClientPair(
+            long epoch,
+            EffectivePolicy policy,
+            BrewingDefinitions defs,
+            int indexGeneration,
+            boolean arrowConflict,
+            Map<ResourceLocation, PlanIndex.Entry> catalog) {
+        EffectivePolicy.activateClient(epoch, policy);
+        BrewingDefinitions.activateClientQuiet(defs);
+        ServerCatalog.commitQuiet(epoch, indexGeneration, arrowConflict, catalog);
+        EffectPolicies.invalidate();
+        // Clear any stale planner selection / notify viewers once on the client thread.
+        notifySyncListeners();
+    }
+
+    private static void notifySyncListeners() {
+        syncCommitted.run();
+        BrewingDefinitions.clientChanged.run();
+        ServerCatalog.changed.run();
+    }
+
+    public static boolean syncBlocked() {
+        return ASSEMBLER.syncBlocked();
+    }
+
+    public static long committedSyncEpoch() {
+        return ASSEMBLER.committedEpoch();
+    }
 
     public static void sessionStart(SessionStartS2C msg) {
         ClientSession session = ClientSession.start(msg.sessionId(), msg.kind(), msg.pos(), msg.params(), msg.state(), msg.countInTicks(),
@@ -78,36 +364,36 @@ public final class ClientPacketHandler {
     }
 
     public static void definitions(DefinitionsSyncS2C msg) {
-        if (msg.index() == 0 || msg.generation() != syncGeneration) {
-            syncGeneration = msg.generation();
-            syncNext = 0;
-            syncBuffer = new ByteArrayOutputStream();
-        }
-        if (msg.index() != syncNext || msg.count() > DefinitionsSyncS2C.MAX_CHUNKS) {
-            ImmersiveBrewing.LOGGER.warn("Immersive Brewing: out-of-order definitions chunk {}/{}; waiting for a fresh sync", msg.index(), msg.count());
-            syncNext = -1;
-            return;
-        }
-        syncBuffer.writeBytes(msg.data());
-        syncNext++;
-        if (syncNext == msg.count()) {
-            FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.wrappedBuffer(syncBuffer.toByteArray()));
-            try {
-                BrewingDefinitions.activateClient(BrewingDefinitions.read(buf));
-            } catch (RuntimeException e) {
-                ImmersiveBrewing.LOGGER.error("Immersive Brewing: could not read the synced brewing data", e);
-            } finally {
-                buf.release();
-            }
-            syncBuffer = new ByteArrayOutputStream();
-        }
+        ASSEMBLER.acceptDefinitions(msg, ClientPacketHandler::commitClientPair);
     }
 
-    static void resetDefinitions() {
+    public static void catalogSupport(CatalogSupportS2C msg) {
+        ASSEMBLER.acceptCatalog(msg, ClientPacketHandler::commitClientPair);
+    }
+
+    public static void tickSync() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.level == null || mc.getConnection() == null) return;
+        ASSEMBLER.tick(
+                epoch -> ModNetwork.sendToServer(new RequestDefinitionsC2S(epoch)),
+                (key, failure) -> StationNotices.show(Component.translatable(key), failure));
+    }
+
+    public static void resetDefinitions() {
+        ASSEMBLER.reset();
+        PLAN_ASSEMBLER.reset();
+        EffectivePolicy.resetClient();
+        BrewingDefinitions.resetClientQuiet();
         ServerCatalog.reset();
-        syncGeneration = -1;
-        syncNext = 0;
-        syncBuffer = new ByteArrayOutputStream();
+        EffectPolicies.invalidate();
+        plannerAskedFrom.clear();
+        notifySyncListeners();
+    }
+
+    public static void rackPreview(com.otectus.immersivebrewing.network.packet.RackPreviewS2C msg) {
+        if (Minecraft.getInstance().screen instanceof com.otectus.immersivebrewing.client.screen.ApothecaryRackScreen screen) {
+            screen.acceptPreview(msg);
+        }
     }
 
     /** The screen the planner was asked for from, until it opens (a screen that is gone can not be where the player still is). */
@@ -119,11 +405,12 @@ public final class ClientPacketHandler {
     }
 
     /**
-     * A search's results: the server sends them in parts while it searches. They open the planner only for a player who asked for it
-     * and is still where they asked; parts that come later go to the planner that is open, or that another screen stands over, and
-     * never open one that was closed meanwhile. A route chosen elsewhere (a favourite, a recipe page) always opens it.
+     * A search's results: the server sends them in parts while it searches (and large pages arrive as ordered
+     * fragments assembled by {@link PlanListS2C.FragmentAssembler}).
      */
-    public static void planList(PlanListS2C msg) {
+    public static void planList(PlanListS2C part) {
+        PlanListS2C msg = PLAN_ASSEMBLER.accept(part);
+        if (msg == null) return;
         Screen current = Minecraft.getInstance().screen;
         if (current instanceof KettlePlanScreen plans) {
             plans.accept(msg);
@@ -147,13 +434,20 @@ public final class ClientPacketHandler {
 
     /** A practice setup from the server: run it locally at an idle station of its kind (handoff 10). */
     public static void practice(OpenPracticeS2C msg) {
+        if (msg.syncEpoch() > 0 && ASSEMBLER.committedEpoch() > 0 && msg.syncEpoch() < ASSEMBLER.committedEpoch()) return;
         com.otectus.immersivebrewing.client.workshop.PracticeBench.request(msg.kind(), msg.practice());
     }
 
     /** Asks the server for the default practice setup of a station kind (Notebook buttons). */
     public static void practice(SessionKind kind) {
-        com.otectus.immersivebrewing.network.ModNetwork.sendToServer(new com.otectus.immersivebrewing.network.packet.NotebookPrefsC2S(
-                com.otectus.immersivebrewing.network.packet.NotebookPrefsC2S.Action.PRACTICE_KIND, "", ItemStack.EMPTY, kind.ordinal()));
+        boolean assist = com.otectus.immersivebrewing.config.ClientConfig.get(com.otectus.immersivebrewing.config.ClientConfig.REQUEST_ASSIST);
+        int timeOff = assist ? (int) Math.round(Math.max(0.0, Math.min(0.50,
+                com.otectus.immersivebrewing.config.ClientConfig.get(com.otectus.immersivebrewing.config.ClientConfig.ASSIST_TIME) - 1.0)) * 100.0) : 0;
+        int bandOff = assist ? (int) Math.round(Math.max(0.0, Math.min(0.25,
+                com.otectus.immersivebrewing.config.ClientConfig.get(com.otectus.immersivebrewing.config.ClientConfig.ASSIST_BAND) - 1.0)) * 100.0) : 0;
+        ModNetwork.sendToServer(new com.otectus.immersivebrewing.network.packet.NotebookPrefsC2S(
+                com.otectus.immersivebrewing.network.packet.NotebookPrefsC2S.Action.PRACTICE_KIND, "", ItemStack.EMPTY,
+                kind.ordinal(), nextClientRequestId(), timeOff, bandOff));
     }
 
     /** The guided lessons now replay the first-use demonstrations in a kettle practice. */

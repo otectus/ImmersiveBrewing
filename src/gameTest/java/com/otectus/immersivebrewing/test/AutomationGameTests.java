@@ -197,7 +197,7 @@ public final class AutomationGameTests {
         h.succeed();
     }
 
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", batch = "automation_switches")
     public static void automationSwitchesAreHonoured(GameTestHelper h) {
         // The server switches are read on every call; this checks the handler asks them, using their current values.
         BrewersKettleBlockEntity kettle = TestSupport.kettle(h);
@@ -256,12 +256,56 @@ public final class AutomationGameTests {
             com.otectus.immersivebrewing.config.ServerConfig.ALLOW_AUTOMATION_OUTPUTS.set(true);
             h.assertTrue(alembicFluid.drain(1000, IFluidHandler.FluidAction.EXECUTE).getAmount() == 1000,
                     "alembic fluid drain succeeds when allowAutomationOutputs=true");
-            h.assertTrue(carrierCap.extractItem(0, 1, false).is(Items.POTION),
-                    "cached carrier handler extracts when allowAutomationOutputs=true");
+            ItemStack extracted = carrierCap.extractItem(0, 1, false);
+            h.assertTrue(extracted.is(Items.POTION),
+                    "cached carrier handler extracts when allowAutomationOutputs=true (got=" + extracted
+                            + " out=" + com.otectus.immersivebrewing.config.ServerConfig.get(com.otectus.immersivebrewing.config.ServerConfig.ALLOW_AUTOMATION_OUTPUTS)
+                            + " inspect=" + com.otectus.immersivebrewing.item.CarrierContents.inspect(carrier)
+                            + " tag=" + carrier.getTag() + ")");
         } finally {
             com.otectus.immersivebrewing.config.ServerConfig.ALLOW_AUTOMATION_INPUTS.set(origIn);
             com.otectus.immersivebrewing.config.ServerConfig.ALLOW_AUTOMATION_OUTPUTS.set(origOut);
         }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void waterMultiplesCoolantCapacityLoweringAndRemovedOwnerAreSafe(GameTestHelper h) {
+        BrewersKettleBlockEntity kettle = TestSupport.kettle(h);
+        IFluidHandler kf = kettle.getCapability(ForgeCapabilities.FLUID_HANDLER, Direction.UP).orElseThrow(IllegalStateException::new);
+        IItemHandler kUp = items(kettle, Direction.UP);
+        kettle.inventory().setStackInSlot(RACK, new ItemStack(Items.GLASS_BOTTLE));
+        kettle.inventory().setStackInSlot(RACK + 1, new ItemStack(Items.GLASS_BOTTLE));
+
+        // 249 mB fills 0, tagged water fills 0, 250 mB fills 1, 500 mB fills 1 remaining (250 mB returned).
+        h.assertTrue(kf.fill(new FluidStack(Fluids.WATER, 249), IFluidHandler.FluidAction.EXECUTE) == 0, "249 mB fills none");
+        FluidStack taggedWater = new FluidStack(Fluids.WATER, 500);
+        taggedWater.getOrCreateTag().putBoolean("Custom", true);
+        h.assertTrue(kf.fill(taggedWater, IFluidHandler.FluidAction.EXECUTE) == 0, "tagged water rejected");
+        h.assertTrue(kf.fill(new FluidStack(Fluids.WATER, 250), IFluidHandler.FluidAction.SIMULATE) == 250
+                && kettle.inventory().getStackInSlot(RACK).is(Items.GLASS_BOTTLE), "simulate fills 0 real bottles");
+        h.assertTrue(kf.fill(new FluidStack(Fluids.WATER, 250), IFluidHandler.FluidAction.EXECUTE) == 250, "250 mB fills 1 bottle");
+        h.assertTrue(kf.fill(new FluidStack(Fluids.WATER, 500), IFluidHandler.FluidAction.EXECUTE) == 250, "only 1 empty bottle remained -> 250 mB");
+
+        // Lowering Alembic coolant capacity never deletes stored water and refuses overfilling (§3.3).
+        BlockPos aPos = new BlockPos(6, 1, 5);
+        h.setBlock(aPos, ModBlocks.ALEMBIC.get());
+        AlembicBlockEntity alembic = (AlembicBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(aPos));
+        IFluidHandler af = alembic.getCapability(ForgeCapabilities.FLUID_HANDLER, Direction.UP).orElseThrow(IllegalStateException::new);
+        int origCap = com.otectus.immersivebrewing.config.ServerConfig.COOLANT_CAPACITY_MB.get();
+        try {
+            h.assertTrue(af.fill(new FluidStack(Fluids.WATER, 1000), IFluidHandler.FluidAction.EXECUTE) == 1000, "filled 1000 mB");
+            com.otectus.immersivebrewing.config.ServerConfig.COOLANT_CAPACITY_MB.set(500);
+            h.assertTrue(alembic.coolantMb() == 1000, "lowering capacity never deletes stored water");
+            h.assertTrue(af.fill(new FluidStack(Fluids.WATER, 250), IFluidHandler.FluidAction.EXECUTE) == 0, "no overfill above lowered limit");
+        } finally {
+            com.otectus.immersivebrewing.config.ServerConfig.COOLANT_CAPACITY_MB.set(origCap);
+        }
+
+        // Cached handles reject removed owners cleanly without mutating or throwing (§3.3).
+        h.setBlock(TestSupport.STATION, net.minecraft.world.level.block.Blocks.AIR);
+        h.assertTrue(kUp.insertItem(TRAY, new ItemStack(Items.SUGAR), false).getCount() == 1, "cached item handle rejects removed kettle");
+        h.assertTrue(kf.fill(new FluidStack(Fluids.WATER, 250), IFluidHandler.FluidAction.EXECUTE) == 0, "cached fluid handle rejects removed kettle");
         h.succeed();
     }
 

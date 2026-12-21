@@ -1,31 +1,44 @@
 package com.otectus.immersivebrewing.network.packet;
 
 import com.otectus.immersivebrewing.blockentity.StationBlockEntity;
+import com.otectus.immersivebrewing.blockentity.StationVisual;
 import com.otectus.immersivebrewing.menu.StationMenu;
+import com.otectus.immersivebrewing.network.ModNetwork;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.network.NetworkEvent;
 
+import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
- * A button on a station's menu. Accepted only from a player who has that station's menu open (a normal accepted
- * interaction, spec 21.1), so a guessed block position does nothing.
+ * A button on a station's menu (Protocol 10 §3.6). Carries open menu/focus ownership context, station incarnation
+ * UUID, and viewed state revision so stale or misrouted actions fail closed.
  */
-public record StationActionC2S(BlockPos pos, Action action, int argument) {
+public record StationActionC2S(BlockPos pos, int menuId, int focusEpoch, UUID incarnation, long stateRevision, Action action, int argument) {
     public enum Action {
         REQUEST_PLANS, START_PREPARATION, RESUME, TOGGLE_COMPARATOR, START_PURIFICATION, START_RECLAMATION, CANCEL_PASSIVE
     }
 
+    public static final int MAX_ASSIST_TIME_OFFSET = 50;
+    public static final int MAX_ASSIST_BAND_OFFSET = 25;
+
+    public StationActionC2S {
+        if (menuId < StationMenu.FOCUS_MENU_ID) throw new IllegalArgumentException("station action menuId < -1");
+        if (focusEpoch < 0) throw new IllegalArgumentException("station action focusEpoch < 0");
+        if (incarnation == null) incarnation = StationVisual.NONE;
+    }
+
     /**
-     * Packs a small action argument (bits 0-7, e.g. a kit count) with an accessibility request: slowing in bits 8-15 and
-     * band widening in bits 16-23, each as hundredths above 1.0. The server caps both.
+     * Packs a small action argument (bits 0-7, e.g. a kit count) with a bounded accessibility request: slowing in
+     * bits 8-15 (0..50 hundredths above 1.00) and band widening in bits 16-23 (0..25 hundredths above 1.00).
      */
     public static int withAssist(int base, double time, double band) {
-        int t = (int) Math.round(Math.max(0, Math.min(2.55, time - 1.0)) * 100);
-        int b = (int) Math.round(Math.max(0, Math.min(2.55, band - 1.0)) * 100);
-        return (base & 0xFF) | t << 8 | b << 16;
+        int t = (int) Math.round(Math.max(0.0, Math.min(MAX_ASSIST_TIME_OFFSET / 100.0, (Double.isFinite(time) ? time : 1.0) - 1.0)) * 100.0);
+        int b = (int) Math.round(Math.max(0.0, Math.min(MAX_ASSIST_BAND_OFFSET / 100.0, (Double.isFinite(band) ? band : 1.0) - 1.0)) * 100.0);
+        return (base & 0xFF) | (t << 8) | (b << 16);
     }
 
     public static int base(int argument) {
@@ -33,27 +46,53 @@ public record StationActionC2S(BlockPos pos, Action action, int argument) {
     }
 
     public static double assistTime(int argument) {
-        return 1.0 + ((argument >> 8) & 0xFF) / 100.0;
+        int offset = Math.min(MAX_ASSIST_TIME_OFFSET, (argument >> 8) & 0xFF);
+        return 1.0 + offset / 100.0;
     }
 
     public static double assistBand(int argument) {
-        return 1.0 + ((argument >> 16) & 0xFF) / 100.0;
+        int offset = Math.min(MAX_ASSIST_BAND_OFFSET, (argument >> 16) & 0xFF);
+        return 1.0 + offset / 100.0;
     }
 
     public void encode(FriendlyByteBuf buf) {
         buf.writeBlockPos(pos);
+        buf.writeVarInt(menuId);
+        buf.writeVarInt(focusEpoch);
+        buf.writeUUID(incarnation);
+        buf.writeVarLong(stateRevision);
         buf.writeEnum(action);
         buf.writeVarInt(argument);
     }
 
     public static StationActionC2S decode(FriendlyByteBuf buf) {
-        return new StationActionC2S(buf.readBlockPos(), buf.readEnum(Action.class), buf.readVarInt());
+        return new StationActionC2S(
+                buf.readBlockPos(),
+                buf.readVarInt(),
+                buf.readVarInt(),
+                buf.readUUID(),
+                buf.readVarLong(),
+                buf.readEnum(Action.class),
+                buf.readVarInt());
     }
 
     public void handle(Supplier<NetworkEvent.Context> ctx) {
         ServerPlayer player = ctx.get().getSender();
         if (player == null) return;
-        StationBlockEntity station = StationMenu.openStation(player, pos);
-        if (station != null) station.handleAction(player, action, argument);
+        StationBlockEntity station = StationMenu.openStation(player, pos, menuId, focusEpoch);
+        if (station == null) return;
+        if (!incarnation.equals(StationVisual.NONE) && !station.incarnation().equals(incarnation)) {
+            ModNetwork.notice(player, Component.translatable("staging.immersive_brewing.changed"), true);
+            return;
+        }
+        boolean stateSensitive = action != Action.REQUEST_PLANS && action != Action.TOGGLE_COMPARATOR;
+        if (stateSensitive && stateRevision >= 0 && station.stateRevision() != stateRevision) {
+            station.markWorkshopDirty(true);
+            var pkt = station.getUpdatePacket();
+            if (pkt != null && player.connection != null) player.connection.send(pkt);
+            ModNetwork.notice(player, Component.translatable("staging.immersive_brewing.changed"), true);
+            return;
+        }
+        station.handleAction(player, action, argument);
     }
 }

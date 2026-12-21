@@ -17,9 +17,11 @@ public final class ModSounds {
     public static final RegistryObject<SoundEvent> MORTAR_GRIND = register("mortar.grind");
     public static final RegistryObject<SoundEvent> MORTAR_MASH = register("mortar.mash");
     public static final RegistryObject<SoundEvent> PESTLE_LIFT = register("mortar.lift");
+    public static final RegistryObject<SoundEvent> MORTAR_SCRAPE = register("mortar.scrape");
     public static final RegistryObject<SoundEvent> KETTLE_SIMMER = register("kettle.simmer");
     public static final RegistryObject<SoundEvent> KETTLE_BOIL = register("kettle.boil");
     public static final RegistryObject<SoundEvent> KETTLE_POUR = register("kettle.pour");
+    public static final RegistryObject<SoundEvent> KETTLE_SETTLE = register("kettle.settle");
     public static final RegistryObject<SoundEvent> BOTTLE_FILL = register("bottle.fill");
     public static final RegistryObject<SoundEvent> FOAM_HISS = register("kettle.foam");
     public static final RegistryObject<SoundEvent> PADDLE_SWIRL = register("kettle.swirl");

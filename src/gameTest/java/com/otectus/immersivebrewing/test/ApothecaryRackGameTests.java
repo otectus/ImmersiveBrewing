@@ -85,9 +85,11 @@ public final class ApothecaryRackGameTests {
 
         FakePlayer player = TestSupport.player(h, "Keeper");
         player.containerMenu = new ApothecaryRackMenu(0, player.getInventory(), rack.getBlockPos());
-        h.assertTrue(new RackLabelC2S(rack.getBlockPos(), 0, "Ready").apply(player) && rack.label(0).equals("Ready"), "an open nearby menu may label");
-        h.assertTrue(!new RackLabelC2S(rack.getBlockPos().offset(1, 0, 0), 0, "Forged").apply(player) && rack.label(0).equals("Ready"),
+        h.assertTrue(new RackLabelC2S(rack.getBlockPos(), 0, 0, "Ready").apply(player) && rack.label(0).equals("Ready"), "an open nearby menu may label");
+        h.assertTrue(!new RackLabelC2S(rack.getBlockPos().offset(1, 0, 0), 0, 0, "Forged").apply(player) && rack.label(0).equals("Ready"),
                 "a forged position cannot edit the rack");
+        h.assertTrue(!new RackLabelC2S(rack.getBlockPos(), 99, 0, "WrongMenu").apply(player) && rack.label(0).equals("Ready"),
+                "wrong menu ID cannot edit the rack");
 
         rack.dropContentsOnce();
         rack.dropContentsOnce();
@@ -103,6 +105,32 @@ public final class ApothecaryRackGameTests {
         CompoundTag resaved = unknown.saveWithFullMetadata();
         h.assertTrue(!unknown.readable() && resaved.getString("future").equals("preserve")
                 && resaved.getInt("schema") == ApothecaryRackBlockEntity.SCHEMA + 1, "unknown newer rack data is preserved");
+
+        // Opaque future-schema rack break produces ONE opaque rack item (no duplicate vanilla block loot) and restores on placement (§3.3).
+        BlockPos opaquePos = TestSupport.STATION.east(2);
+        h.setBlock(opaquePos, ModBlocks.APOTHECARY_RACK.get());
+        ApothecaryRackBlockEntity opaqueBe = (ApothecaryRackBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(opaquePos));
+        opaqueBe.load(future);
+        h.assertTrue(!opaqueBe.readable(), "placed rack adopted future schema");
+        List<ItemStack> drops1 = net.minecraft.world.level.block.Block.getDrops(
+                opaqueBe.getBlockState(), h.getLevel(), h.absolutePos(opaquePos), opaqueBe);
+        h.assertTrue(drops1.size() == 1 && drops1.get(0).is(com.otectus.immersivebrewing.registry.ModItems.APOTHECARY_RACK.get())
+                && drops1.get(0).hasTag() && drops1.get(0).getTag().contains(ApothecaryRackBlockEntity.OPAQUE_ITEM_KEY),
+                "breaking opaque rack drops exactly one opaque rack item: " + drops1);
+        List<ItemStack> drops2 = net.minecraft.world.level.block.Block.getDrops(
+                opaqueBe.getBlockState(), h.getLevel(), h.absolutePos(opaquePos), opaqueBe);
+        h.assertTrue(drops2.isEmpty(), "second drop call emits no duplicate opaque rack item");
+
+        // Restore onto a fresh placed rack block.
+        BlockPos restoredPos = TestSupport.STATION.east(4);
+        h.setBlock(restoredPos, ModBlocks.APOTHECARY_RACK.get());
+        ModBlocks.APOTHECARY_RACK.get().setPlacedBy(h.getLevel(), h.absolutePos(restoredPos),
+                h.getBlockState(restoredPos), null, drops1.get(0));
+        ApothecaryRackBlockEntity restoredBe = (ApothecaryRackBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(restoredPos));
+        CompoundTag restoredSaved = restoredBe.saveWithFullMetadata();
+        h.assertTrue(!restoredBe.readable() && "preserve".equals(restoredSaved.getString("future"))
+                && restoredSaved.getInt("schema") == ApothecaryRackBlockEntity.SCHEMA + 1,
+                "opaque rack item restored untouched future payload on placement");
         h.succeed();
     }
 

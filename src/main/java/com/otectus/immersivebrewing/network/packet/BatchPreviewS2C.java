@@ -1,4 +1,9 @@
 package com.otectus.immersivebrewing.network.packet;
+
+import com.otectus.immersivebrewing.blockentity.BatchStaging;
+import com.otectus.immersivebrewing.blockentity.StationVisual;
+import com.otectus.immersivebrewing.menu.StationMenu;
+import com.otectus.immersivebrewing.network.DisplayStacks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
@@ -6,30 +11,109 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.network.NetworkEvent;
-import java.util.ArrayList;
+import org.jetbrains.annotations.Nullable;
+
 import java.util.List;
+import java.util.UUID;
 import java.util.function.Supplier;
 
-public record BatchPreviewS2C(BlockPos pos,String plan,long revision,Component problem,int extraction,int paddleUses,List<ItemStack> remainders) {
-    private static final int MAX_REMAINDERS=PlanListS2C.MAX_REMAINDERS;
+/**
+ * Correlated batch-staging preview response (Protocol 10 §3.6): echoes menu/focus context, request ID, sync epoch,
+ * station incarnation, count, kit mode, carrier slot, and bounded {@link DisplayStacks.Summary} remainders.
+ */
+public record BatchPreviewS2C(
+        BlockPos pos,
+        int menuId,
+        int focusEpoch,
+        int request,
+        long syncEpoch,
+        UUID incarnation,
+        String plan,
+        int count,
+        BatchStaging.Kits kits,
+        int carrier,
+        long revision,
+        @Nullable Component problem,
+        int extraction,
+        int paddleUses,
+        DisplayStacks.Summary remainders) {
+
+    public static final int MAX_PLAN_LEN = 2048;
+
     public BatchPreviewS2C {
-        remainders = PlanListS2C.boundDisplayRemainders(remainders);
+        if (menuId < StationMenu.FOCUS_MENU_ID || focusEpoch < 0 || request < 0 || syncEpoch < 0) {
+            throw new IllegalArgumentException("batch preview correlation bounds");
+        }
+        if (incarnation == null) incarnation = StationVisual.NONE;
+        if (plan == null || plan.length() > MAX_PLAN_LEN) throw new IllegalArgumentException("batch preview plan length");
+        if (count < 1 || count > 6) throw new IllegalArgumentException("batch preview count bounds");
+        if (!BatchStaging.validCarrierSlot(carrier)) throw new IllegalArgumentException("batch preview carrier bounds");
+        remainders = remainders == null ? DisplayStacks.Summary.EMPTY : remainders;
     }
+
+    /** Convenience factory from raw remainder stacks. */
+    public static BatchPreviewS2C of(
+            BlockPos pos, int menuId, int focusEpoch, int request, long syncEpoch, UUID incarnation,
+            String plan, int count, BatchStaging.Kits kits, int carrier, long revision,
+            @Nullable Component problem, int extraction, int paddleUses, List<ItemStack> rawRemainders) {
+        return new BatchPreviewS2C(pos, menuId, focusEpoch, request, syncEpoch, incarnation,
+                plan, count, kits, carrier, revision, problem, extraction, paddleUses,
+                DisplayStacks.summarize(rawRemainders));
+    }
+
     public void encode(FriendlyByteBuf b) {
-        b.writeBlockPos(pos); b.writeUtf(plan,2048); b.writeLong(revision); b.writeBoolean(problem!=null); if(problem!=null)b.writeComponent(problem);
-        b.writeVarInt(extraction); b.writeVarInt(paddleUses);
-        int count = Math.min(MAX_REMAINDERS, remainders.size());
-        b.writeVarInt(count);
-        for(int i=0;i<count;i++) b.writeItem(remainders.get(i));
+        int start = b.writerIndex();
+        b.writeBlockPos(pos);
+        b.writeVarInt(menuId);
+        b.writeVarInt(focusEpoch);
+        b.writeVarInt(request);
+        b.writeVarLong(syncEpoch);
+        b.writeUUID(incarnation);
+        b.writeUtf(plan, MAX_PLAN_LEN);
+        b.writeByte(count);
+        b.writeEnum(kits);
+        b.writeVarInt(carrier);
+        b.writeLong(revision);
+        b.writeBoolean(problem != null);
+        if (problem != null) b.writeComponent(problem);
+        b.writeVarInt(extraction);
+        b.writeVarInt(paddleUses);
+        remainders.write(b);
+        int written = b.writerIndex() - start;
+        if (written > DisplayStacks.MAX_PAGE_BYTES) {
+            throw new IllegalArgumentException("batch preview exceeds " + DisplayStacks.MAX_PAGE_BYTES + " bytes: " + written);
+        }
     }
+
     public static BatchPreviewS2C decode(FriendlyByteBuf b) {
-        BlockPos pos=b.readBlockPos(); String plan=b.readUtf(2048); long revision=b.readLong(); Component problem=b.readBoolean()?b.readComponent():null;
-        int extraction=b.readVarInt(), paddleUses=b.readVarInt(), count=b.readVarInt();
-        if(count<0||count>MAX_REMAINDERS)throw new IllegalArgumentException("batch remainder count");
-        List<ItemStack> remainders=new ArrayList<>(count); for(int i=0;i<count;i++)remainders.add(b.readItem());
-        return new BatchPreviewS2C(pos,plan,revision,problem,extraction,paddleUses,remainders);
+        int start = b.readerIndex();
+        BlockPos pos = b.readBlockPos();
+        int menuId = b.readVarInt();
+        int focusEpoch = b.readVarInt();
+        int request = b.readVarInt();
+        long syncEpoch = b.readVarLong();
+        UUID incarnation = b.readUUID();
+        String plan = b.readUtf(MAX_PLAN_LEN);
+        int count = b.readUnsignedByte();
+        BatchStaging.Kits kits = b.readEnum(BatchStaging.Kits.class);
+        int carrier = b.readVarInt();
+        long revision = b.readLong();
+        Component problem = b.readBoolean() ? b.readComponent() : null;
+        int extraction = b.readVarInt();
+        int paddleUses = b.readVarInt();
+        DisplayStacks.Summary remainders = DisplayStacks.Summary.read(b);
+        if (b.readerIndex() - start > DisplayStacks.MAX_PAGE_BYTES) {
+            throw new IllegalArgumentException("batch preview exceeds " + DisplayStacks.MAX_PAGE_BYTES + " bytes");
+        }
+        return new BatchPreviewS2C(pos, menuId, focusEpoch, request, syncEpoch, incarnation,
+                plan, count, kits, carrier, revision, problem, extraction, paddleUses, remainders);
     }
-    public void handle(Supplier<NetworkEvent.Context> ctx) { DistExecutor.unsafeRunWhenOn(Dist.CLIENT,()->()->{
-        if(net.minecraft.client.Minecraft.getInstance().screen instanceof com.otectus.immersivebrewing.client.screen.KettlePlanScreen screen) screen.preview(this);
-    }); }
+
+    public void handle(Supplier<NetworkEvent.Context> ctx) {
+        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> {
+            if (net.minecraft.client.Minecraft.getInstance().screen instanceof com.otectus.immersivebrewing.client.screen.KettlePlanScreen screen) {
+                screen.preview(this);
+            }
+        });
+    }
 }

@@ -10,7 +10,7 @@ import net.minecraftforge.network.NetworkEvent;
 
 import java.util.function.Supplier;
 
-/** Remappable equip intent. The server resolves the held carrier, selected slot and destination inventory atomically. */
+/** Remappable equip intent (hand intent only; never accepts client inventory contents). */
 public record EquipCarrierSelectedC2S(InteractionHand hand) {
     public void encode(FriendlyByteBuf buf) { buf.writeEnum(hand); }
 
@@ -23,7 +23,12 @@ public record EquipCarrierSelectedC2S(InteractionHand hand) {
         if (player == null) return;
         BatchCarrierItem.EquipResult result = BatchCarrierItem.equipSelected(player, hand);
         if (result != BatchCarrierItem.EquipResult.EQUIPPED) {
-            ModNetwork.notice(player, Component.translatable("notice.immersive_brewing.carrier.equip." + result.name().toLowerCase(java.util.Locale.ROOT)), true);
+            String key = switch (result) {
+                case SOURCE_CHANGED -> "staging.immersive_brewing.changed";
+                case BUSY -> "notice.immersive_brewing.busy";
+                default -> "notice.immersive_brewing.carrier.equip." + result.name().toLowerCase(java.util.Locale.ROOT);
+            };
+            ModNetwork.notice(player, Component.translatable(key), true);
         }
     }
 }

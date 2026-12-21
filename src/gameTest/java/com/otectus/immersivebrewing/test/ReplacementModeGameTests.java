@@ -134,17 +134,35 @@ public final class ReplacementModeGameTests {
     @GameTest(template = "empty", timeoutTicks = 200, batch = "replace_covered")
     public static void aCoveredStandNeverStarts(GameTestHelper h) {
         h.assertTrue(ServerConfig.brewingMode() == BrewingMode.REPLACE_COVERED, "batch mode");
-        BrewingStandBlockEntity stand = stand(h, new ItemStack(Items.NETHER_WART), TestSupport.water(), TestSupport.water(), TestSupport.water());
+        // Cold stand (fuel == 0, blaze powder in slot 4): must NOT consume blaze powder or start timer (§3.5).
+        BrewingStandBlockEntity coldStand = stand(h, new ItemStack(Items.NETHER_WART), TestSupport.water(), TestSupport.water(), TestSupport.water());
+        // Already-primed stand (fuel == 20): must keep Fuel == 20 and never start timer.
+        BlockPos primedPos = STAND.east(2);
+        h.setBlock(primedPos, Blocks.BREWING_STAND);
+        BrewingStandBlockEntity primedStand = (BrewingStandBlockEntity) h.getLevel().getBlockEntity(h.absolutePos(primedPos));
+        for (int i = 0; i < 3; i++) primedStand.setItem(i, TestSupport.water());
+        primedStand.setItem(3, new ItemStack(Items.NETHER_WART));
+        CompoundTag primeTag = primedStand.saveWithoutMetadata();
+        primeTag.putByte("Fuel", (byte) 20);
+        primedStand.load(primeTag);
+
         NonNullList<ItemStack> items = NonNullList.withSize(5, ItemStack.EMPTY);
         for (int i = 0; i < 3; i++) items.set(i, TestSupport.water());
         items.set(3, new ItemStack(Items.NETHER_WART));
         h.assertTrue(ForgeEventFactory.onPotionAttemptBrew(items), "the PotionBrewEvent.Pre backstop cancels a covered brew");
         h.runAfterDelay(60, () -> {
-            CompoundTag tag = state(stand);
-            h.assertTrue(tag.getShort("BrewTime") == 0, "the stand never started its timer");
-            h.assertTrue(tag.getByte("Fuel") == 20, "its fuel charge was loaded but never spent: " + tag.getByte("Fuel"));
-            h.assertTrue(stand.getItem(3).getCount() == 1, "the wart is untouched");
-            for (int i = 0; i < 3; i++) h.assertTrue(PotionUtils.getPotion(stand.getItem(i)) == Potions.WATER, "still water " + i);
+            CompoundTag coldTag = state(coldStand);
+            h.assertTrue(coldTag.getShort("BrewTime") == 0, "cold stand never started its timer");
+            h.assertTrue(coldTag.getByte("Fuel") == 0, "cold stand did not prime blaze powder: " + coldTag.getByte("Fuel"));
+            h.assertTrue(coldStand.getItem(4).is(Items.BLAZE_POWDER) && coldStand.getItem(4).getCount() == 1,
+                    "cold stand blaze powder untouched: " + coldStand.getItem(4));
+            h.assertTrue(coldStand.getItem(3).getCount() == 1, "the wart is untouched");
+            for (int i = 0; i < 3; i++) h.assertTrue(PotionUtils.getPotion(coldStand.getItem(i)) == Potions.WATER, "still water " + i);
+
+            CompoundTag primedAfter = state(primedStand);
+            h.assertTrue(primedAfter.getShort("BrewTime") == 0, "primed stand never started its timer");
+            h.assertTrue(primedAfter.getByte("Fuel") == 20, "primed stand kept all 20 fuel charges: " + primedAfter.getByte("Fuel"));
+            h.assertTrue(primedStand.getItem(3).getCount() == 1, "primed stand wart untouched");
             h.succeed();
         });
     }
@@ -290,6 +308,23 @@ public final class ReplacementModeGameTests {
         PotionSpec canonicalSame = new PotionSpec(Items.SPLASH_POTION, null, PotionSpec.Match.CANONICAL, true);
         h.assertTrue(!canonicalSame.accepts(outWithCustomEffect, potion(Items.POTION, Potions.SWIFTNESS)),
                 "Match.CANONICAL with same=true rejects mutated custom effects");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "replace_covered")
+    public static void nbtDivergentReagentAndUncertainWinnerFailOpenToStand(GameTestHelper h) {
+        // An NBT-variant reagent that produces a different output from Kettle's validated recipe must fail open (§3.5).
+        ItemStack specialSugar = new ItemStack(Items.SUGAR);
+        specialSugar.getOrCreateTag().putBoolean("CustomSpecialVariant", true);
+        ItemStack awkward = potion(Items.POTION, Potions.AWKWARD);
+        ItemStack divergentOutput = potion(Items.POTION, Potions.REGENERATION);
+        var coverage = com.otectus.immersivebrewing.recipe.CoverageIndex.server();
+        PlanIndex.get(h.getLevel().getServer().getRecipeManager());
+        coverage = com.otectus.immersivebrewing.recipe.CoverageIndex.server();
+        h.assertTrue(coverage.coversLive(awkward, new ItemStack(Items.SUGAR), potion(Items.POTION, Potions.SWIFTNESS), false),
+                "plain Awkward + Sugar -> Swiftness is covered");
+        h.assertTrue(!coverage.coversLive(awkward, specialSugar, divergentOutput, false),
+                "NBT-variant Sugar producing divergent Regeneration fails open to the stand");
         h.succeed();
     }
 

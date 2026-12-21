@@ -410,8 +410,7 @@ public final class ClientSmokeTest {
         add("kettle_menu", () -> mc.screen instanceof KettleScreen, () -> shot(mc, "kettle_menu"));
         add("request_plans", ticks(10), () -> askPlanner(kettlePos()));
         add("plan_screen", () -> mc.screen instanceof KettlePlanScreen, () -> shot(mc, "kettle_plans"));
-        add("plan_long_query", ticks(3), () -> ModNetwork.sendToServer(new com.otectus.immersivebrewing.network.packet.CatalogQueryC2S(
-                kettlePos(), 1, "long_swiftness", List.of(), 0, 0, false, 3)));
+        add("plan_long_query", ticks(3), () -> sendSmokeCatalogQuery(kettlePos(), 1, "long_swiftness", 0, 3));
         add("plan_long", () -> mc.screen instanceof KettlePlanScreen p && p.plans().query().equals("long_swiftness")
                 && p.plans().entries().stream().anyMatch(e -> e.output().is(Items.LINGERING_POTION)), () -> {
             reviewPlans = ((KettlePlanScreen) mc.screen).plans();
@@ -421,15 +420,14 @@ public final class ClientSmokeTest {
         add("plan_long_shot", ticks(3), () -> shot(mc, "plans_long"));
         add("plan_long_scroll", ticks(3), () -> VisualChecks.scrollEnd(mc.screen, "detail", checks, "plans_long", true));
         add("plan_long_bottom", ticks(3), () -> shot(mc, "plans_long_bottom"));
-        add("plan_loaded_query", ticks(3), () -> ModNetwork.sendToServer(new com.otectus.immersivebrewing.network.packet.CatalogQueryC2S(
-                kettlePos(), 2, "minecraft:swiftness", List.of(), 1, 0, false, 3)));
+        add("plan_loaded_query", ticks(3), () -> sendSmokeCatalogQuery(kettlePos(), 2, "minecraft:swiftness", 1, 3));
         add("start_brew", () -> mc.screen instanceof KettlePlanScreen p && p.plans().request() == 2 && PlanAccess.swiftness(p) != null, () -> {
             KettlePlanScreen screen = (KettlePlanScreen) mc.screen;
             chosen = PlanAccess.swiftness(screen);
             checks.put("plan_found", chosen != null);
             checks.put("plan_uses_kit", chosen != null && chosen.costs().stream().anyMatch(c -> c.kitGroups() > 0));
             checks.put("plan_fuel_charges", chosen == null ? -1 : chosen.fuelNeeded());
-            if (chosen != null) ModNetwork.sendToServer(new StartBrewC2S(kettlePos(), chosen.key(), 1F, 1F));
+            if (chosen != null) sendSmokeStartBrew(kettlePos(), screen.plans(), chosen.key());
         });
         add("brew_view", () -> mc.screen instanceof WorkshopScreen && workshop(mc, kettlePos()).contains("kettle"), () -> {
             WorkshopArmChecks.verify(mc, checks);
@@ -1760,14 +1758,14 @@ public final class ClientSmokeTest {
             at[0] = base.offset(-6 + n, 4, -2);
             level.setBlock(at[0], net.minecraft.world.level.block.Blocks.GLASS.defaultBlockState(), 3);
         }));
-        add("probe_get_" + name, ticks(10), () -> {
+        add("probe_get_" + name, () -> at[0] != null && (mc.level.getBlockState(at[0]).is(net.minecraft.world.level.block.Blocks.GLASS) || stepTicks >= 20), () -> {
             checks.put("block_sync_" + name, at[0] != null && mc.level.getBlockState(at[0]).is(net.minecraft.world.level.block.Blocks.GLASS));
             server(mc, (level, player) -> level.setBlock(at[0], net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3));
         });
     }
 
-    private static boolean buttonReady(Minecraft mc, String key) {
-        String label = Component.translatable(key).getString();
+    private static boolean buttonReady(Minecraft mc, String key, Object... args) {
+        String label = Component.translatable(key, args).getString();
         return mc.screen != null && mc.screen.children().stream().anyMatch(child -> child instanceof net.minecraft.client.gui.components.Button b
                 && b.visible && b.active && b.getMessage().getString().equals(label));
     }
@@ -1789,8 +1787,7 @@ public final class ClientSmokeTest {
         add("finishing_menu", ticks(10), () -> openMenu(mc, kettlePos()));
         add("finishing_query", () -> mc.screen instanceof KettleScreen, () -> {
             com.otectus.immersivebrewing.client.ClientPacketHandler.plannerAsked();
-            ModNetwork.sendToServer(new com.otectus.immersivebrewing.network.packet.CatalogQueryC2S(kettlePos(), 20, "minecraft:splash_potion",
-                    List.of(), 0, 0, false, 3));
+            sendSmokeCatalogQuery(kettlePos(), 20, "minecraft:splash_potion", 0, 3);
         });
         // The compact layout (GUI 427x320 and smaller) shows Prepare and Finish only on the route page.
         add("finishing_route", () -> mc.screen instanceof KettlePlanScreen p && p.plans().request() == 20 && !p.plans().entries().isEmpty(), () -> {
@@ -1812,7 +1809,7 @@ public final class ClientSmokeTest {
         add("finishing_menu", ticks(5), () -> openMenu(mc, kettlePos()));
         add("finishing_seal", () -> mc.screen instanceof KettleScreen && buttonReady(mc, "screen.immersive_brewing.seal"),
                 () -> checks.put("finish_seal_button", VisualChecks.click(mc.screen, "screen.immersive_brewing.seal")));
-        add("finishing_resume", () -> view(mc, kettlePos()).view().state() == JobState.SEALED,
+        add("finishing_resume", () -> view(mc, kettlePos()).view().state() == JobState.SEALED && buttonReady(mc, "screen.immersive_brewing.resume"),
                 () -> checks.put("finish_resume_button", VisualChecks.click(mc.screen, "screen.immersive_brewing.resume")));
         add("finishing_done", () -> view(mc, kettlePos()).view().state() == null, () -> server(mc, (level, player) -> {
             var kettle = (BrewersKettleBlockEntity) level.getBlockEntity(kettlePos());
@@ -1944,7 +1941,8 @@ public final class ClientSmokeTest {
         add("rack_open", ticks(2), () -> openMenu(mc, pos));
         add("rack_menu", () -> mc.screen instanceof com.otectus.immersivebrewing.client.screen.ApothecaryRackScreen,
                 () -> shot(mc, "apothecary_rack_menu"));
-        add("rack_pack", ticks(2), () -> checks.put("rack_pack_button", VisualChecks.click(mc.screen, "screen.immersive_brewing.rack.pack")));
+        add("rack_pack", () -> buttonReady(mc, "screen.immersive_brewing.rack.confirm_pack", 6),
+                () -> checks.put("rack_pack_button", VisualChecks.click(mc.screen, "screen.immersive_brewing.rack.confirm_pack", 6)));
         add("rack_packed", ticks(8), () -> server(mc, (level, player) -> {
             checks.put("rack_packed_six", com.otectus.immersivebrewing.item.CarrierContents.count(player.getMainHandItem()) == 6);
         }));
@@ -2038,7 +2036,12 @@ public final class ClientSmokeTest {
                     case "kettle" -> mc.screen instanceof KettleScreen;
                     case "alembic" -> mc.screen instanceof com.otectus.immersivebrewing.client.screen.AlembicScreen;
                     default -> mc.screen instanceof com.otectus.immersivebrewing.client.screen.ApothecaryRackScreen;
-                },()->shot(mc,prefix+station+"_menu"));
+                },()->{
+                    shot(mc,prefix+station+"_menu");
+                    if(chosenScale==4&&station.equals("alembic")&&mc.screen instanceof com.otectus.immersivebrewing.client.screen.AlembicScreen alembicScreen) {
+                        VisualChecks.alembicNarrowCheck(mc,alembicScreen,checks);
+                    }
+                });
             }
             add(prefix+"plans",ticks(3),()->{
                 mc.setScreen(new KettlePlanScreen(null,reviewPlans));VisualChecks.longestPlan((KettlePlanScreen)mc.screen);
@@ -2046,6 +2049,7 @@ public final class ClientSmokeTest {
             });
             add(prefix+"plans_shot",ticks(3),()->{
                 VisualChecks.selectedLongestPlan((KettlePlanScreen)mc.screen,checks,prefix+"plans");shot(mc,prefix+"plans");
+                if(chosenScale==4&&mc.screen instanceof KettlePlanScreen planScreen) VisualChecks.planBoundaryResize(mc,planScreen,checks);
             });
         }
         for (String language : List.of("en_us", "es_es", "pt_br", "ru_ru", "zh_cn")) {
@@ -2148,12 +2152,19 @@ public final class ClientSmokeTest {
                         checks.put("carrier_label_localized_" + language, mc.screen.children().stream()
                                 .filter(net.minecraft.client.gui.components.EditBox.class::isInstance)
                                 .map(net.minecraft.client.gui.components.EditBox.class::cast).anyMatch(box -> box.getValue().equals(label)));
+                        VisualChecks.carrierControls((com.otectus.immersivebrewing.client.screen.BatchCarrierScreen) mc.screen, checks, language);
                         shot(mc, language + "_carrier");
                     });
             add("carrier_close_" + language, ticks(2), () -> mc.setScreen(null));
             for (String category : List.of("brewing", "preparation", "distillation", "reclamation")) {
                 add("jei_" + language + "_" + category, ticks(2), () -> VisualJeiPlugin.show(category));
-                add("jei_shot_" + language + "_" + category, ticks(6), () -> shot(mc, language + "_jei_" + category));
+                add("jei_shot_" + language + "_" + category, ticks(6), () -> {
+                    if (language.equals("en_us")) {
+                        checks.put("jei_count_positive_" + category,
+                                com.otectus.immersivebrewing.client.compat.jei.JeiStatus.counts().getOrDefault(category, 0L) > 0L);
+                    }
+                    shot(mc, language + "_jei_" + category);
+                });
                 add("jei_close_" + language + "_" + category, ticks(2), () -> mc.setScreen(null));
             }
         }
@@ -2320,10 +2331,45 @@ public final class ClientSmokeTest {
         checks.put("help_closed_" + screen.game().name().toLowerCase(java.util.Locale.ROOT), !screen.helpShowing());
     }
 
+    static int smokeMenuId(BlockPos pos) {
+        var player = Minecraft.getInstance().player;
+        if (player != null && player.containerMenu instanceof com.otectus.immersivebrewing.menu.StationMenu sm && sm.pos().equals(pos)) {
+            return sm.containerId;
+        }
+        return com.otectus.immersivebrewing.menu.StationMenu.FOCUS_MENU_ID;
+    }
+
+    static int smokeFocusEpoch(int menuId) {
+        return menuId >= 0 ? 0 : com.otectus.immersivebrewing.client.workshop.ClientWorkshop.epoch();
+    }
+
+    static void sendSmokeCatalogQuery(BlockPos pos, int request, String text, int flags, int servings) {
+        int menuId = smokeMenuId(pos);
+        int focusEpoch = smokeFocusEpoch(menuId);
+        ModNetwork.sendToServer(new com.otectus.immersivebrewing.network.packet.CatalogQueryC2S(
+                pos, com.otectus.immersivebrewing.client.ClientPacketHandler.committedSyncEpoch(),
+                menuId, focusEpoch, request, text, List.of(), flags, 0, false, servings));
+    }
+
+    static void sendSmokeStartBrew(BlockPos pos, PlanListS2C plans, com.otectus.immersivebrewing.recipe.PlanKey key) {
+        int menuId = plans.menuId() >= 0 ? plans.menuId() : smokeMenuId(pos);
+        int focusEpoch = menuId >= 0 ? 0 : (plans.focusEpoch() > 0 ? plans.focusEpoch() : smokeFocusEpoch(menuId));
+        ModNetwork.sendToServer(new StartBrewC2S(
+                pos, com.otectus.immersivebrewing.client.ClientPacketHandler.committedSyncEpoch(),
+                menuId, focusEpoch, com.otectus.immersivebrewing.client.ClientPacketHandler.nextClientRequestId(),
+                plans.generation(), key, 1F, 1F));
+    }
+
     /** The planner of the Kettle whose drawer is open, asked for as its button does. */
     static void askPlanner(BlockPos pos) {
         com.otectus.immersivebrewing.client.ClientPacketHandler.plannerAsked();
-        ModNetwork.sendToServer(new StationActionC2S(pos, StationActionC2S.Action.REQUEST_PLANS, 0));
+        int menuId = smokeMenuId(pos);
+        int focusEpoch = smokeFocusEpoch(menuId);
+        var mc = Minecraft.getInstance();
+        java.util.UUID inc = mc.level != null && mc.level.getBlockEntity(pos) instanceof StationBlockEntity st
+                ? st.incarnation() : com.otectus.immersivebrewing.blockentity.StationVisual.NONE;
+        long rev = mc.level != null && mc.level.getBlockEntity(pos) instanceof StationBlockEntity st ? st.stateRevision() : -1L;
+        ModNetwork.sendToServer(new StationActionC2S(pos, menuId, focusEpoch, inc, rev, StationActionC2S.Action.REQUEST_PLANS, 0));
     }
 
     private static void openMenu(Minecraft mc, BlockPos pos) {

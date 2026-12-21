@@ -1,12 +1,12 @@
 {
  "note": "Written by tools/generate_sounds.py --write or --lock; never edit by hand.",
- "encodedWith": "kept: the shipped files, each checked to decode as its own source (ffmpeg version n9.1 Copyright (c) 2000-2026 the FFmpeg developers)",
+ "encodedWith": "ffmpeg version n9.1 Copyright (c) 2000-2026 the FFmpeg developers",
  "block": 2048,
  "sounds": {
   "alembic/drop": {
    "samples": 7056,
    "pcmSha256": "0c02c9978cf43acb34429cf3eae580cc29674180dbc1fffe8bb66fffb3452cb0",
-   "oggSha256": "8cc6ca634d35489ec952438f96292ae0099fe76d6ebc11be6a81492d190ef651",
+   "oggSha256": "4e91226f25550bd03070ef7dd1321d7ad0562ac8bc5e5111d0b0568d042056e9",
    "fingerprint": [
     [
      0.18324225750213155,
@@ -29,7 +29,7 @@
   "alembic/drop_2": {
    "samples": 7056,
    "pcmSha256": "410ad58d02350dddeb6b3a64187ca87d0be3ddeb6394a03c55b24f687e3406ec",
-   "oggSha256": "d02285f1a90159d4e3ddec35532a3ab2048caaf74952a38a83a1d05704b8f8b4",
+   "oggSha256": "63d707e4398583212a67eb20b48794b66b9dbfb0ef05babf4ece3a47b6d76712",
    "fingerprint": [
     [
      0.18353359545581435,
@@ -52,7 +52,7 @@
   "alembic/drop_3": {
    "samples": 7056,
    "pcmSha256": "3ed66a8a0d6b755a87724fd07a166cf09736777d844c2a4840e8c4c4507414a3",
-   "oggSha256": "961716af1853b1d56fc3ee536247b7b1c168c77d23f7af0c74b6cda4ee4b4323",
+   "oggSha256": "0b19857cf11d0ad3474074717b47440353315e1bcec9e651c125f59a8439c020",
    "fingerprint": [
     [
      0.1832561990719149,
@@ -75,7 +75,7 @@
   "alembic/receiver": {
    "samples": 9702,
    "pcmSha256": "03edba43f4376bb3bfdf4a0ad8c5473ee47436c9b1505c5b370ce973081792f1",
-   "oggSha256": "5620a5f853ab8dc769c8bfc52f00730df19cb92e26f3f6d4a31d500fdbffbda9",
+   "oggSha256": "4dc054e77adb6efbaad363fda7261aa3ecd4e98708a65ec8f2b154a1c55ae423",
    "fingerprint": [
     [
      0.18786270190395984,
@@ -102,7 +102,7 @@
   "alembic/valve": {
    "samples": 11025,
    "pcmSha256": "6ec006b1c5430cfe1c00c9c89d9ee85869d45226e5d157946c1fa07c1b24d384",
-   "oggSha256": "5e2c7bb822fd563f13e37b0ee940e43c8bc3d7dfcdc2af9b7279f4610012e277",
+   "oggSha256": "0251a2ce97db00152160e47b5aef199b02434f9c064c9a3b5a013912ef4b9450",
    "fingerprint": [
     [
      0.08290653036168039,
@@ -133,7 +133,7 @@
   "bottle/clink": {
    "samples": 15876,
    "pcmSha256": "32c76a8ba5ec861b110f6b0181b76ae062fb99818ed39069637298f2d4fd416e",
-   "oggSha256": "35a475f430debceb7e34557fe03284bfec59e43d5e93e7bb204d6c72867cd45f",
+   "oggSha256": "f71a8c15f8b832081df4e81eb6e9257e7dd9ac418cf58ab7a71a042e6976cdfe",
    "fingerprint": [
     [
      0.2105953279304883,
@@ -172,7 +172,7 @@
   "bottle/clink_2": {
    "samples": 15876,
    "pcmSha256": "e9ceb32786fb2c086df0ae0760e2cf002b449c4f948d407d09d0e97637f239f4",
-   "oggSha256": "5fbebd2d923bc3bb0310fb86c8b6cebb1e3f394a612716d29b201eaf1cba2f12",
+   "oggSha256": "5ac165d7340638a67c72d161a2edc3de818aee7aae88dbc8912cfbd12af51acc",
    "fingerprint": [
     [
      0.2097934530395881,
@@ -211,7 +211,7 @@
   "bottle/clink_3": {
    "samples": 15876,
    "pcmSha256": "da7d4a8d887fbe4df6f6f2e3c4b6e88f681453699586bba7808926c4ad20037b",
-   "oggSha256": "7bed8f2e64913eb2e66b7fbbfc542d6da69a54b08da2b85e8c3463f2dc593d53",
+   "oggSha256": "b36c9b94f186e7c69f4d67a22e6e8a19975effb7994c1bfc970ac7ae7d745aca",
    "fingerprint": [
     [
      0.2052398944564406,
@@ -250,7 +250,7 @@
   "bottle/fill": {
    "samples": 24255,
    "pcmSha256": "34beb4aa984d4c02f0414b5ac043a588253a7b54b3b34dbff8a1230c6ced7edb",
-   "oggSha256": "c8adccbea0647ed0b5a793ebed709c08e42af6ac0e967f93da4afdb5350e53fe",
+   "oggSha256": "11b9f9f423b18ae80d1a268263fa3944e108af0c951e3edeca9de5844e5bffb7",
    "fingerprint": [
     [
      0.1136948047011556,
@@ -305,7 +305,7 @@
   "brew/complete": {
    "samples": 39690,
    "pcmSha256": "7c3dd6a171a90d6d354d804af121c5cd341275e49f9f95736a9d4985de6d9b9b",
-   "oggSha256": "87152a172e7ba1a92b9b895b55d59c7e4bc7b06b061ca692e04ddfa3f62c8626",
+   "oggSha256": "c8d6f7d83fcb08aaf31c859ca4e963d7b1f1ab83dbb313396955c1be73af5bdd",
    "fingerprint": [
     [
      0.165532549456946,
@@ -392,7 +392,7 @@
   "cue/ready": {
    "samples": 13230,
    "pcmSha256": "b29737c3583ab6158810cdfe0fd5c9664d5eeee32fd74248d9bbde3f2e0447f9",
-   "oggSha256": "96e282d11bfa7f512f2dba80951dd57c5c13ece5a4a3aafa2fb6ee015167c883",
+   "oggSha256": "c24f55e4a9d0e9f51cb34a9d1fb719c9b0a1b6be92f1229a7648935ffe1a8839",
    "fingerprint": [
     [
      0.18312098572293936,
@@ -427,7 +427,7 @@
   "cue/warning": {
    "samples": 18522,
    "pcmSha256": "f5c430b7ffecb0ab5a1554920318c7d720eb3d536e4ae8bf246ac582bd734e3e",
-   "oggSha256": "2166188def2ca63ee74a14b62b1bf13892be4cdf558196c25b7d619e90439947",
+   "oggSha256": "5b0296ced3edecaf2007b1b261a84e7ffe94929cee18ac357eb5c00ef8cc4fa8",
    "fingerprint": [
     [
      0.24018746123938847,
@@ -474,7 +474,7 @@
   "kettle/add": {
    "samples": 13230,
    "pcmSha256": "dc702e417ddeaacca8603cbcc9a17b2526157e58dd798759975bbe85c3ab7c2d",
-   "oggSha256": "39a01549e3e58035ecce91880ddeb098e3ccbba6a5805e0764c1f7e34ebfa349",
+   "oggSha256": "9cec2514578e63e73549360cf6861fd3883173c0e11ea4957abeb8e27a3b9ee5",
    "fingerprint": [
     [
      0.2622133524515292,
@@ -509,7 +509,7 @@
   "kettle/boil": {
    "samples": 88200,
    "pcmSha256": "47ed16dcf5911ac2bfe7c7d24ce415b2d8baa60f7712ca73f39ed857aef3f23f",
-   "oggSha256": "f8366a088ad6a5f24d3be277cf1642ea60c2e92f4b59c0e4022a35efdff9e55b",
+   "oggSha256": "68f62eb5a4ffa1040b5d511c9e47b66a0880fb72189b52920de90f329b453623",
    "fingerprint": [
     [
      0.08329087908101247,
@@ -692,7 +692,7 @@
   "kettle/foam": {
    "samples": 26460,
    "pcmSha256": "e42648e6530a58b1186c388322859a3511f43c9b75821e8c917cf4b90aae2af5",
-   "oggSha256": "95fd412c9c457852e9c8db764fca54177e2001ee7d13ec13a247aa77c6c4be29",
+   "oggSha256": "4942f4f8376646574a56d1d27f53a21aea07631796a3bd7eed8c65d2fd45568f",
    "fingerprint": [
     [
      0.0427036512475794,
@@ -751,7 +751,7 @@
   "kettle/pour": {
    "samples": 30869,
    "pcmSha256": "53929cd4cb0c6336b09ac5d7f30ea0063265abbe43364f4d7990c134fb6fdc7f",
-   "oggSha256": "58a42b233dc01c71133b5ebb8dee48099d418f03a66190532988ec0e7f1f5b23",
+   "oggSha256": "ccdf545b4464351ca95d0ee827943aa3cbee6c6b98586c929a1aa3254206d281",
    "fingerprint": [
     [
      0.08306276459071409,
@@ -819,10 +819,49 @@
     ]
    ]
   },
+  "kettle/settle": {
+   "samples": 15434,
+   "pcmSha256": "c5bbe2756becc7c1b789cc66aa4beefd8856bdd72c26452afc94da5eb38b63c2",
+   "oggSha256": "796a3fdd22d0d3c7d248ca8ca88411af1a901cb36931b1099da82fc36779d33d",
+   "fingerprint": [
+    [
+     0.1759105999587024,
+     1365.0478752178428
+    ],
+    [
+     0.11019438049169468,
+     1239.3377938128704
+    ],
+    [
+     0.06750452863890669,
+     1149.7443640335102
+    ],
+    [
+     0.0425022418617882,
+     1086.0809148087335
+    ],
+    [
+     0.026797484845381248,
+     1041.014689338202
+    ],
+    [
+     0.014156936561966624,
+     1009.7119955599293
+    ],
+    [
+     0.004845152638902535,
+     986.8167931964176
+    ],
+    [
+     0.0009810328488668901,
+     977.2331420726701
+    ]
+   ]
+  },
   "kettle/simmer": {
    "samples": 88200,
    "pcmSha256": "527177f66dc1b771997be704f5768527c58cb9a240c6779b1e434ded95dc1a2e",
-   "oggSha256": "01eb648ca96887acb7c250321fd54a592f4f391ff40ac26f030d47861c205abc",
+   "oggSha256": "20cfb04f7358cabe108945768804ffc41cadbee479438ab2219496f3e8011eee",
    "fingerprint": [
     [
      0.1329648385869013,
@@ -1005,7 +1044,7 @@
   "kettle/swirl": {
    "samples": 88200,
    "pcmSha256": "fb13488bcce74f3fbb6cdb247e250d510c76807857cdace67fe653cd93608aca",
-   "oggSha256": "835d7b60d10c21fa78b79530bb0ad48cce4074836a0a9776869d36ca84c5b841",
+   "oggSha256": "9e997f14c38e6ea7e954ca76ae526cc586758d8f9c8f7046abd066f9a7c82325",
    "fingerprint": [
     [
      0.07947305597062654,
@@ -1188,7 +1227,7 @@
   "mortar/crush": {
    "samples": 12348,
    "pcmSha256": "5fec65d02d30b81c7711eb92ec536fd570b7b42cc88b5a6bed243492f8aa2f5d",
-   "oggSha256": "a29524f910a2aa0e24fb374f8da0923a040ebe568766b30b98621702199d7ff0",
+   "oggSha256": "6b891df4ddce64b06e18b17bd3b79ab3944b4bb7913eb065de1e31090b17726f",
    "fingerprint": [
     [
      0.0,
@@ -1223,7 +1262,7 @@
   "mortar/crush_2": {
    "samples": 12348,
    "pcmSha256": "636a67952fa9977c2dd27d9ce1017e7b1dd790eb7ebe6eca881964cb0ce4cfca",
-   "oggSha256": "1a53c3af24eb5e6f596e56d4611ed988be8723e14a5aebc467cb8f3813a1b4d7",
+   "oggSha256": "78b496322d753cf4fd4f0c392eadb72da98624703e34eaa0e195ec89838bc601",
    "fingerprint": [
     [
      0.09865348177938581,
@@ -1258,7 +1297,7 @@
   "mortar/crush_3": {
    "samples": 12348,
    "pcmSha256": "adb76ca6667babf4055a901f432c656bcfea1bb440d59fd7abcef6adf19db78c",
-   "oggSha256": "73a36201ad729a9bae4ca5aec074c91392b2d7667f773a81abfe8101d0fb2853",
+   "oggSha256": "1c5086743621bfb3f068744deeba1fad519deafaa4dfeceaa642c9897e4b4a67",
    "fingerprint": [
     [
      0.0,
@@ -1293,7 +1332,7 @@
   "mortar/grind": {
    "samples": 14112,
    "pcmSha256": "2341e204749908ab26077d05077dcd8afd95afe5af2fc16ed9523c935fcbdb8f",
-   "oggSha256": "8809a0e297673ace47291d4e1822f3714d9707a37d666ca80abee29f0b35d27e",
+   "oggSha256": "dbc4d24eb2ef75c561f165ea9bbee77ae3bbb089df9579b74450b3719981c581",
    "fingerprint": [
     [
      0.06390230004964328,
@@ -1328,7 +1367,7 @@
   "mortar/grind_2": {
    "samples": 14112,
    "pcmSha256": "983b10428d24ea4b0f973e2f7c62e3af7597eed94eb1fcbaa8fefa864654f0e0",
-   "oggSha256": "b94ab094e76bef864b859dd86623a1c3fc844868deac889bc6e99cc39bcf9924",
+   "oggSha256": "0696b4e81f250b38b809576d5a4a75e015daead77a99cb57cc58076a25206126",
    "fingerprint": [
     [
      0.053994856844323875,
@@ -1363,7 +1402,7 @@
   "mortar/grind_3": {
    "samples": 14112,
    "pcmSha256": "2078db3555684d4513b47038ae237fa473ce74f8571d9a6ea7c37414d1dd7886",
-   "oggSha256": "56609bacdb120701f725d17c3693beefe936081d2c3af335209d6a7114298a57",
+   "oggSha256": "8fbbf485ddbd37432c399e75c1b190a8be5514f11d5640a3cdef9f8a3cf19c03",
    "fingerprint": [
     [
      0.05807527459790738,
@@ -1398,7 +1437,7 @@
   "mortar/lift": {
    "samples": 6174,
    "pcmSha256": "a111b29f25fe753ccd1a81d761900532a964bb90880bf5aedd521321714ef97b",
-   "oggSha256": "044d8aa7d9d1084c54372bec1b4bfeb08b192224eb52cd3a414e6bb9ef22a962",
+   "oggSha256": "97caeca1d59bc13843c48cf533414fa564f8c716426f29cdce03b36239068a22",
    "fingerprint": [
     [
      0.189563565612559,
@@ -1421,7 +1460,7 @@
   "mortar/mash": {
    "samples": 11466,
    "pcmSha256": "e964cdc489006f3fbc67b6fc8e363784f2a37f75b99d1f18aba4a10b0119dce8",
-   "oggSha256": "64985e8e97c315338a62715f60068f29fdb9c1b451e0690390b13c522f7ec915",
+   "oggSha256": "f04d81947c52968867ba5e1216177a2f57cd921d6031fbafcb096a35090c6180",
    "fingerprint": [
     [
      0.16481290183742797,
@@ -1446,6 +1485,29 @@
     [
      0.01596929600446509,
      5968.543201980698
+    ]
+   ]
+  },
+  "mortar/scrape": {
+   "samples": 7938,
+   "pcmSha256": "e852672d29f7db149b7bb12e8ad23afca6eff8f9f41fbe7ad3c63d020a6c3316",
+   "oggSha256": "370bc33cf1b896434b1981e782632eb8aa1b94583094ec8a7fb759b8d04f4b6f",
+   "fingerprint": [
+    [
+     0.11340753952472334,
+     8080.350066751029
+    ],
+    [
+     0.11259485140712992,
+     8347.079907400439
+    ],
+    [
+     0.11391138085526145,
+     8288.180465315821
+    ],
+    [
+     0.04185755780016368,
+     8483.524934060408
     ]
    ]
   }

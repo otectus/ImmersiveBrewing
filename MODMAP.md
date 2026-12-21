@@ -8,6 +8,7 @@ Machine-generated map of this mod. Read this first when picking the project up.
 
 | | |
 |---|---|
+| Loader | forge-1.20.1 |
 | Minecraft | 1.20.1 |
 | Forge | 47.4.23 |
 | Java | 17 |
@@ -25,10 +26,11 @@ com.otectus.immersivebrewing                         1 file
 com.otectus.immersivebrewing.advancement             3 files
 com.otectus.immersivebrewing.api                     6 files
 com.otectus.immersivebrewing.api.event               4 files
-com.otectus.immersivebrewing.batch                   5 files
+com.otectus.immersivebrewing.batch                   6 files
 com.otectus.immersivebrewing.block                   6 files
-com.otectus.immersivebrewing.blockentity             14 files
+com.otectus.immersivebrewing.blockentity             15 files
 com.otectus.immersivebrewing.client                  11 files
+com.otectus.immersivebrewing.client.compat           1 file
 com.otectus.immersivebrewing.client.compat.jei       9 files
 com.otectus.immersivebrewing.client.compat.ponder    9 files
 com.otectus.immersivebrewing.client.guide            19 files
@@ -38,13 +40,13 @@ com.otectus.immersivebrewing.client.presentation     13 files
 com.otectus.immersivebrewing.client.presentation.anim 4 files
 com.otectus.immersivebrewing.client.presentation.geo 4 files
 com.otectus.immersivebrewing.client.render           9 files
-com.otectus.immersivebrewing.client.screen           17 files
+com.otectus.immersivebrewing.client.screen           18 files
 com.otectus.immersivebrewing.client.sound            2 files
 com.otectus.immersivebrewing.client.tutorial         1 file
 com.otectus.immersivebrewing.client.workshop         10 files
 com.otectus.immersivebrewing.command                 1 file
 com.otectus.immersivebrewing.compat.jade             1 file
-com.otectus.immersivebrewing.config                  4 files
+com.otectus.immersivebrewing.config                  5 files
 com.otectus.immersivebrewing.data                    10 files
 com.otectus.immersivebrewing.event                   6 files
 com.otectus.immersivebrewing.guide                   2 files
@@ -60,17 +62,17 @@ com.otectus.immersivebrewing.minigame.distillation   4 files
 com.otectus.immersivebrewing.minigame.preparation    5 files
 com.otectus.immersivebrewing.mixin                   8 files
 com.otectus.immersivebrewing.mixin.compat            1 file
-com.otectus.immersivebrewing.network                 1 file
-com.otectus.immersivebrewing.network.packet          33 files
+com.otectus.immersivebrewing.network                 3 files
+com.otectus.immersivebrewing.network.packet          36 files
 com.otectus.immersivebrewing.potion                  6 files
 com.otectus.immersivebrewing.recipe                  16 files
 com.otectus.immersivebrewing.recipe.adapter          3 files
 com.otectus.immersivebrewing.registry                10 files
 com.otectus.immersivebrewing.session                 5 files
-com.otectus.immersivebrewing.workshop                21 files
+com.otectus.immersivebrewing.workshop                22 files
 ```
 
-## Registered content (47 entries)
+## Registered content (56 entries)
 
 ### Blocks (4)
 
@@ -122,7 +124,7 @@ com.otectus.immersivebrewing.workshop                21 files
 |---|---|---|---|
 | `main` | `MAIN` | `CreativeModeTab` | src/main/java/com/otectus/immersivebrewing/registry/ModCreativeTabs.java |
 
-### Sounds (18)
+### Sounds (20)
 
 | id | field | type | declared in |
 |---|---|---|---|
@@ -138,12 +140,26 @@ com.otectus.immersivebrewing.workshop                21 files
 | `kettle.boil` | `KETTLE_BOIL` | `SoundEvent` | src/main/java/com/otectus/immersivebrewing/registry/ModSounds.java |
 | `kettle.foam` | `FOAM_HISS` | `SoundEvent` | src/main/java/com/otectus/immersivebrewing/registry/ModSounds.java |
 | `kettle.pour` | `KETTLE_POUR` | `SoundEvent` | src/main/java/com/otectus/immersivebrewing/registry/ModSounds.java |
+| `kettle.settle` | `KETTLE_SETTLE` | `SoundEvent` | src/main/java/com/otectus/immersivebrewing/registry/ModSounds.java |
 | `kettle.simmer` | `KETTLE_SIMMER` | `SoundEvent` | src/main/java/com/otectus/immersivebrewing/registry/ModSounds.java |
 | `kettle.swirl` | `PADDLE_SWIRL` | `SoundEvent` | src/main/java/com/otectus/immersivebrewing/registry/ModSounds.java |
 | `mortar.crush` | `MORTAR_CRUSH` | `SoundEvent` | src/main/java/com/otectus/immersivebrewing/registry/ModSounds.java |
 | `mortar.grind` | `MORTAR_GRIND` | `SoundEvent` | src/main/java/com/otectus/immersivebrewing/registry/ModSounds.java |
 | `mortar.lift` | `PESTLE_LIFT` | `SoundEvent` | src/main/java/com/otectus/immersivebrewing/registry/ModSounds.java |
 | `mortar.mash` | `MORTAR_MASH` | `SoundEvent` | src/main/java/com/otectus/immersivebrewing/registry/ModSounds.java |
+| `mortar.scrape` | `MORTAR_SCRAPE` | `SoundEvent` | src/main/java/com/otectus/immersivebrewing/registry/ModSounds.java |
+
+### Particles (7)
+
+| id | field | type | declared in |
+|---|---|---|---|
+| `bubble` | `BUBBLE` | `SimpleParticleType` | src/main/java/com/otectus/immersivebrewing/registry/ModParticles.java |
+| `chip` | `CHIP` | `SimpleParticleType` | src/main/java/com/otectus/immersivebrewing/registry/ModParticles.java |
+| `droplet` | `DROPLET` | `SimpleParticleType` | src/main/java/com/otectus/immersivebrewing/registry/ModParticles.java |
+| `dust` | `DUST` | `SimpleParticleType` | src/main/java/com/otectus/immersivebrewing/registry/ModParticles.java |
+| `ember` | `EMBER` | `SimpleParticleType` | src/main/java/com/otectus/immersivebrewing/registry/ModParticles.java |
+| `glint` | `GLINT` | `SimpleParticleType` | src/main/java/com/otectus/immersivebrewing/registry/ModParticles.java |
+| `steam` | `STEAM` | `SimpleParticleType` | src/main/java/com/otectus/immersivebrewing/registry/ModParticles.java |
 
 ### Recipe serializers (4)
 
@@ -165,11 +181,11 @@ _No datagen providers detected — assets and data JSON are hand-written._
 | blockstates | 4 |
 | block models | 8 |
 | item models | 12 |
-| block textures | 25 |
+| block textures | 24 |
 | item textures | 8 |
 | recipes | 11 |
 | block loot tables | 4 |
-| block tags | 2 |
+| block tags | 0 |
 | item tags | 4 |
 | biome modifiers | 0 |
 | lang files | en_us.json, es_es.json, pt_br.json, ru_ru.json, zh_cn.json |
@@ -185,12 +201,22 @@ Run `check_mod.py` for a full consistency check (missing models, lang keys, text
 
 
 
+
 ## Current focus
 
-1.4.2 (Protocol `9`, unchanged) is a fix release (`CHANGELOG.md`):
-- Part highlight: `ClientWorkshop.renderOutlines` draws corner brackets (full outlines with `largeMarkers`) through `RenderType.lines()` and flushes each batch inside `AFTER_TRANSLUCENT_BLOCKS`; the optional `workshop.partFill` tint is skipped while `client/compat/ShaderCompat` (reflection on Iris's `IrisApi`) reports an active shader pack.
-- Opaque apparatus geometry uses `RenderBits.opaque()` (`Sheets.cutoutBlockSheet()`, a fixed buffer; lit by the entity shader, so no baked face shading); surface quads (`RenderBits.uvTop`, `WorkshopRenderBits.translucentSheetTop`) replace the meniscus and depth-cue boxes.
-- `WorkshopParts`: Kettle burner/fuel/lid and Alembic mode volumes re-aligned with the 1.4.0 models (ids unchanged).
+1.5.0 (Protocol `10`, `ModNetwork.VERSION = "10"`, 36 packets IDs `0..35`) is a major reliability, configurability, presentation, and UX update (`CHANGELOG.md`):
+- **Transactions, persistence & exact recovery:** `blockentity/OutputPlacement` and `batch/LedgerValidation` guard Kettle finishing, Mortar packaging, and Alembic purification/reclamation with atomic destination checks, pending-output recovery (`no_room`/`output_blocked`, never floor drops), and bounded `blockingSlot` diagnostics. Versioned physical payloads (`KettleProcess` v3, `MortarProcess` v2, `AlembicProcess` v2, `FinishingProcess` v1) preserve all 1.0–1.4.4 worlds and unknown newer schemas.
+- **Wire safety & strict contexts:** `network/DisplayStacks` (exact `item + full NBT` keys, count-1 icons with VarInt totals, `omittedKinds`/`omittedUnits` past 32 rows, 4 KiB display shortening), `RequestDefinitionsC2S`, `RackTransferC2S`, `RackPreviewS2C`, dimension-prefixed `StationVisualS2C` carrying monotonic `stateRevision`, and strict `menuId` + `focusEpoch` + `incarnation` + `stateRevision` enforcement across station, planner, batch, and rack packets.
+- **Expanded 109-key config & `EffectivePolicy` v1:** 54 server (`[workshop].*`, `[alembic].*`, `[reagents].rejectInvalidReload`), 4 common (`integrations.curios`), and 51 client (`display.{planLayout,inspectionMode,liquidMotion,steamDensity,readyGlint,practiceTips,practiceSummarySeconds}`, `sound.{loopVolume,warningVolume}`) keys, all defaulting to 1.4.4 behavior. `workshop/WorkshopTuning` applies live tuning identically to production stations and Practice; `data/BuiltInCompatOwnership` (`1,368` ownership records across `35` modules, including 7 dual-owner `apothecary` + `irons_spellbooks` files) scopes `[reagents]` toggles cleanly without affecting user datapacks.
+- **Storage, Curios & Stand coverage:** Preview-before-commit Rack transfers with shelf mismatch diagnostics and live reservation checks, duplicate/nested-carrier guards, safe 24-bit color splits, strict `integrations.curios` restart toggle, and live-registry `recipe/CoverageIndex` + `BrewingStandBlockEntityMixin` + `PotionBrewEvent.Pre` stand coverage.
+- **Authored art, strict lint & unified effects:** Authored 128×64 sheets, models, and GeckoLib rigs for Mortar (`station_mortar.png`) and Rack (`station_rack.png`), 8 authored 16×16 item sprites, `kettle.settle` and `mortar.scrape` sounds (20 total sound events), `client/presentation/BrewingPalette` (zero raw hex literals in renderers), `StationParticles.claim` budgets, `tools/art_ownership.py`, `tools/verify_brewing_assets.py`, `0`-finding full `lint_art.py`, and exact JAR byte parity in `tools/check_release.py`.
+- **Responsive UI, guidance, Practice & JEI:** Pure `client/screen/PlanLayout` (`AUTO`/`COMPACT`/`WIDE`, bottom-first, scrollable short settings, `<180×120` resize notice), rebuilt `AlembicScreen` (single-revision `refreshActions`, narrow `<312 px` compare page masking slots), `BatchCarrierScreen` label-embedded advance toggle + narrated mismatch counts, `ApothecaryRackScreen` conflict/destination cues + translucent filter ghosts, `StationSummary` + ordered rest blockers (`rest_heat` → `rest_motion` → `rest_trouble`), `StationInspection` (`AUTO`/`ALWAYS`/`OFF` auto-suppressing for Jade/TOP/WTHIT), 20-tick notice coalescing, hardened `PracticeBench` (600-tick pending timeout, interruption cleanup, tips, retry, productive parity), and coalesced JEI integration with `addRichTooltipCallback`.
+- **Tests & coverage:** 220 unit tests (`PlanLayoutTest`, `ProtocolTenCodecTest`, `WorkshopTuningTest`, `BuiltInCompatOwnershipTest`, `GuidedPracticeTest`, `CloseUpWorkshopTest`, etc.), 222 GameTests (32 active kettles + 8 observers median `73 µs` / p95 `843 µs`), 1,809 keys across all 5 maintained locales (`en_us`, `es_es`, `pt_br`, `ru_ru`, `zh_cn`), and full 14-variant client smoke matrix.
+
+1.4.4 / 1.4.3 / 1.4.2 (Protocol `9`) fix releases (`CHANGELOG.md`):
+- 1.4.4: eliminated coplanar face Z-fighting across station block models (`alembic`, `apothecary_mortar`, `apothecary_mortar_item`, `apothecary_rack`, `brewers_kettle`, `brewers_kettle_lit`).
+- 1.4.3: fixed Brewer's Kettle firebox ember glow layering behind the grate.
+- 1.4.2: `ClientWorkshop.renderOutlines` corner brackets (skipping `workshop.partFill` under active Iris/Oculus shaders via `client/compat/ShaderCompat`), `RenderBits.opaque()` / `uvTop` / `WorkshopRenderBits.translucentSheetTop`, and `WorkshopParts` hover volume alignment.
 
 1.4.1 (Protocol `9`) adds operator `[reagents]` config mappings, first-class custom reaction families, extended potion-mod compatibility across 30+ mods, and Curios Batch Carrier integration:
 - `ReactionFamilyDefinition` (`data/<ns>/immersive_brewing/reaction_families/*.json`): datapack reaction curves, bounded heat/agitation/settling tuning, cues, and client fallbacks synced over `DefinitionsSyncS2C`. Active Kettle jobs snapshot non-default or modified families into `familySpec`.
@@ -269,10 +295,12 @@ Earlier history (`CHANGELOG.md` & `docs/COMPATIBILITY.md`):
   recorded journeys.
 - [ ] 1.3.0: body poses under latency, Ponder with Create installed, native-language review of the book and lessons.
 - [x] 1.4.0: Diegesis removal (`WorkshopCamera` sole host, protocol 8, production matrix verified).
+- [x] 1.5.0: Protocol 10, `EffectivePolicy` v1, 109-key config + live `WorkshopTuning`, atomic `OutputPlacement`/`LedgerValidation`, authored Mortar/Rack/8 item sprites/2 sounds & `0`-finding full art lint, pure `PlanLayout` & narrow screens, hardened Practice & JEI.
 - [ ] Later content (spec 30): herb drying, poultices, coatings, fermentation, alchemist jewelry.
 
 ## Decisions
 
+- 1.5.0: Protocol `10` (`ModNetwork.VERSION = "10"`) carries `EffectivePolicy` v1, `DisplayStacks`, `RackPreviewS2C`/`RackTransferC2S`, `RequestDefinitionsC2S`, and `stateRevision` on `StationVisualS2C` + `WorkshopSnapshotS2C` + update tags (monotonically tracked per incarnation so rapid UI transitions like `SEAL -> RESUME` never race against a stale client revision). All 1.5.0 config additions default to 1.4.4 behavior; `art/authored_manifest.json` + `tools/art_ownership.py` + `tools/verify_brewing_assets.py` enforce zero-finding full art lint and exact JAR byte parity.
 - 1.4.0: Diegesis integration removed completely (ADR-8); `WorkshopCamera` + `WorkshopScreen` present all views, and `THIRD-PARTY-MIT.txt` covers `CameraMixin` and `SeeThroughItems`.
 - 1.2: new work is hands-on at the apparatus; the 1.1 minigame sessions only finish batches saved by 1.1
   (`LEGACY_RESUME`). Brewing owns `WorkshopParts`/`WorkshopGeometry` and `client/workshop` for picking, navigation, and camera (ADR-5/ADR-8).

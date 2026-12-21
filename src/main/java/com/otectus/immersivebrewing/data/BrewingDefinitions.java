@@ -70,10 +70,19 @@ public record BrewingDefinitions(int generation, List<ReagentProfile> reagentPro
         clientChanged.run();
     }
 
+    /** Activates client definitions without firing listeners (used by atomic pair commit before a single notification). */
+    public static void activateClientQuiet(BrewingDefinitions defs) {
+        client = defs;
+    }
+
     /** Resets the client copy on disconnect, so a later single-player world never sees a server's data. */
     public static void resetClient() {
         client = EMPTY;
         clientChanged.run();
+    }
+
+    public static void resetClientQuiet() {
+        client = EMPTY;
     }
 
     /**

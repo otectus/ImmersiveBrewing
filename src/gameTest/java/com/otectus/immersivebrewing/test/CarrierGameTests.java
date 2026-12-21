@@ -218,7 +218,7 @@ public final class CarrierGameTests {
         try {
             for (int rgb : presetColors) {
                 boolean applied = new com.otectus.immersivebrewing.network.packet.CarrierSettingsC2S(
-                        com.otectus.immersivebrewing.network.packet.CarrierSettingsC2S.Action.SET_COLOR, rgb | 0xFF000000, "").apply(player);
+                        1, com.otectus.immersivebrewing.network.packet.CarrierSettingsC2S.Action.SET_COLOR, rgb | 0xFF000000, "").apply(player);
                 h.assertTrue(applied, "SET_COLOR applied for 0x" + Integer.toHexString(rgb));
                 menu.broadcastChanges();
                 for (int i = 0; i < menu.containerDataCount(); i++) {
@@ -228,7 +228,7 @@ public final class CarrierGameTests {
                         + Integer.toHexString(rgb) + ", got 0x" + Integer.toHexString(menu.labelColor()));
             }
             new com.otectus.immersivebrewing.network.packet.CarrierSettingsC2S(
-                    com.otectus.immersivebrewing.network.packet.CarrierSettingsC2S.Action.SET_COLOR, 0xFF123456, "").apply(player);
+                    1, com.otectus.immersivebrewing.network.packet.CarrierSettingsC2S.Action.SET_COLOR, 0xFF123456, "").apply(player);
             menu.broadcastChanges();
             for (int i = 0; i < menu.containerDataCount(); i++) {
                 menu.setData(i, (short) menu.containerData(i));
@@ -236,6 +236,111 @@ public final class CarrierGameTests {
             h.assertTrue(menu.labelColor() == 0x123456, "arbitrary 24-bit color masked to 0xFFFFFF and preserved");
         } finally {
             player.containerMenu = player.inventoryMenu;
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void detachedMenuExternalMutationAndCorruptCarrierStaySafe(GameTestHelper h) {
+        FakePlayer player = TestSupport.player(h, "CarrierSafe");
+        ItemStack held = carrier();
+        ItemStack swift = gradedSwiftness("Orig");
+        List<ItemStack> init = CarrierContents.read(held);
+        init.set(0, swift.copy());
+        CarrierContents.write(held, init);
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, held);
+        var menu = new com.otectus.immersivebrewing.menu.BatchCarrierMenu(2, player.getInventory(), net.minecraft.world.InteractionHand.MAIN_HAND);
+        player.containerMenu = menu;
+        try {
+            // Equip from same open carrier is blocked (§3.4).
+            h.assertTrue(BatchCarrierItem.equipSelected(player, net.minecraft.world.InteractionHand.MAIN_HAND) == BatchCarrierItem.EquipResult.BUSY,
+                    "equipSelected blocked while carrier menu is open for that stack");
+
+            // External concurrent mutation invalidates the menu; closing must NOT overwrite the external edit (P0-2).
+            ItemStack external = gradedSwiftness("External");
+            List<ItemStack> extList = CarrierContents.read(held);
+            extList.set(1, external.copy());
+            CarrierContents.write(held, extList);
+            h.assertTrue(!menu.stillValid(player), "external contents mutation invalidates menu");
+            menu.removed(player);
+            h.assertTrue(ItemStack.matches(CarrierContents.read(held).get(1), external),
+                    "closing invalidated menu never overwrote external mutation");
+
+            // Replacing carrier in hand with another carrier invalidates a fresh menu.
+            ItemStack second = carrier();
+            var menu2 = new com.otectus.immersivebrewing.menu.BatchCarrierMenu(3, player.getInventory(), net.minecraft.world.InteractionHand.MAIN_HAND);
+            player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, second);
+            h.assertTrue(!menu2.stillValid(player), "replacing held carrier invalidates menu");
+            menu2.removed(player);
+            h.assertTrue(CarrierContents.isEmpty(second), "closing menu after swap never flushes old carrier contents into replacement");
+        } finally {
+            player.containerMenu = player.inventoryMenu;
+        }
+
+        // Duplicate slot entry & unavailable item ID are detected read-only with raw NBT preserved (§3.4).
+        ItemStack dup = carrier();
+        net.minecraft.nbt.ListTag dupList = new net.minecraft.nbt.ListTag();
+        net.minecraft.nbt.CompoundTag e1 = swift.save(new net.minecraft.nbt.CompoundTag());
+        e1.putByte("Slot", (byte) 0);
+        net.minecraft.nbt.CompoundTag e2 = swift.save(new net.minecraft.nbt.CompoundTag());
+        e2.putByte("Slot", (byte) 0);
+        dupList.add(e1);
+        dupList.add(e2);
+        dup.getOrCreateTag().put(CarrierContents.KEY, dupList);
+        h.assertTrue(!CarrierContents.isWritable(dup), "duplicate slot carrier is read-only");
+        net.minecraft.nbt.CompoundTag rawBefore = dup.getTag().copy();
+        h.assertTrue(!CarrierContents.tryWrite(dup, List.of()), "write refused on duplicate-slot carrier");
+        h.assertTrue(dup.getTag().equals(rawBefore), "raw NBT preserved untouched on duplicate-slot carrier");
+
+        ItemStack missingId = carrier();
+        net.minecraft.nbt.ListTag missList = new net.minecraft.nbt.ListTag();
+        net.minecraft.nbt.CompoundTag me = new net.minecraft.nbt.CompoundTag();
+        me.putByte("Slot", (byte) 0);
+        me.putString("id", "missingmod:ghost_flask");
+        me.putByte("Count", (byte) 1);
+        missList.add(me);
+        missingId.getOrCreateTag().put(CarrierContents.KEY, missList);
+        h.assertTrue(!CarrierContents.isWritable(missingId), "missing-item carrier is read-only");
+        h.assertTrue("recovery.immersive_brewing.missing_item".equals(CarrierContents.inspect(missingId).reasonKey()),
+                "missing-item reason reported");
+
+        // Resolvable item that later lost its storage tag stays readable and safely withdrawable (never auto-deleted).
+        ItemStack legacyTagLost = carrier();
+        net.minecraft.nbt.ListTag tagLostList = new net.minecraft.nbt.ListTag();
+        net.minecraft.nbt.CompoundTag appleTag = new ItemStack(Items.APPLE).save(new net.minecraft.nbt.CompoundTag());
+        appleTag.putByte("Slot", (byte) 0);
+        tagLostList.add(appleTag);
+        legacyTagLost.getOrCreateTag().put(CarrierContents.KEY, tagLostList);
+        h.assertTrue(CarrierContents.isWritable(legacyTagLost), "resolvable item that lost storage tag remains writable for withdrawal");
+        h.assertTrue(CarrierContents.read(legacyTagLost).get(0).is(Items.APPLE), "resolvable non-tag item is preserved for safe withdrawal");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void curiosCheckedCommitFailsClosedWithoutMutatingHotbar(GameTestHelper h) {
+        FakePlayer player = TestSupport.player(h, "CurioFailClosed");
+        for (int i = 0; i < 36; i++) player.getInventory().setItem(i, ItemStack.EMPTY);
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+        player.setItemInHand(net.minecraft.world.InteractionHand.OFF_HAND, ItemStack.EMPTY);
+
+        ItemStack curioCarrier = carrier();
+        ItemStack swift = gradedSwiftness("CurioSwift");
+        List<ItemStack> c = CarrierContents.read(curioCarrier);
+        c.set(0, swift.copy());
+        CarrierContents.write(curioCarrier, c);
+
+        // 1. Rejected Curios write fails closed before granting the hotbar half (P0-1).
+        try {
+            com.otectus.immersivebrewing.integration.curios.CuriosCarrierCompat.testOverride = p -> p == player
+                    ? new com.otectus.immersivebrewing.integration.curios.CuriosCarrierCompat.EquippedCarrier(
+                    "belt", 0, curioCarrier.copy(), (t, expected, updated) ->
+                            com.otectus.immersivebrewing.integration.curios.CuriosCarrierCompat.CommitStatus.REJECTED)
+                    : null;
+            BatchCarrierItem.EquipResult res = BatchCarrierItem.equipSelected(player, net.minecraft.world.InteractionHand.MAIN_HAND);
+            h.assertTrue(res == BatchCarrierItem.EquipResult.SOURCE_CHANGED, "rejected curio write fails closed: " + res);
+            h.assertTrue(player.getInventory().getItem(0).isEmpty(), "hotbar received no duplicate potion on rejected curio write");
+        } finally {
+            com.otectus.immersivebrewing.integration.curios.CuriosCarrierCompat.testOverride = null;
         }
         h.succeed();
     }

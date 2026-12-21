@@ -361,15 +361,48 @@ def rangeOracleEnvironment = { Exec task ->
     task.environment 'IB_JAVA', javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(17) }.get().executablePath.asFile.absolutePath
 }
 
+tasks.register('verifyBrewingAssets', Exec) {
+    group = 'verification'
+    description = 'Check-only verification of all authored art scripts, generators, audio lock, icons, book, ponder and ownership disjointness.'
+    inputs.files(
+            fileTree('art'),
+            fileTree('tools') { include '*.py', 'notebook/**/*.py' },
+            fileTree('src/main/resources/assets/immersive_brewing'),
+            fileTree('src/main/resources/data/immersive_brewing'),
+            fileTree('src/main/resources/data/minecraft/tags'),
+            file('src/main/resources/immersive_brewing-compat.json'),
+            file('src/main/resources/logo.png'),
+            fileTree('.') { include 'project-icon*.png' }
+    )
+    def stamp = layout.buildDirectory.file('brewing-assets/verified.txt')
+    outputs.file(stamp)
+    executable 'python3'
+    args 'tools/verify_brewing_assets.py'
+    doLast {
+        def f = stamp.get().asFile
+        f.parentFile.mkdirs()
+        f.text = 'passed\n'
+    }
+}
+
 tasks.register('verifyDependencyContract', Exec) {
     group = 'verification'
-    description = 'Audits the final jar: packaged dependency rows against gradle.properties and the policy, Maven range semantics, contents.'
-    dependsOn 'reobfJar', 'verifyDependencyGraph'
+    description = 'Audits the final jar: packaged dependency rows, full art lint, exact resource byte parity, locales and license checks.'
+    dependsOn 'reobfJar', 'verifyDependencyGraph', 'lintArt'
     def jarFile = tasks.named('jar', Jar).flatMap { it.archiveFile }
     def stamp = layout.buildDirectory.file('dependency-contract/verified.txt')
     inputs.file(jarFile)
-    inputs.files('tools/check_release.py', 'tools/dependency_contract.py', 'tools/contract/MavenRangeOracle.java',
-            'tools/compat-fixtures.json', 'gradle.properties', 'README.md', 'src/main/resources/META-INF/mods.toml')
+    inputs.files(
+            'tools/check_release.py', 'tools/dependency_contract.py', 'tools/lint_art.py', 'tools/art_ownership.py',
+            'tools/contract/MavenRangeOracle.java', 'tools/compat-fixtures.json',
+            'gradle.properties', 'README.md', 'art/authored_manifest.json', 'art/brewing_audio.lock.json',
+            'src/main/resources/META-INF/mods.toml', 'src/main/resources/logo.png',
+            fileTree('src') { include '**/resources/assets/*/lang/*.json' },
+            fileTree('src/main/resources/assets/immersive_brewing'),
+            fileTree('src/main/resources/data/immersive_brewing/patchouli_books'),
+            fileTree('src/main/java/com/otectus/immersivebrewing/client/render'),
+            fileTree('src/main/java/com/otectus/immersivebrewing/client/presentation')
+    )
     outputs.file(stamp)
     executable 'python3'
     doFirst {
@@ -380,35 +413,20 @@ tasks.register('verifyDependencyContract', Exec) {
 
 tasks.register('testDependencyContract', Exec) {
     group = 'verification'
-    description = 'The contract checker\'s regression and mutation tests (tools/tests).'
-    inputs.files(fileTree('tools') { include '**/*.py', '**/*.java', '**/*.json', '**/*.toml' })
+    description = 'The contract, art-ownership, lint and audio checker regression and mutation tests (tools/tests).'
+    inputs.files(
+            fileTree('tools') { include '**/*.py', '**/*.java', '**/*.json', '**/*.toml' },
+            fileTree('art'),
+            fileTree('src/main/resources/assets/immersive_brewing'),
+            fileTree('src/main/java/com/otectus/immersivebrewing/client/render'),
+            fileTree('src/main/java/com/otectus/immersivebrewing/client/presentation'),
+            file('src/main/resources/logo.png')
+    )
     def stamp = layout.buildDirectory.file('dependency-contract/tests.txt')
     outputs.file(stamp)
     executable 'python3'
     args '-m', 'unittest', 'discover', '-s', 'tools/tests', '-v'
     doFirst { rangeOracleEnvironment(it) }
-    doLast { stamp.get().asFile.text = 'passed\n' }
-}
-
-tasks.register('lintArt', Exec) {
-    group = 'verification'
-    description = 'Checks authored 1.5.0 visual assets and renderers against tools/lint_art.py.'
-    def authoredManifest = new groovy.json.JsonSlurper().parse(file('art/authored_manifest.json'))
-    def authoredInputs = ['tools/lint_art.py', 'art/authored_manifest.json',
-                          'src/main/java/com/otectus/immersivebrewing/client/presentation/geo/BrewingRigs.java']
-    ['textures', 'models', 'rigs', 'particles', 'java'].each { section ->
-        (authoredManifest[section] ?: []).each { path ->
-            authoredInputs << path
-            if (section == 'textures' && file("${path}.mcmeta").exists()) {
-                authoredInputs << "${path}.mcmeta"
-            }
-        }
-    }
-    def stamp = layout.buildDirectory.file('lint-art/verified.txt')
-    inputs.files(authoredInputs)
-    outputs.file(stamp)
-    executable 'python3'
-    args 'tools/lint_art.py', '--only-authored'
     doLast {
         def f = stamp.get().asFile
         f.parentFile.mkdirs()
@@ -416,4 +434,30 @@ tasks.register('lintArt', Exec) {
     }
 }
 
-tasks.named('check') { dependsOn 'verifyDependencyContract', 'testDependencyContract', 'lintArt' }
+tasks.register('lintArt', Exec) {
+    group = 'verification'
+    description = 'Full visual asset, UV, budget, rig-contract, orphan and renderer lint via tools/lint_art.py.'
+    dependsOn 'verifyBrewingAssets'
+    inputs.files(
+            'tools/lint_art.py', 'tools/art_ownership.py',
+            fileTree('art'),
+            fileTree('src/main/resources/assets/immersive_brewing') {
+                include 'textures/**', 'models/**', 'particles/**', 'geo/**', 'animations/**', 'sounds/**', 'player_animation/**', 'sounds.json'
+            },
+            fileTree('src/main/java/com/otectus/immersivebrewing/client/render'),
+            fileTree('src/main/java/com/otectus/immersivebrewing/client/presentation'),
+            file('src/main/resources/logo.png'),
+            fileTree('.') { include 'project-icon*.png' }
+    )
+    def stamp = layout.buildDirectory.file('lint-art/verified.txt')
+    outputs.file(stamp)
+    executable 'python3'
+    args 'tools/lint_art.py'
+    doLast {
+        def f = stamp.get().asFile
+        f.parentFile.mkdirs()
+        f.text = 'passed\n'
+    }
+}
+
+tasks.named('check') { dependsOn 'verifyBrewingAssets', 'verifyDependencyContract', 'testDependencyContract', 'lintArt' }

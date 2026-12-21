@@ -2,9 +2,21 @@
   "project_slug": "immersive-brewing",
   "project_title": "Immersive Brewing",
   "mod_id": "immersive_brewing",
-  "publish_to_site": true,
-  "versions": ["1.20.1", "1.21.1"],
-  "loaders": ["Forge", "NeoForge"],
+  "build_support": {
+    "mod_version": "1.5.0",
+    "minecraft_version": "1.20.1",
+    "loader": "Forge",
+    "loader_version_tested": "47.4.23",
+    "java_version": 17,
+    "network_protocol": "10",
+    "verified_by": "this repository"
+  },
+  "site_publishing": {
+    "publish_to_site": true,
+    "site_versions": ["1.20.1", "1.21.1"],
+    "site_loaders": ["Forge", "NeoForge"],
+    "note": "External site metadata spans paired repositories; verified build support for this checkout is declared in build_support above."
+  },
   "guides": [
     {
       "file": "GETTING_STARTED.md",
@@ -13,7 +25,7 @@
       "nav_title": "Getting Started",
       "section": "players",
       "order": 1,
-      "summary": "Install Immersive Brewing and required libraries, craft stations and tools, learn controls, and brew your first Swiftness batch."
+      "summary": "Install Immersive Brewing 1.5.0 and required libraries, craft stations and tools, learn controls, and brew your first Swiftness batch."
     },
     {
       "file": "STATIONS_AND_BREWING.md",
@@ -40,7 +52,7 @@
       "nav_title": "Notebook, Ponder & JEI",
       "section": "players",
       "order": 4,
-      "summary": "Use the Brewer's Notebook book and workspace, free Practice mode, Ponder scenes, JEI and Jade overlays, hoppers, and comparators."
+      "summary": "Use the Brewer's Notebook book and workspace, free Practice mode, Ponder scenes, JEI/EMI/Jade/TOP/WTHIT behavior, hoppers, and comparators."
     },
     {
       "file": "COMMANDS.md",
@@ -58,7 +70,7 @@
       "nav_title": "Configuration",
       "section": "pack-makers",
       "order": 6,
-      "summary": "File locations, snapshot and reload behavior, and every option in immersive_brewing server, client, and common TOML configs."
+      "summary": "File locations, live vs. snapshot Apply codes, and all 109 options across immersive_brewing server, client, and common TOML configs."
     },
     {
       "file": "COMPATIBILITY.md",
@@ -67,7 +79,7 @@
       "nav_title": "Compatibility",
       "section": "pack-makers",
       "order": 7,
-      "summary": "Library parity, Immersive sister mods including Enchantment and Smithing, built-in potion-mod integrations, stand modes, and mixins."
+      "summary": "Protocol 10 sync, library parity, Curios & sister mods, 35 built-in potion-mod modules with origin-aware toggles, stand modes, and mixins."
     },
     {
       "file": "PACK_AUTHORS.md",
@@ -76,7 +88,7 @@
       "nav_title": "Pack Authors",
       "section": "pack-makers",
       "order": 8,
-      "summary": "Datapack and resource-pack schemas with inline JSON examples for recipes, profiles, policies, exclusions, rigs, and world upgrades."
+      "summary": "Datapack and resource-pack schemas with inline JSON examples for recipes, profiles, policies, exclusions, rigs, and 1.5.0 world upgrades."
     },
     {
       "file": "API.md",
@@ -85,7 +97,7 @@
       "nav_title": "Java & Modder API",
       "section": "reference",
       "order": 9,
-      "summary": "Public API v1 specification for BrewingAdapter, IEffectQualityHandler, incremental catalog queries, Forge and NeoForge events, and NBT / ModDataComponents metadata."
+      "summary": "Public API v1 specification for BrewingAdapter, IEffectQualityHandler, incremental catalog queries, Forge events, and NBT metadata."
     },
     {
       "file": "FAQ.md",
@@ -94,7 +106,7 @@
       "nav_title": "FAQ & Troubleshooting",
       "section": "players",
       "order": 10,
-      "summary": "Answers for sealed and recovery batches, Masterwork extraction limits, Ponder multiplayer parity, camera fallback, and bug reporting."
+      "summary": "Answers for sealed/recovery/no-room batches, sync diagnostics, viewer/EMI limits, Masterwork extraction limits, Ponder parity, and bug reporting."
     }
   ]
 }
