@@ -44,7 +44,11 @@ A `BrewingAdapter` lets the Brewer's Kettle delegate a transformation step to an
 
 Inputs passed to adapters are `canonical(...)` (`immersive_brewing` NBT compound stripped on `1.20.1`, or `immersive_brewing:brewing_metadata` data component stripped on `1.21.1`) count-`1` `ItemStack`s.
 
-The built-in adapter is `immersive_brewing:forge_registry` (`version = 1`, `priority = 0`), delegating to Forge's `BrewingRecipeRegistry.getOutput` on `1.20.1` or Minecraft/NeoForge's `PotionBrewing` (`RegisterBrewingRecipesEvent`) on `1.21.1` (`3` servings per reagent, max `6` servings, `1` reagent per application). Adapters can be disabled via datapack exclusions (see [Pack Author Guide](PACK_AUTHORS.md#8-exclusions)).
+The built-in adapters are:
+- `immersive_brewing:forge_registry` (`version = 1`, `priority = 0`): delegates to Forge's `BrewingRecipeRegistry.getOutput` on `1.20.1` or Minecraft/NeoForge's `PotionBrewing` (`RegisterBrewingRecipesEvent`) on `1.21.1` (`3` servings per reagent, max `6` servings, `1` reagent per application).
+- `immersive_brewing:datapack_output` (`version = 1`, `priority = -100`): opt-in datapack Kettle item-output adapter backed exclusively by validated server `data/<ns>/immersive_brewing/kettle_outputs/*.json` definitions (`applies(...)` always returns `false` so contextual discovery and `REPLACE_COVERED` stand coverage stay untouched; see [Pack Author Guide](PACK_AUTHORS.md#1b-pack-authored-non-potion-kettle-item-outputs-kettle_outputs--immersive_brewingdatapack_output)).
+
+Adapters can be disabled via datapack exclusions (see [Pack Author Guide](PACK_AUTHORS.md#8-exclusions)).
 
 ---
 
@@ -119,4 +123,4 @@ Within `1.x`, the following asset/book IDs remain stable for modpacks and compan
 - **Ponder Lessons:** `immersive_brewing:<lesson>` (with hidden tags `immersive_brewing:lesson/<lesson>`) and 5 topics (`brewing`, `preparation`, `distillation`, `storage`, `workshop`).
 - **GeckoLib Rigs:** `kettle_apparatus`, `mortar_tools`, `mortar_station`, `alembic_apparatus`, `apothecary_rack`.
 - **playerAnimator Layer:** `immersive_brewing:work` (priority `1100`).
-- **Reaction Family IDs & Snapshots (`1.4.1+`):** `ModNetwork.VERSION = "9"`. Built-in and custom `reaction_families` use full namespaced `ResourceLocation` IDs (`immersive_brewing:<preset>` or `<ns>:<name>`). Starting a Kettle batch snapshots both the family ID and its effective bounded `ReactionFamilyDefinition` tuning (`familySpec` inside process NBT), while keeping `KettleProcess` v1 and pre-`familySpec` v2 ledgers migrating under their exact original rules. Server-config `reagents.mappings` entries feed `BrewingDefinitions` alongside datapacks and are queried seamlessly through existing plan/definition APIs without exposing a separate config-only codepath.
+- **Reaction Family IDs, Snapshots & Protocol 10 (`1.5.0`):** `ModNetwork.VERSION = "10"`. Built-in and custom `reaction_families` use full namespaced `ResourceLocation` IDs (`immersive_brewing:<preset>` or `<ns>:<name>`). Starting a Kettle batch snapshots both the family ID and its effective bounded `ReactionFamilyDefinition` tuning (`familySpec` inside `KettleProcess` v3 NBT) alongside frozen `WorkshopTuning` parameters, while keeping `KettleProcess` v1/v2 ledgers migrating under their exact original rules (and holding legacy ID-only custom families for `RECOVERY` if removed rather than silently falling back). Server-config `reagents.mappings` entries feed `BrewingDefinitions` alongside datapacks and are queried seamlessly through existing plan/definition APIs; `EffectivePolicy` v1, definitions, and catalog support sync atomically under a bounded epoch.

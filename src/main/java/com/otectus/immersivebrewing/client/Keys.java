@@ -1,10 +1,19 @@
 package com.otectus.immersivebrewing.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.otectus.immersivebrewing.client.screen.GameScreen;
+import com.otectus.immersivebrewing.client.screen.NoticeHistoryScreen;
+import com.otectus.immersivebrewing.item.BatchCarrierItem;
+import com.otectus.immersivebrewing.network.ModNetwork;
+import com.otectus.immersivebrewing.network.packet.EquipCarrierSelectedC2S;
 import net.minecraft.client.KeyMapping;
-import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.InteractionHand;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.settings.IKeyConflictContext;
+import net.neoforged.neoforge.client.settings.KeyConflictContext;
+import net.neoforged.neoforge.client.settings.KeyModifier;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.List;
@@ -25,7 +34,7 @@ public final class Keys {
 
         @Override
         public boolean isActive() {
-            return Minecraft.getInstance().screen instanceof com.otectus.immersivebrewing.client.screen.GameScreen game
+            return Minecraft.getInstance().screen instanceof GameScreen game
                     && (this == ANY || game.game() == this);
         }
 
@@ -56,20 +65,22 @@ public final class Keys {
     public static final KeyMapping RECEIVER = key("receiver", GLFW.GLFW_KEY_R, Game.ALEMBIC);
     public static final KeyMapping HELP = key("help", GLFW.GLFW_KEY_H, Game.ANY);
 
-    public static final KeyMapping EQUIP_CARRIER = new KeyMapping("key.immersive_brewing.equip_carrier", net.neoforged.neoforge.client.settings.KeyConflictContext.IN_GAME,
-            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_V, CATEGORY);
-    public static final KeyMapping NOTICE_HISTORY = new KeyMapping("key.immersive_brewing.notice_history", net.neoforged.neoforge.client.settings.KeyConflictContext.IN_GAME,
-            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_F8, CATEGORY);
+    public static final KeyMapping EQUIP_CARRIER = new KeyMapping("key.immersive_brewing.equip_carrier",
+            KeyConflictContext.IN_GAME, KeyModifier.ALT, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_E, CATEGORY);
+    public static final KeyMapping NOTICE_HISTORY = new KeyMapping("key.immersive_brewing.notice_history",
+            KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_F8, CATEGORY);
 
-    public static void tick(net.neoforged.neoforge.client.event.ClientTickEvent.Post event) {
+    public static void tick(ClientTickEvent.Post event) {
         var mc = Minecraft.getInstance();
         if (mc.screen != null || mc.player == null) return;
         while (EQUIP_CARRIER.consumeClick()) {
-            var hand = mc.player.getMainHandItem().getItem() instanceof com.otectus.immersivebrewing.item.BatchCarrierItem
-                    ? net.minecraft.world.InteractionHand.MAIN_HAND : net.minecraft.world.InteractionHand.OFF_HAND;
-            com.otectus.immersivebrewing.network.ModNetwork.sendToServer(new com.otectus.immersivebrewing.network.packet.EquipCarrierSelectedC2S(hand));
+            var hand = mc.player.getMainHandItem().getItem() instanceof BatchCarrierItem
+                    ? InteractionHand.MAIN_HAND : InteractionHand.OFF_HAND;
+            ModNetwork.sendToServer(new EquipCarrierSelectedC2S(hand));
         }
-        while (NOTICE_HISTORY.consumeClick()) mc.setScreen(new com.otectus.immersivebrewing.client.screen.NoticeHistoryScreen(null));
+        while (NOTICE_HISTORY.consumeClick()) {
+            mc.setScreen(new NoticeHistoryScreen(null));
+        }
     }
 
     public static final List<KeyMapping> ALL = List.of(DRAFT_UP, DRAFT_DOWN, STIR_CCW, STIR_CW, VIGOROUS, ADD, PESTLE_UP,

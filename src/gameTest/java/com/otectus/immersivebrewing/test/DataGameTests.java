@@ -188,5 +188,91 @@ public final class DataGameTests {
         h.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void compatOwnershipManifestAndReportDiagnosticsAreComplete(GameTestHelper h) {
+        h.assertTrue(com.otectus.immersivebrewing.integration.PotionMods.totalPackagedCount() == 1412,
+                "bundled compat ownership resource tracks all 1,412 shipped compat files");
+        List<String> lines = com.otectus.immersivebrewing.recipe.CoverageReport.build(h.getLevel().getServer());
+        h.assertTrue(lines.stream().anyMatch(l -> l.contains("37 integrations")),
+                "coverage report lists 37 integrations");
+        h.assertTrue(lines.stream().anyMatch(l -> l.contains("contextual") && l.contains("registry queries")),
+                "coverage report separates contextual registry queries from packaged plans");
+        h.assertTrue(lines.stream().anyMatch(l -> l.contains("kettle outputs")),
+                "coverage report summarizes kettle_outputs definitions");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1600)
+    public static void datapackNonPotionKettleOutputBrewsPreflightsAndSkipsStandCoverage(GameTestHelper h) {
+        ResourceLocation xpPlanId = ResourceLocation.fromNamespaceAndPath("ib_test", "infusion/xp_bottle_from_prismarine");
+        PlanIndex.Entry entry = index(h).entry(xpPlanId);
+        h.assertTrue(entry != null && entry.status() == PlanIndex.Status.METADATA_ONLY,
+                "datapack_output plan validated as METADATA_ONLY: " + entry);
+
+        // Unsafe shulker-box and spawn-egg kettle_outputs definitions are default-denied and reported.
+        BrewingDataLoader.Report report = BrewingDataLoader.lastReport();
+        h.assertTrue(report.errors().stream().anyMatch(e -> e.contains("rejected_shulker") && e.contains("unsafe item")),
+                "shulker box output rejected in report: " + report.errors());
+        h.assertTrue(report.errors().stream().anyMatch(e -> e.contains("rejected_spawn_egg") && e.contains("unsafe item")),
+                "spawn egg output rejected in report: " + report.errors());
+        h.assertTrue(com.otectus.immersivebrewing.data.KettleOutputs.all().stream()
+                        .noneMatch(d -> d.id().getPath().startsWith("rejected_")),
+                "rejected unsafe definitions never activate");
+
+        ItemStack awkward = PotionContents.createItemStack(Items.POTION, Potions.AWKWARD);
+        ItemStack prismarine = new ItemStack(Items.PRISMARINE_CRYSTALS);
+        h.assertTrue(!com.otectus.immersivebrewing.recipe.CoverageIndex.server().coversStand(prismarine, awkward),
+                "datapack_output never joins vanilla stand REPLACE_COVERED blocking");
+
+        BrewPlan plan = index(h).plansFrom(awkward).stream()
+                .filter(p -> p.steps().size() == 1 && p.steps().get(0).source().equals(xpPlanId))
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("xp_bottle_from_prismarine plan missing"));
+        h.assertTrue(plan.output().is(Items.EXPERIENCE_BOTTLE), "plan output is experience_bottle");
+
+        BrewersKettleBlockEntity kettle = TestSupport.kettle(h);
+        for (int i = 0; i < 3; i++) kettle.inventory().setStackInSlot(BrewersKettleBlockEntity.RACK + i, awkward.copy());
+        kettle.inventory().setStackInSlot(BrewersKettleBlockEntity.TRAY, prismarine.copy());
+        kettle.inventory().setStackInSlot(BrewersKettleBlockEntity.FUEL, new ItemStack(Items.BLAZE_POWDER, 2));
+        kettle.inventory().setStackInSlot(BrewersKettleBlockEntity.PADDLE, new ItemStack(com.otectus.immersivebrewing.registry.ModItems.WOODEN_BREWING_PADDLE.get()));
+
+        // Preflight check: filling all 3 BYPRODUCT slots blocks startBrew cleanly with zero consumption.
+        for (int i = 0; i < BrewersKettleBlockEntity.BYPRODUCT_SIZE; i++) {
+            kettle.inventory().setStackInSlot(BrewersKettleBlockEntity.BYPRODUCT + i, new ItemStack(Items.COBBLESTONE, 64));
+        }
+        FakePlayer player = TestSupport.player(h, "ItemCrafter");
+        TestSupport.openKettle(player, kettle);
+        kettle.startBrew(player, plan.key(), 1F, 1F);
+        h.assertTrue(kettle.ledger() == null && kettle.inventory().getStackInSlot(BrewersKettleBlockEntity.TRAY).getCount() == 1,
+                "obstructed byproduct shelf refuses startBrew without consuming inputs");
+
+        // Clear obstruction and brew 3 servings -> 3 quality-neutral experience bottles + 2 spent alchemical salt.
+        for (int i = 0; i < BrewersKettleBlockEntity.BYPRODUCT_SIZE; i++) {
+            kettle.inventory().setStackInSlot(BrewersKettleBlockEntity.BYPRODUCT + i, ItemStack.EMPTY);
+        }
+        kettle.startBrew(player, plan.key(), 1F, 1F);
+        h.assertTrue(kettle.ledger() != null, "datapack_output brew started once byproduct shelf cleared");
+        TestSupport.driveKettle(h, player, com.otectus.immersivebrewing.testing.KettleTender.competent());
+        h.succeedWhen(() -> {
+            h.assertTrue(kettle.ledger() == null, "still brewing experience bottles");
+            for (int i = 0; i < 3; i++) {
+                ItemStack out = kettle.inventory().getStackInSlot(BrewersKettleBlockEntity.RACK + i);
+                h.assertTrue(out.is(Items.EXPERIENCE_BOTTLE) && out.getCount() == 1
+                                && com.otectus.immersivebrewing.potion.BrewingMetadata.read(out).isEmpty()
+                                && !out.has(net.minecraft.core.component.DataComponents.CUSTOM_DATA),
+                        "quality-neutral stackable experience_bottle in slot " + i + ": " + out
+                                + " customData=" + out.get(net.minecraft.core.component.DataComponents.CUSTOM_DATA));
+            }
+            int salt = 0;
+            for (int i = 0; i < BrewersKettleBlockEntity.BYPRODUCT_SIZE; i++) {
+                ItemStack by = kettle.inventory().getStackInSlot(BrewersKettleBlockEntity.BYPRODUCT + i);
+                if (by.is(com.otectus.immersivebrewing.registry.ModItems.SPENT_ALCHEMICAL_SALT.get())) salt += by.getCount();
+            }
+            h.assertTrue(salt == 2, "pooled explicit remainder paid 2 spent_alchemical_salt (got " + salt + ")");
+            h.assertTrue(kettle.lastResult() != null && kettle.lastResult().output().is(Items.EXPERIENCE_BOTTLE),
+                    "station lastResult recorded experience_bottle completion");
+        });
+    }
+
     private DataGameTests() {}
 }

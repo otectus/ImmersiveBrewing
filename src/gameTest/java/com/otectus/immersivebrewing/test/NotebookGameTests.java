@@ -158,5 +158,26 @@ public final class NotebookGameTests {
         h.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void practiceRequestRespectsPolicyAndLeavesGuideUnchanged(GameTestHelper h) {
+        FakePlayer player = TestSupport.player(h, "Student");
+        CompoundTag before = PlayerGuide.data(player).copy();
+        for (com.otectus.immersivebrewing.session.SessionKind kind : com.otectus.immersivebrewing.session.SessionKind.values()) {
+            PlayerGuide.apply(player, new NotebookPrefsC2S(NotebookPrefsC2S.Action.PRACTICE_KIND, "", ItemStack.EMPTY, kind.ordinal()));
+        }
+        h.assertTrue(PlayerGuide.data(player).equals(before), "requesting practice leaves persistent guide data unchanged");
+        var practiceMsgs = TestSupport.messages(player).stream()
+                .filter(m -> m instanceof com.otectus.immersivebrewing.network.packet.OpenPracticeS2C)
+                .map(m -> (com.otectus.immersivebrewing.network.packet.OpenPracticeS2C) m).toList();
+        h.assertTrue(practiceMsgs.size() == 3, "all three practice setups delivered");
+        var distill = practiceMsgs.stream()
+                .filter(m -> m.kind() == com.otectus.immersivebrewing.session.SessionKind.DISTILLATION).findFirst().orElseThrow();
+        var setup = com.otectus.immersivebrewing.workshop.AlembicProcess.Setup.load(distill.practice().getCompound("setup"));
+        h.assertTrue(setup.cap() <= com.otectus.immersivebrewing.config.ServerConfig.get(
+                com.otectus.immersivebrewing.config.ServerConfig.PURIFICATION_QUALITY_CAP),
+                "distillation practice obeys purification cap");
+        h.succeed();
+    }
+
     private NotebookGameTests() {}
 }

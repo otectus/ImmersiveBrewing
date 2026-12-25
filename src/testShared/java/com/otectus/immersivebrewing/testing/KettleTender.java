@@ -86,7 +86,8 @@ public final class KettleTender {
             return;
         }
         int target = stage == KettleProcess.Stage.RESTING ? 0 : style == Style.ROUGH ? 7
-                : (int) Math.round((p.setup().idealLow() + p.setup().idealHigh()) / 2 * KettleProcess.BURNER_STEPS);
+                : Math.max(1, Math.min(KettleProcess.BURNER_STEPS,
+                        (int) Math.round((p.setup().idealLow() + p.setup().idealHigh()) / 2.0 * KettleProcess.BURNER_STEPS)));
         if (p.burner() != target && cooldown == 0) {
             hand.act(WorkshopParts.K_BURNER, WorkshopAction.SET_CONTROL, target);
             cooldown = 2;
@@ -94,7 +95,8 @@ public final class KettleTender {
                 && (style == Style.ROUGH || p.temperature() >= p.setup().workLow())) {
             hand.act(WorkshopParts.K_CUP + p.doses(), WorkshopAction.DOSE, p.doses());
         }
-        boolean stir = stage == KettleProcess.Stage.REACTING && (style == Style.ROUGH || p.undissolved() > 0.02 || p.mixTrouble() > 0.15);
+        double troubleTrigger = Math.min(0.15, p.setup().settleTroubleMax() * 0.6);
+        boolean stir = stage == KettleProcess.Stage.REACTING && (style == Style.ROUGH || p.undissolved() > 0.02 || p.mixTrouble() > troubleTrigger);
         if (stir) {
             if (!holding) {
                 holding = hand.act(WorkshopParts.K_PADDLE, WorkshopAction.GRAB, 0).accepted();

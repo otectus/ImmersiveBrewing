@@ -1,6 +1,8 @@
 package com.otectus.immersivebrewing.client;
 
 import com.otectus.immersivebrewing.ImmersiveBrewing;
+import com.otectus.immersivebrewing.config.EffectivePolicy;
+import com.otectus.immersivebrewing.config.ServerConfig;
 import com.otectus.immersivebrewing.data.BrewingDefinitions;
 import com.otectus.immersivebrewing.potion.BrewingMetadata;
 import com.otectus.immersivebrewing.potion.EffectPolicies;
@@ -18,15 +20,15 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.neoforged.api.distmarker.Dist;
-import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.Locale;
+import java.util.Optional;
 
 /**
  * Graded potion tooltips (spec 10, 12.2: the tooltip describes what consumption actually does). The vanilla effect lines
@@ -74,6 +76,22 @@ public final class PotionTooltips {
         if (meta.purified()) {
             tooltip.add((meta.refinerName() != null ? Component.translatable("tooltip.immersive_brewing.refined_by", meta.refinerName())
                     : Component.translatable("tooltip.immersive_brewing.purified")).withStyle(ChatFormatting.AQUA));
+        }
+        if (PotionContentsService.effectsSupported(stack)) {
+            boolean polReady = EffectivePolicy.clientReady();
+            var pol = polReady ? EffectivePolicy.client() : null;
+            boolean allowPurify = pol != null ? pol.allowPurification()
+                    : ServerConfig.get(ServerConfig.ALLOW_PURIFICATION);
+            int cap = pol != null ? pol.purificationQualityCap()
+                    : ServerConfig.get(ServerConfig.PURIFICATION_QUALITY_CAP);
+            int maxAttempts = pol != null ? pol.maxPurificationsPerLineage()
+                    : ServerConfig.get(ServerConfig.MAX_PURIFICATIONS_PER_LINEAGE);
+            if (allowPurify && maxAttempts > 0) {
+                int remaining = Math.max(0, maxAttempts - meta.purifications());
+                tooltip.add(Component.translatable("screen.immersive_brewing.alembic.attempt", remaining)
+                        .append(Component.literal(" (Q≤" + cap + ")"))
+                        .withStyle(ChatFormatting.DARK_AQUA));
+            }
         }
         if (meta.brewerName() != null) tooltip.add(Component.translatable("tooltip.immersive_brewing.brewed_by", meta.brewerName()).withStyle(ChatFormatting.GRAY));
         if (meta.label() != null) tooltip.add(Component.literal("“" + meta.label() + "”").withStyle(ChatFormatting.ITALIC, ChatFormatting.GOLD));

@@ -282,4 +282,32 @@ class CloseUpWorkshopTest {
         assertEquals(AT, StationOffsets.unpack(AT, 171), "the middle of the cube is the station itself");
         assertFalse(StationOffsets.unpack(AT, 172).equals(AT));
     }
+
+    @Test
+    void kettleRestSnapshotReportsRequiredTicksAndOrderedRestBlocker() {
+        KettleProcess p = KettleProcess.begin(setup(ReactionFamily.GENERIC), new int[] {0}, UUID.randomUUID());
+        p.pour(0);
+        p.setBurner((int) Math.round((p.setup().idealLow() + p.setup().idealHigh()) / 2 * KettleProcess.BURNER_STEPS));
+        for (int t = 0; t < 2000 && p.stage() != KettleProcess.Stage.RESTING; t++) {
+            if (p.stage() == KettleProcess.Stage.HEATING && p.temperature() >= p.setup().workLow()) p.dose(0);
+            p.tick(p.stage() == KettleProcess.Stage.REACTING ? 0.7 : 0, 0.55, 0);
+        }
+        assertEquals(KettleProcess.Stage.RESTING, p.stage());
+        p.setBurner(0);
+        for (int t = 0; t < 200 && p.temperature() > p.setup().restMax(); t++) p.tick(0, 0, 0);
+        CompoundTag calm = new CompoundTag();
+        p.writeSnapshot(calm);
+        assertTrue(calm.getShort("restTicksReq") >= 20, "restTicksReq exported for accurate seconds cue");
+        // High circulation while heat is calm triggers circulation blocker.
+        for (int t = 0; t < 10; t++) p.tick(1.0, 0.55, 0);
+        CompoundTag stirred = new CompoundTag();
+        p.writeSnapshot(stirred);
+        assertEquals("circulation", stirred.getString("restBlocker"), "circulation disturbance named when heat is calm");
+        // Overheating/high burner takes priority over circulation in restBlocker ordering (§6.1).
+        p.setBurner(KettleProcess.BURNER_STEPS);
+        p.tick(1.0, 0.55, 0);
+        CompoundTag hot = new CompoundTag();
+        p.writeSnapshot(hot);
+        assertEquals("heat", hot.getString("restBlocker"), "heat takes priority over circulation in restBlocker");
+    }
 }

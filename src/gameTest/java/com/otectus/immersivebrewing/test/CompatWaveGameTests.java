@@ -335,7 +335,8 @@ public final class CompatWaveGameTests {
                 new SampleBrew("sizeshiftingpotions", "minecraft:strength", "minecraft:red_mushroom", "minecraft:potion", "sizeshiftingpotions:growing", true),
                 new SampleBrew("cyclic", "minecraft:awkward", "minecraft:clay", "minecraft:potion", "cyclic:stun", true),
                 new SampleBrew("enigmaticlegacy", "minecraft:awkward", "minecraft:ender_eye", "enigmaticlegacy:recall_potion", null, true),
-                new SampleBrew("davespotioneering", "minecraft:invisibility", "minecraft:glowstone_dust", "minecraft:potion", "davespotioneering:strong_invisibility", false)
+                new SampleBrew("davespotioneering", "minecraft:invisibility", "minecraft:glowstone_dust", "minecraft:potion", "davespotioneering:strong_invisibility", false),
+                new SampleBrew("gulliver", "minecraft:awkward", "minecraft:red_mushroom", "minecraft:potion", "gulliver:tiny", true)
         );
 
         List<BrewersKettleBlockEntity> activeKettles = new ArrayList<>();
@@ -423,7 +424,9 @@ public final class CompatWaveGameTests {
                 "herbalbrews:flask",
                 "hexalia:brew_of_daybloom",
                 "elixirum:agile_elixir",
-                "alchemistry:caffeine"
+                "alchemistry:caffeine",
+                "shulespotions:small_potion_bottle",
+                "shulespotions:throwable_potion_bottle"
         );
 
         // 1.21: tag membership is read from the item's registry holder.
@@ -485,6 +488,71 @@ public final class CompatWaveGameTests {
         ImmersiveBrewing.LOGGER.info("[compat-wave] catalog convergence check: knownMatches={}, incomplete={}, budgetLimited={}",
                 page.knownMatches(), page.incomplete(), page.budgetLimited());
         h.succeed();
+    }
+
+    @GameTest(template = "empty", timeoutTicks = 1600)
+    public static void shulesPotionsSingleDoseBoundariesEffectsAndHerbsWork(GameTestHelper h) {
+        BrewingDefinitions defs = BrewingDefinitions.server();
+        if (!loaded("shulespotions")) {
+            h.assertTrue(defs.reagentProfiles().stream().noneMatch(p -> p.id().getPath().startsWith("compat/shulespotions/")),
+                    "absent shulespotions loads zero reagent profiles");
+            h.assertTrue(defs.effectPolicies().stream().noneMatch(p -> p.id().getPath().equals("compat/shulespotions")),
+                    "absent shulespotions loads zero effect policies");
+            h.succeed();
+            return;
+        }
+        // Single-dose 250 mB bottles preserve full StoredFluid NBT in Carrier and Rack, whereas multi-dose & barrel items are rejected.
+        for (String okId : List.of("shulespotions:small_potion_bottle", "shulespotions:throwable_potion_bottle")) {
+            ItemStack single = new ItemStack(item(okId));
+            net.minecraft.nbt.CompoundTag fluid = new net.minecraft.nbt.CompoundTag();
+            fluid.putString("FluidName", "shulespotions:potion_liquid");
+            fluid.putInt("Amount", 250);
+            TestSupport.editCustomTag(single, t -> t.put("StoredFluid", fluid));
+            h.assertTrue(CarrierContents.accepts(single), okId + " (250 mB single-dose) must be carrier-storable");
+        }
+        for (String multiId : List.of("shulespotions:large_potion_bottle", "shulespotions:big_potion_bottle", "shulespotions:potion_barrel")) {
+            ItemStack multi = new ItemStack(item(multiId));
+            h.assertTrue(!CarrierContents.accepts(multi), multiId + " (multi-dose/placeable) must be rejected by Carrier");
+        }
+
+        // Finite buff effects scale duration, while instant and internal status effects remain unscaled.
+        for (String scaledId : List.of("craft_master", "frost_walk", "fly", "leech")) {
+            net.minecraft.world.effect.MobEffect eff = BuiltInRegistries.MOB_EFFECT.get(
+                    ResourceLocation.fromNamespaceAndPath("shulespotions", scaledId));
+            h.assertTrue(eff != null && com.otectus.immersivebrewing.potion.EffectPolicies.treatment(eff, defs).scales(),
+                    "shulespotions:" + scaledId + " scales duration");
+        }
+        for (String unscaledId : List.of("cloning", "comeback", "swap", "instability", "potion_migraine", "potion_splashed", "decapitated")) {
+            net.minecraft.world.effect.MobEffect eff = BuiltInRegistries.MOB_EFFECT.get(
+                    ResourceLocation.fromNamespaceAndPath("shulespotions", unscaledId));
+            h.assertTrue(eff != null && !com.otectus.immersivebrewing.potion.EffectPolicies.treatment(eff, defs).scales(),
+                    "shulespotions:" + unscaledId + " must stay unscaled metadata_only");
+        }
+
+        // Mortar prepares Shule's custom reagents cleanly via conditional reagent profile.
+        Item mandrake = item("shulespotions:mandrake_seed");
+        h.assertTrue(defs.reagentProfile(mandrake, null, null) != null, "shulespotions:mandrake_seed has active reagent profile");
+        BlockPos at = new BlockPos(1, 1, 1);
+        com.otectus.immersivebrewing.blockentity.ApothecaryMortarBlockEntity mortar = TestSupport.mortar(h, at);
+        mortar.inventory().setStackInSlot(com.otectus.immersivebrewing.blockentity.ApothecaryMortarBlockEntity.INPUT, new ItemStack(mandrake, 2));
+        FakePlayer player = TestSupport.player(h, "ShuleHerbalist");
+        player.setPos(h.absoluteVec(new Vec3(2.5, 1, 2.5)));
+        TestSupport.openMortar(player, mortar);
+        mortar.start(player, com.otectus.immersivebrewing.network.packet.StationActionC2S.withAssist(1, 1, 1));
+        h.assertTrue(mortar.ledger() != null, "Mortar prepares shulespotions:mandrake_seed");
+        TestSupport.driveMortar(h, player, com.otectus.immersivebrewing.testing.MortarTender.competent());
+        h.succeedWhen(() -> {
+            h.assertTrue(mortar.ledger() == null, "still grinding mandrake_seed");
+            boolean foundKit = false;
+            for (int i = 0; i < com.otectus.immersivebrewing.blockentity.ApothecaryMortarBlockEntity.OUTPUT_SIZE; i++) {
+                ItemStack s = mortar.inventory().getStackInSlot(com.otectus.immersivebrewing.blockentity.ApothecaryMortarBlockEntity.OUTPUT + i);
+                if (s.is(com.otectus.immersivebrewing.registry.ModItems.PREPARED_REAGENT_KIT.get())
+                        && com.otectus.immersivebrewing.item.KitData.read(s).map(k -> k.source().is(mandrake)).orElse(false)) {
+                    foundKit = true;
+                }
+            }
+            h.assertTrue(foundKit, "produced prepared reagent kit for shulespotions:mandrake_seed");
+        });
     }
 
     private CompatWaveGameTests() {}

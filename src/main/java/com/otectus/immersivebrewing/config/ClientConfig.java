@@ -3,39 +3,13 @@ package com.otectus.immersivebrewing.config;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 /**
- * Presentation and accessibility (spec 23.2). Nothing here changes a score; the one exception that touches gameplay,
- * {@link #REQUEST_ASSIST}, is only a request the server may approve within its own caps.
+ * Presentation and accessibility (spec 23.2, 1.5.0 §4.3). Nothing here changes a score; the one exception that touches
+ * gameplay, {@link #REQUEST_ASSIST}, is only a request the server may approve within its own caps.
  */
 public final class ClientConfig {
     public static final ModConfigSpec SPEC;
 
     public enum Palette { STANDARD, HIGH_CONTRAST, COLORBLIND_SAFE }
-
-    public static final ModConfigSpec.BooleanValue TOGGLE_STIR;
-    public static final ModConfigSpec.BooleanValue TOGGLE_PRESSURE;
-    public static final ModConfigSpec.BooleanValue MOUSE_STIRRING;
-    public static final ModConfigSpec.BooleanValue REDUCED_INPUT;
-    public static final ModConfigSpec.EnumValue<Palette> PALETTE;
-    public static final ModConfigSpec.BooleanValue LARGE_MARKERS;
-    public static final ModConfigSpec.BooleanValue REDUCED_MOTION;
-    public static final ModConfigSpec.BooleanValue SCREEN_SHAKE;
-    public static final ModConfigSpec.DoubleValue PARTICLE_DENSITY;
-    public static final ModConfigSpec.DoubleValue ANIMATION_INTENSITY;
-    public static final ModConfigSpec.DoubleValue APPARATUS_VOLUME;
-    public static final ModConfigSpec.DoubleValue CUE_VOLUME;
-    public static final ModConfigSpec.BooleanValue WRITTEN_CUES;
-    public static final ModConfigSpec.BooleanValue NUMERIC_DISPLAY;
-    public static final ModConfigSpec.BooleanValue SHOW_TUTORIAL;
-    public static final ModConfigSpec.BooleanValue STATION_NOTICES;
-    public static final ModConfigSpec.IntValue NOTICE_SECONDS;
-    public static final ModConfigSpec.EnumValue<HudAnchor> PINNED_HUD_ANCHOR;
-    public static final ModConfigSpec.IntValue PINNED_HUD_Y_OFFSET;
-    public static final ModConfigSpec.BooleanValue PINNED_HUD_COMPACT;
-    public static final ModConfigSpec.BooleanValue PINNED_HUD_HIDE_SCREEN;
-    public static final ModConfigSpec.BooleanValue INSPECTION_HINTS;
-    public static final ModConfigSpec.BooleanValue REQUEST_ASSIST;
-    public static final ModConfigSpec.DoubleValue ASSIST_TIME;
-    public static final ModConfigSpec.DoubleValue ASSIST_BAND;
 
     public enum HudAnchor { LEFT, RIGHT }
 
@@ -47,25 +21,17 @@ public final class ClientConfig {
 
     /** How the working view frames a station (handoff 5.5). */
     public enum CameraStyle {
-        /** CLOSE_UP for new settings; EYE when the legacy cameraMode was DIRECT; INSTANT when reduced motion is on. */
         AUTO,
-        /** The camera glides above the apparatus (a short eased move, interruptible) and back. */
         CLOSE_UP,
-        /** The same close-up view without travel: a cut in and a cut out. */
         INSTANT,
-        /** Your own view from your eyes; nothing moves the camera. */
         EYE
     }
 
     /** How much the working view says in words (handoff 10). */
     public enum Guidance {
-        /** DETAILED when numericDisplay is on, otherwise GUIDED. */
         AUTO,
-        /** The apparatus, the hovered part's short label, refusals and anything urgent. */
         MINIMAL,
-        /** Also the one useful next action and the first-use demonstrations. */
         GUIDED,
-        /** Also numbers, the full control help and diagnostics. */
         DETAILED
     }
 
@@ -74,36 +40,80 @@ public final class ClientConfig {
 
     /** How players' bodies are posed while they work (playerAnimator, when installed). */
     public enum BodyAnimation {
-        /** The authored upper-body poses. */
         FULL,
-        /** Calmer twins of the same poses, smaller motion. */
         REDUCED,
-        /** No body poses; the stations and their tools still show what each player does. */
         OFF
     }
 
-    public static final ModConfigSpec.EnumValue<BodyAnimation> BODY_ANIMATION;
-    public static final ModConfigSpec.BooleanValue NOTEBOOK_CLASSIC;
+    /** Preferred layout for the Kettle Plan browser (1.5.0 §4.3, §6.2). */
+    public enum PlanLayoutMode { AUTO, COMPACT, WIDE }
 
-    public static final ModConfigSpec.EnumValue<CameraMode> CAMERA_MODE;
-    public static final ModConfigSpec.EnumValue<CameraStyle> CAMERA_STYLE;
-    public static final ModConfigSpec.DoubleValue CAMERA_SECONDS;
-    public static final ModConfigSpec.IntValue CLOSE_UP_FOV;
-    public static final ModConfigSpec.EnumValue<Guidance> GUIDANCE;
-    public static final ModConfigSpec.EnumValue<HandStyle> HANDS;
-    public static final ModConfigSpec.DoubleValue ARM_OPACITY;
+    /** Overlay coexistence policy for the built-in station inspection panel (1.5.0 §4.3, §6.1). */
+    public enum InspectionMode { AUTO, ALWAYS, OFF }
+
+    // [controls]
+    public static final ModConfigSpec.BooleanValue TOGGLE_STIR;
+    public static final ModConfigSpec.BooleanValue TOGGLE_PRESSURE;
+    public static final ModConfigSpec.BooleanValue MOUSE_STIRRING;
+    public static final ModConfigSpec.BooleanValue REDUCED_INPUT;
     public static final ModConfigSpec.BooleanValue HOLD_TO_GRAB;
     public static final ModConfigSpec.DoubleValue TOOL_SENSITIVITY;
     public static final ModConfigSpec.DoubleValue TOOL_DEAD_ZONE;
     public static final ModConfigSpec.DoubleValue TOOL_SMOOTHING;
+
+    // [workshop]
+    public static final ModConfigSpec.EnumValue<CameraStyle> CAMERA_STYLE;
+    public static final ModConfigSpec.EnumValue<CameraMode> CAMERA_MODE;
+    public static final ModConfigSpec.DoubleValue CAMERA_SECONDS;
+    public static final ModConfigSpec.IntValue CLOSE_UP_FOV;
+    public static final ModConfigSpec.EnumValue<BodyAnimation> BODY_ANIMATION;
+    public static final ModConfigSpec.EnumValue<Guidance> GUIDANCE;
+    public static final ModConfigSpec.EnumValue<HandStyle> HANDS;
+    public static final ModConfigSpec.DoubleValue ARM_OPACITY;
     public static final ModConfigSpec.BooleanValue MIRROR_TOOLS;
     public static final ModConfigSpec.BooleanValue PART_HINTS;
     public static final ModConfigSpec.BooleanValue PART_FILL;
     public static final ModConfigSpec.IntValue TUTORIAL_STAGE;
 
+    // [display]
+    public static final ModConfigSpec.EnumValue<Palette> PALETTE;
+    public static final ModConfigSpec.BooleanValue LARGE_MARKERS;
+    public static final ModConfigSpec.BooleanValue REDUCED_MOTION;
+    public static final ModConfigSpec.BooleanValue SCREEN_SHAKE;
+    public static final ModConfigSpec.DoubleValue PARTICLE_DENSITY;
+    public static final ModConfigSpec.DoubleValue ANIMATION_INTENSITY;
+    public static final ModConfigSpec.BooleanValue WRITTEN_CUES;
+    public static final ModConfigSpec.BooleanValue NUMERIC_DISPLAY;
+    public static final ModConfigSpec.BooleanValue SHOW_TUTORIAL;
+    public static final ModConfigSpec.BooleanValue STATION_NOTICES;
+    public static final ModConfigSpec.IntValue NOTICE_SECONDS;
+    public static final ModConfigSpec.EnumValue<HudAnchor> PINNED_HUD_ANCHOR;
+    public static final ModConfigSpec.IntValue PINNED_HUD_Y_OFFSET;
+    public static final ModConfigSpec.BooleanValue PINNED_HUD_COMPACT;
+    public static final ModConfigSpec.BooleanValue PINNED_HUD_HIDE_SCREEN;
+    public static final ModConfigSpec.BooleanValue INSPECTION_HINTS;
+    public static final ModConfigSpec.BooleanValue NOTEBOOK_CLASSIC;
+    public static final ModConfigSpec.EnumValue<PlanLayoutMode> PLAN_LAYOUT;
+    public static final ModConfigSpec.EnumValue<InspectionMode> INSPECTION_MODE;
+    public static final ModConfigSpec.DoubleValue LIQUID_MOTION;
+    public static final ModConfigSpec.DoubleValue STEAM_DENSITY;
+    public static final ModConfigSpec.BooleanValue READY_GLINT;
+    public static final ModConfigSpec.BooleanValue PRACTICE_TIPS;
+    public static final ModConfigSpec.IntValue PRACTICE_SUMMARY_SECONDS;
+
+    // [sound]
+    public static final ModConfigSpec.DoubleValue APPARATUS_VOLUME;
+    public static final ModConfigSpec.DoubleValue CUE_VOLUME;
+    public static final ModConfigSpec.DoubleValue LOOP_VOLUME;
+    public static final ModConfigSpec.DoubleValue WARNING_VOLUME;
+
+    // [assistance]
+    public static final ModConfigSpec.BooleanValue REQUEST_ASSIST;
+    public static final ModConfigSpec.DoubleValue ASSIST_TIME;
+    public static final ModConfigSpec.DoubleValue ASSIST_BAND;
+
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
-        // 1.2: the minigame options keep their keys and carry a player's choice into the hands-on workshop.
         b.comment("Controls").push("controls");
         TOGGLE_STIR = b.comment("Tap the Work key to start or stop working a held tool (stirring, grinding) instead of holding it.",
                 "Was: toggle stirring in the Kettle minigame.").define("toggleStir", false);
@@ -172,14 +182,32 @@ public final class ClientConfig {
         PINNED_HUD_Y_OFFSET = b.comment("Vertical offset for the pinned Notebook reminder.").defineInRange("pinnedHudYOffset", 0, -120, 120);
         PINNED_HUD_COMPACT = b.comment("Show only item icons and counts in the pinned Notebook reminder.").define("pinnedHudCompact", false);
         PINNED_HUD_HIDE_SCREEN = b.comment("Hide the pinned Notebook reminder while a screen is open.").define("pinnedHudHideWhileScreenOpen", true);
-        INSPECTION_HINTS = b.comment("Show a concise station status hint when looking at a station without Jade.").define("inspectionHints", true);
+        INSPECTION_HINTS = b.comment("Show a concise station status hint when looking at a station without an overlay mod.").define("inspectionHints", true);
         NOTEBOOK_CLASSIC = b.comment("Open the Brewer's Notebook's operational workspace (search, favourites, journal, practice) directly",
                 "instead of its Patchouli reference. The reference links to the workspace either way.").define("notebookClassic", false);
+        PLAN_LAYOUT = b.comment("Preferred Kettle plan browser layout: AUTO chooses wide or compact by viewport size; WIDE falls back safely when cramped.")
+                .defineEnum("planLayout", PlanLayoutMode.AUTO);
+        INSPECTION_MODE = b.comment("Built-in inspection overlay policy: AUTO suppresses when Jade, The One Probe or WTHIT is loaded; ALWAYS respects inspectionHints; OFF hides it.")
+                .defineEnum("inspectionMode", InspectionMode.AUTO);
+        LIQUID_MOTION = b.comment("Scale decorative Kettle surface ripple height and liquid scroll, 0 to 1.")
+                .defineInRange("liquidMotion", 1.0, 0.0, 1.0);
+        STEAM_DENSITY = b.comment("Scale steam particle sampling inside the global particle budget, 0 to 1.")
+                .defineInRange("steamDensity", 1.0, 0.0, 1.0);
+        READY_GLINT = b.comment("Show a single ready sparkle when a station transitions into OUTPUT_READY.")
+                .define("readyGlint", true);
+        PRACTICE_TIPS = b.comment("Show optional next-action coaching during local practice (safety and exit cues remain visible).")
+                .define("practiceTips", true);
+        PRACTICE_SUMMARY_SECONDS = b.comment("Seconds a local practice result summary remains visible.")
+                .defineInRange("practiceSummarySeconds", 8, 3, 30);
         b.pop();
 
         b.comment("Sound").push("sound");
-        APPARATUS_VOLUME = b.comment("Volume of bubbling, grinding and condensate sounds.").defineInRange("apparatusVolume", 1.0, 0.0, 1.0);
-        CUE_VOLUME = b.comment("Volume of cue sounds (additions, warnings, completion).").defineInRange("cueVolume", 1.0, 0.0, 1.0);
+        APPARATUS_VOLUME = b.comment("Master gain for local machinery loops and action foley.").defineInRange("apparatusVolume", 1.0, 0.0, 1.0);
+        CUE_VOLUME = b.comment("Master gain for alerts and completion cues.").defineInRange("cueVolume", 1.0, 0.0, 1.0);
+        LOOP_VOLUME = b.comment("Additional gain on continuous machinery loops only (multiplied by apparatusVolume).")
+                .defineInRange("loopVolume", 1.0, 0.0, 1.0);
+        WARNING_VOLUME = b.comment("Additional gain on warning cues only (multiplied by cueVolume).")
+                .defineInRange("warningVolume", 1.0, 0.0, 1.0);
         b.pop();
 
         b.comment("Accessibility assistance: requested from the server, which may approve it within its own limits").push("assistance");
@@ -192,17 +220,16 @@ public final class ClientConfig {
 
     public static <T> T get(ModConfigSpec.ConfigValue<T> value) {
         if (!SPEC.isLoaded()) return value.getDefault();
-        // Forge's ConfigValue fills its cache and returns it non-atomically, and a reload (the file watcher, after a
-        // preference such as tutorial progress was saved) clears the cache from another thread: a read in between returns
-        // null. That crashed a per-frame reader (StationSoundManager) once in the 1.3.1 matrix; the default stands in.
         T current = value.get();
         return current != null ? current : value.getDefault();
     }
 
-    /**
-     * The camera style in effect (handoff 5.5 migration): an explicit choice wins; AUTO keeps an existing player's
-     * choice from before the close-up camera (DIRECT stays at the eyes, reduced motion gets the cut without travel).
-     */
+    public static double finiteDouble(ModConfigSpec.DoubleValue value, double min, double max) {
+        double raw = get(value);
+        if (!Double.isFinite(raw) || raw < min || raw > max) return value.getDefault();
+        return raw;
+    }
+
     public static CameraStyle cameraStyle() {
         CameraStyle style = get(CAMERA_STYLE);
         if (style != CameraStyle.AUTO) return style;
@@ -210,13 +237,11 @@ public final class ClientConfig {
         return get(REDUCED_MOTION) ? CameraStyle.INSTANT : CameraStyle.CLOSE_UP;
     }
 
-    /** The body animation in effect: reduced motion calms FULL to REDUCED. */
     public static BodyAnimation bodyAnimation() {
         BodyAnimation value = get(BODY_ANIMATION);
         return value == BodyAnimation.FULL && get(REDUCED_MOTION) ? BodyAnimation.REDUCED : value;
     }
 
-    /** The guidance level in effect: an explicit choice, or DETAILED for players who asked for numbers, else GUIDED. */
     public static Guidance guidance() {
         Guidance level = get(GUIDANCE);
         if (level != Guidance.AUTO) return level;

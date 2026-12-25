@@ -162,5 +162,28 @@ public final class PerformanceGameTests {
         return type + item + "@" + entity.blockPosition().toShortString();
     }
 
+    @GameTest(template = "empty", timeoutTicks = 400, batch = "performance")
+    public static void repeatedPlanIndexRebuildsStayBounded(GameTestHelper h) {
+        var recipes = h.getLevel().getServer().getRecipeManager();
+        var defs = com.otectus.immersivebrewing.data.BrewingDefinitions.server();
+        var policy = com.otectus.immersivebrewing.config.EffectivePolicy.server();
+        ItemStack water = TestSupport.water();
+        int baselineReport = -1;
+        int baselineWater = -1;
+        for (int i = 0; i < 10; i++) {
+            var built = com.otectus.immersivebrewing.recipe.PlanIndex.buildCandidate(recipes, defs, policy);
+            int reportSize = built.report().size();
+            int waterSize = built.plansFrom(water).size();
+            if (baselineReport < 0) {
+                baselineReport = reportSize;
+                baselineWater = waterSize;
+            }
+            h.assertTrue(reportSize == baselineReport && waterSize == baselineWater,
+                    "reload " + i + " changed plan counts: " + reportSize + "/" + waterSize + " vs " + baselineReport + "/" + baselineWater);
+        }
+        h.assertTrue(baselineReport > 0 && baselineWater > 0, "plans resolved: " + baselineReport + "/" + baselineWater);
+        h.succeed();
+    }
+
     private PerformanceGameTests() {}
 }

@@ -216,8 +216,9 @@ public final class Workflow110GameTests {
 
             for (int i = 0; i < 3; i++) kettle.inventory().setStackInSlot(BrewersKettleBlockEntity.BYPRODUCT + i, ItemStack.EMPTY);
             var ready = kettle.describePlan(player, lingering, 1);
-            int previewReturns = ready == null ? 0 : ready.remainders().stream().filter(s -> s.is(Items.GLASS_BOTTLE))
-                    .mapToInt(ItemStack::getCount).sum();
+            int previewReturns = ready == null ? 0 : ready.remainders().entries().stream()
+                    .filter(e -> e.icon().is(Items.GLASS_BOTTLE))
+                    .mapToInt(com.otectus.immersivebrewing.network.DisplayStacks.Entry::total).sum();
             h.assertTrue(ready != null && ready.finishReady() && previewReturns == 4,
                     "preview exposes the exact four returns represented by the groups-4 kit");
             kettle.startFinishing(player, lingering.key());
@@ -527,33 +528,41 @@ public final class Workflow110GameTests {
         listPkt.encode(listBuf);
         PlanListS2C decodedList = PlanListS2C.decode(listBuf);
         h.assertTrue(listBuf.readableBytes() == 0, "PlanListS2C consumed cleanly");
-        h.assertTrue(decodedList.entries().get(0).remainders().size() == 1
-                && decodedList.entries().get(0).remainders().get(0).getCount() == 36,
-                "36 identical display remainders merged into bounded stack: " + decodedList.entries().get(0).remainders());
+        h.assertTrue(decodedList.entries().get(0).remainders().entries().size() == 1
+                && decodedList.entries().get(0).remainders().entries().get(0).icon().getCount() == 1
+                && decodedList.entries().get(0).remainders().entries().get(0).total() == 36,
+                "36 identical display remainders encoded as count-1 icon + VarInt total 36: " + decodedList.entries().get(0).remainders());
         listBuf.release();
 
-        BatchPreviewS2C previewPkt = new BatchPreviewS2C(BlockPos.ZERO, plan.key().toString(), 42L, null, 50, 10, thirtySix);
+        BatchPreviewS2C previewPkt = BatchPreviewS2C.of(BlockPos.ZERO, 0, 0, 1, 1L, com.otectus.immersivebrewing.blockentity.StationVisual.NONE,
+                plan.key().toString(), 6, BatchStaging.Kits.RAW, BatchStaging.NO_CARRIER, 42L, null, 50, 10, thirtySix);
         net.minecraft.network.RegistryFriendlyByteBuf prevBuf = new net.minecraft.network.RegistryFriendlyByteBuf(Unpooled.buffer(), h.getLevel().registryAccess());
         previewPkt.encode(prevBuf);
         BatchPreviewS2C decodedPreview = BatchPreviewS2C.decode(prevBuf);
         h.assertTrue(prevBuf.readableBytes() == 0, "BatchPreviewS2C consumed cleanly");
-        h.assertTrue(decodedPreview.remainders().size() == 1 && decodedPreview.remainders().get(0).getCount() == 36,
-                "BatchPreviewS2C merged 36 display remainders safely");
+        h.assertTrue(decodedPreview.remainders().entries().size() == 1
+                && decodedPreview.remainders().entries().get(0).icon().getCount() == 1
+                && decodedPreview.remainders().entries().get(0).total() == 36,
+                "BatchPreviewS2C summarized 36 display remainders safely");
         prevBuf.release();
 
-        // Even with 40 distinct unstackable items, encode/decode bounds cleanly to <= 32 instead of crashing.
+        // Even with 40 distinct unstackable items, encode/decode bounds cleanly to <= 32 rows + omittedKinds=8, omittedUnits=8.
         List<ItemStack> fortyDistinct = new ArrayList<>();
         for (int i = 0; i < 40; i++) {
             ItemStack sword = new ItemStack(Items.WOODEN_SWORD);
             sword.setDamageValue(i);
             fortyDistinct.add(sword);
         }
-        BatchPreviewS2C bounded = new BatchPreviewS2C(BlockPos.ZERO, plan.key().toString(), 43L, null, 50, 10, fortyDistinct);
+        BatchPreviewS2C bounded = BatchPreviewS2C.of(BlockPos.ZERO, 0, 0, 2, 1L, com.otectus.immersivebrewing.blockentity.StationVisual.NONE,
+                plan.key().toString(), 6, BatchStaging.Kits.RAW, BatchStaging.NO_CARRIER, 43L, null, 50, 10, fortyDistinct);
         net.minecraft.network.RegistryFriendlyByteBuf boundBuf = new net.minecraft.network.RegistryFriendlyByteBuf(Unpooled.buffer(), h.getLevel().registryAccess());
         bounded.encode(boundBuf);
         BatchPreviewS2C decodedBounded = BatchPreviewS2C.decode(boundBuf);
-        h.assertTrue(boundBuf.readableBytes() == 0 && decodedBounded.remainders().size() == PlanListS2C.MAX_REMAINDERS,
-                "distinct >32 remainders capped safely to MAX_REMAINDERS");
+        h.assertTrue(boundBuf.readableBytes() == 0
+                && decodedBounded.remainders().entries().size() == PlanListS2C.MAX_REMAINDERS
+                && decodedBounded.remainders().omittedKinds() == 8
+                && decodedBounded.remainders().omittedUnits() == 8,
+                "distinct >32 remainders capped safely to MAX_REMAINDERS with omitted counts");
         boundBuf.release();
         h.succeed();
     }
@@ -590,7 +599,7 @@ public final class Workflow110GameTests {
         // Verify BatchActionC2S round-trips OFFHAND_CARRIER and CURIOS_CARRIER.
         FriendlyByteBuf b1 = new net.minecraft.network.RegistryFriendlyByteBuf(Unpooled.buffer(), h.getLevel().registryAccess());
         new BatchActionC2S(kettle.getBlockPos(), BatchActionC2S.Action.PREPARE, plan.key().toString(), 2,
-                BatchStaging.Kits.RAW, BatchStaging.OFFHAND_CARRIER, revOff).encode(b1);
+                BatchStaging.Kits.RAW, BatchStaging.OFFHAND_CARRIER, revOff, 0, 0, 1, 1L, kettle.incarnation()).encode(b1);
         h.assertTrue(BatchActionC2S.decode(b1).carrier() == BatchStaging.OFFHAND_CARRIER, "BatchActionC2S keeps OFFHAND_CARRIER");
         b1.release();
 
@@ -608,7 +617,11 @@ public final class Workflow110GameTests {
         CarrierContents.write(curioSlot[0], curioContents);
         try {
             CuriosCarrierCompat.testOverride = p -> p == player
-                    ? new CuriosCarrierCompat.EquippedCarrier(curioSlot[0].copy(), updated -> curioSlot[0] = updated.copy())
+                    ? new CuriosCarrierCompat.EquippedCarrier("belt", 0, curioSlot[0].copy(), (target, expected, updated) -> {
+                        if (!ItemStack.matches(curioSlot[0], expected)) return CuriosCarrierCompat.CommitStatus.REJECTED;
+                        curioSlot[0] = updated.copy();
+                        return CuriosCarrierCompat.CommitStatus.COMMITTED;
+                    })
                     : null;
             long revCurio = BatchStaging.revision(kettle, player);
             BatchStaging.Preview prepCurio = BatchStaging.prepare(kettle, player, plan, 2, BatchStaging.Kits.RAW, BatchStaging.CURIOS_CARRIER, revCurio);

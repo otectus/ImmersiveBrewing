@@ -96,7 +96,9 @@ public final class WorkshopIntents {
                 ? WorkshopAction.values()[msg.action()] : null;
         if (action == null || msg.part() < 0 || msg.part() > 63 || !Float.isFinite(msg.x()) || !Float.isFinite(msg.z())
                 || Math.abs(msg.x()) > MAX_COORDINATE || Math.abs(msg.z()) > MAX_COORDINATE || msg.argument() < -1 || msg.argument() > 4096
-                || msg.epoch() < 0 || msg.expected() < WorkshopIntent.NO_REVISION) {
+                || msg.epoch() < 0 || msg.expected() < WorkshopIntent.NO_REVISION
+                || msg.assistTimeHundredths() < 0 || msg.assistTimeHundredths() > WorkshopIntentC2S.MAX_ASSIST_TIME
+                || msg.assistBandHundredths() < 0 || msg.assistBandHundredths() > WorkshopIntentC2S.MAX_ASSIST_BAND) {
             violation(player, budget, "malformed");
             return WorkshopResult.IGNORED;
         }
@@ -118,7 +120,8 @@ public final class WorkshopIntents {
                 (msg.flags() & WorkshopIntentC2S.CONTACT) != 0, Effort.byId(effort),
                 (msg.flags() & WorkshopIntentC2S.OFFHAND) != 0 ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND,
                 (msg.flags() & WorkshopIntentC2S.BATCH) != 0, msg.job(), msg.sequence(), msg.epoch(), msg.expected(),
-                (msg.flags() & WorkshopIntentC2S.DEEP) != 0, (msg.flags() & WorkshopIntentC2S.SETUP) != 0);
+                (msg.flags() & WorkshopIntentC2S.DEEP) != 0, (msg.flags() & WorkshopIntentC2S.SETUP) != 0,
+                msg.assistTimeHundredths(), msg.assistBandHundredths());
         WorkshopResult result = act(player, msg.pos(), intent);
         // An acknowledged commit names its own refusal at the object; others get the short notice as before.
         if (result.kind() == WorkshopResult.Kind.REFUSED && result.reason() != null && !msg.wantsAck() && now - budget.lastNotice >= 5) {

@@ -81,8 +81,16 @@ public final class EffectPolicies {
         if (policy.mode() != EffectPolicyDefinition.Mode.DURATION) {
             return new Treatment(false, 1, 1, policy.id(), choice.layer());
         }
-        double min = Math.max(policy.minimum(), ServerConfig.qualityDurationMin());
-        double max = Math.min(policy.maximum(), ServerConfig.qualityDurationMax());
+        boolean useClientPolicy = defs == BrewingDefinitions.client()
+                && com.otectus.immersivebrewing.config.EffectivePolicy.clientReady();
+        double globalMin = useClientPolicy
+                ? com.otectus.immersivebrewing.config.EffectivePolicy.client().qualityDurationMin()
+                : ServerConfig.qualityDurationMin();
+        double globalMax = useClientPolicy
+                ? com.otectus.immersivebrewing.config.EffectivePolicy.client().qualityDurationMax()
+                : ServerConfig.qualityDurationMax();
+        double min = Math.max(policy.minimum(), globalMin);
+        double max = Math.min(policy.maximum(), globalMax);
         if (min > 1.0 || max < 1.0 || min > max) return new Treatment(false, 1, 1, policy.id(), choice.layer());
         return new Treatment(true, min, max, policy.id(), choice.layer());
     }

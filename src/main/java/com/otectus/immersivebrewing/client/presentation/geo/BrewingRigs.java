@@ -35,10 +35,10 @@ import java.util.WeakHashMap;
  */
 public final class BrewingRigs {
     public static final RigRenderer KETTLE = new RigRenderer("kettle_apparatus", ImmersiveBrewing.id("textures/block/station_kettle.png"));
-    public static final RigRenderer MORTAR_TOOLS = new RigRenderer("mortar_tools");
-    public static final RigRenderer MORTAR_STATION = new RigRenderer("mortar_station");
+    public static final RigRenderer MORTAR_TOOLS = new RigRenderer("mortar_tools", ImmersiveBrewing.id("textures/block/station_mortar.png"));
+    public static final RigRenderer MORTAR_STATION = new RigRenderer("mortar_station", ImmersiveBrewing.id("textures/block/station_mortar.png"));
     public static final RigRenderer ALEMBIC = new RigRenderer("alembic_apparatus", ImmersiveBrewing.id("textures/block/station_alembic.png"));
-    public static final RigRenderer RACK = new RigRenderer("apothecary_rack");
+    public static final RigRenderer RACK = new RigRenderer("apothecary_rack", ImmersiveBrewing.id("textures/block/station_rack.png"));
     static final RigRenderer[] ALL = {KETTLE, MORTAR_TOOLS, MORTAR_STATION, ALEMBIC, RACK};
 
     private static final String[] KETTLE_BONES = {"root", "burner_knob", "fuel_door", "carriage", "nozzle_valve", "lid", "page"};

@@ -278,7 +278,7 @@ public class NotebookScreen extends Screen {
                 b -> { if (pinned) send(NotebookPrefsC2S.Action.DISMISS_PIN, "", ItemStack.EMPTY, 0); else pinFavorite(); }).bounds(x + each + 2, y, each, 20).build());
         addRenderableWidget(Button.builder(Component.translatable("notebook.immersive_brewing.action.practice"), b -> {
             ClientGuide.Favorite f = favorite();
-            if (f != null) send(NotebookPrefsC2S.Action.PRACTICE_PLAN, f.key(), ItemStack.EMPTY, ClientGuide.preferredServings());
+            if (f != null) ClientPacketHandler.requestPractice(NotebookPrefsC2S.Action.PRACTICE_PLAN, f.key(), ItemStack.EMPTY, ClientGuide.preferredServings());
         }).bounds(x + (each + 2) * 2, y, each, 20).build());
         int half=(w-2)/2;
         addRenderableWidget(Button.builder(Component.translatable("notebook.immersive_brewing.action.select"), b -> selectFavorite()).bounds(x,y+22,half,20).build());

@@ -15,6 +15,7 @@ import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.NarratorStatus;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -124,7 +125,7 @@ public class WorkshopScreen extends Screen {
             return;
         }
         // Damage immediately releases focus and every held tool (the server does the same).
-        if (mc.player.hurtTime > lastHurt && mc.player.hurtTime > 0) {
+        if (mc.player.hurtTime > 0) {
             leave(Component.translatable("workshop.immersive_brewing.focus.end.hurt"));
             return;
         }
@@ -429,7 +430,15 @@ public class WorkshopScreen extends Screen {
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         var mc = Minecraft.getInstance();
         if (readPrompt) return readChoice(keyCode);
-        if (keyCode == GLFW.GLFW_KEY_ESCAPE || mc.options.keyInventory.matches(keyCode, scanCode)) {
+        if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            if (help) {
+                help = false;
+                return true;
+            }
+            onClose();
+            return true;
+        }
+        if (mc.options.keyInventory.matches(keyCode, scanCode)) {
             onClose();
             return true;
         }
@@ -477,7 +486,14 @@ public class WorkshopScreen extends Screen {
             ClientWorkshop.send(WorkshopParts.K_BOOK, WorkshopAction.BOOK, 0, false);
         } else if (WorkshopKeys.is(WorkshopKeys.NEXT_STATION, keyCode, scanCode)) nextStation();
         else if (WorkshopKeys.is(WorkshopKeys.PRACTICE, keyCode, scanCode)) practice(be);
-        else if (ClientWorkshop.tool() >= 0 && moveKey(keyCode, scanCode, step)) {
+        else if (mc.options.keyCommand.matches(keyCode, scanCode) || mc.options.keyChat.matches(keyCode, scanCode)) {
+            boolean command = mc.options.keyCommand.matches(keyCode, scanCode);
+            onClose();
+            mc.tell(() -> {
+                if (mc.screen == null && mc.player != null) mc.setScreen(new ChatScreen(command ? "/" : ""));
+            });
+            return true;
+        } else if (ClientWorkshop.tool() >= 0 && moveKey(keyCode, scanCode, step)) {
             return true;
         } else if (target != null && target.local() == WorkshopTargets.Local.CONTROL && target.available()) {
             if (WorkshopKeys.is(WorkshopKeys.INCREASE, keyCode, scanCode)) adjust(target, 1);
@@ -517,10 +533,17 @@ public class WorkshopScreen extends Screen {
         };
     }
 
-    /** Starts or ends a client-only practice at this idle station; the server supplies the setup (and nothing else). */
+    /** Starts, retries or ends a client-only practice at this idle station; the server supplies the setup (and nothing else). */
     private void practice(@Nullable BlockEntity be) {
         if (PracticeBench.active(pos)) {
             PracticeBench.stop(Component.translatable("practice.immersive_brewing.workshop.ended"));
+            return;
+        }
+        if (PracticeBench.hasPending()) {
+            PracticeBench.cancelPending(Component.translatable("practice.immersive_brewing.workshop.ended"));
+            return;
+        }
+        if (PracticeBench.canRetry(pos) && PracticeBench.retryAt(pos)) {
             return;
         }
         if (kind == WorkshopKind.RACK || be == null) return;
@@ -533,8 +556,24 @@ public class WorkshopScreen extends Screen {
         net.minecraft.world.item.ItemStack hint = kind == WorkshopKind.MORTAR && be instanceof com.otectus.immersivebrewing.blockentity.ApothecaryMortarBlockEntity mortar
                 ? mortar.inventory().getStackInSlot(com.otectus.immersivebrewing.blockentity.ApothecaryMortarBlockEntity.INPUT).copyWithCount(1)
                 : net.minecraft.world.item.ItemStack.EMPTY;
-        com.otectus.immersivebrewing.network.ModNetwork.sendToServer(new com.otectus.immersivebrewing.network.packet.NotebookPrefsC2S(
-                com.otectus.immersivebrewing.network.packet.NotebookPrefsC2S.Action.PRACTICE_KIND, "", hint, sessionKind.ordinal()));
+        com.otectus.immersivebrewing.client.ClientPacketHandler.requestPractice(
+                com.otectus.immersivebrewing.network.packet.NotebookPrefsC2S.Action.PRACTICE_KIND, "", hint, sessionKind.ordinal());
+    }
+
+    /** Cancels any local mouse drag or deep-press gesture without sending a productive release/control packet. */
+    static void cancelActiveLocalGesture() {
+        var mc = Minecraft.getInstance();
+        if (mc != null && mc.screen instanceof WorkshopScreen screen) {
+            screen.cancelLocalGesture();
+        }
+    }
+
+    void cancelLocalGesture() {
+        dragPart = -1;
+        if (pressingDeep) {
+            pressingDeep = false;
+            ClientWorkshop.setDeep(false);
+        }
     }
 
     /**
@@ -614,6 +653,19 @@ public class WorkshopScreen extends Screen {
             Component banner=Component.translatable("practice.immersive_brewing.workshop.banner",be.getBlockState().getBlock().getName(),WorkshopKeys.name(WorkshopKeys.PRACTICE));
             tag(g,banner,6,headerY,0xC0402818,0xFFFFE6B0);
             headerY+=font.split(banner,Math.min(width-12,360)).size()*11+4;
+        } else if (PracticeBench.hasPending()) {
+            Component pendingBanner = PracticeBench.pendingNotice();
+            if (pendingBanner != null) {
+                Component line = pendingBanner.copy().append(" (" + WorkshopKeys.name(WorkshopKeys.PRACTICE) + ")");
+                tag(g, line, 6, headerY, 0xC0302818, 0xFFFFE6B0);
+                headerY += font.split(line, Math.min(width - 12, 360)).size() * 11 + 4;
+            }
+        } else if (PracticeBench.canRetry(pos)) {
+            Component retryBanner = PracticeBench.retryPrompt(pos);
+            if (retryBanner != null) {
+                tag(g, retryBanner, 6, headerY, 0xC0203020, 0xFFE6FFE0);
+                headerY += font.split(retryBanner, Math.min(width - 12, 360)).size() * 11 + 4;
+            }
         }
         Component hand=handLine(guidance);
         long handAge=Util.getMillis()-ClientWorkshop.handChangedAt();
@@ -629,8 +681,9 @@ public class WorkshopScreen extends Screen {
         if(help||guidance==ClientConfig.Guidance.DETAILED)
             headerBottom=Math.max(headerBottom,controls(g,p,headerY,reading==null?Math.min(width-20,420):Math.min(420,width-readingWidth-24),help));
 
-        WorkshopTutorial.Prompt prompt=guidance==ClientConfig.Guidance.MINIMAL?null:WorkshopTutorial.prompt(v,ClientWorkshop.hand());
-        Component hint=guidance==ClientConfig.Guidance.MINIMAL?null:prompt!=null?prompt.text():WorkshopGuidance.hint(v,ClientWorkshop.hand());
+        boolean tipsAllowed = !PracticeBench.active(pos) || ClientConfig.get(ClientConfig.PRACTICE_TIPS);
+        WorkshopTutorial.Prompt prompt = !tipsAllowed || guidance == ClientConfig.Guidance.MINIMAL ? null : WorkshopTutorial.prompt(v, ClientWorkshop.hand());
+        Component hint = !tipsAllowed || guidance == ClientConfig.Guidance.MINIMAL ? null : prompt != null ? prompt.text() : WorkshopGuidance.hint(v, ClientWorkshop.hand());
         int anchor=prompt!=null?prompt.part():WorkshopGuidance.anchor(v,ClientWorkshop.hand());
         Component urgent=WorkshopGuidance.urgent(v);
         boolean sameHint=target!=null&&hint!=null&&anchor==target.part().id();
@@ -797,6 +850,7 @@ public class WorkshopScreen extends Screen {
      * hidden: the crosshair, the experience and jump bars.
      */
     public static void onOverlay(net.neoforged.neoforge.client.event.RenderGuiLayerEvent.Pre event) {
+        if (FocusCoordinatorBridge.hasOtherOwner(ClientWorkshop.OWNER_ID)) return;
         if (!(Minecraft.getInstance().screen instanceof WorkshopScreen)) return;
         var id = event.getName();
         for (var hidden : HIDDEN_OVERLAYS) {

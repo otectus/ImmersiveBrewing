@@ -49,6 +49,7 @@ import java.util.UUID;
  * ({@link WorkshopProjector}) are separate; this class owns input state and transport only.
  */
 public final class ClientWorkshop {
+    public static final String OWNER_ID = "immersive_brewing";
     /** The local hand, as the target table reads it. */
     public record Hand(int tool, int carried) {}
 
@@ -108,6 +109,7 @@ public final class ClientWorkshop {
             epoch = message.epoch();
             returnTo = null;
             enteredAt = net.minecraft.Util.getMillis();
+            FocusCoordinatorBridge.acquire(OWNER_ID, ClientWorkshop::forceAbortFocus);
             WorkshopCamera.begin(focus, k);
             if (!(mc.screen instanceof WorkshopScreen screen) || !screen.pos().equals(focus)) {
                 mc.setScreen(new WorkshopScreen(focus, k));
@@ -130,8 +132,32 @@ public final class ClientWorkshop {
         focus = null;
         kind = null;
         WorkshopCamera.end();
+        if (!WorkshopCamera.active()) FocusCoordinatorBridge.release(OWNER_ID);
         if (mc.screen instanceof WorkshopScreen) mc.setScreen(null);
         if (reason != null && mc.player != null) StationNotices.show(reason, false);
+    }
+
+    /** Immediately cancels any active focus, child return, or camera exit glide when preempted by another focus owner. */
+    public static void forceAbortFocus() {
+        var mc = Minecraft.getInstance();
+        BlockPos back = returnTo;
+        returnTo = null;
+        returnKind = null;
+        PracticeBench.stop(null);
+        WorkshopTransfers.abandonLocal();
+        if (focus != null && mc.getConnection() != null && mc.level != null) {
+            putDown();
+            dropCarry();
+            send(0, WorkshopAction.LEAVE, 0, false);
+        } else if (back != null && mc.getConnection() != null && mc.level != null) {
+            focus = back;
+            send(0, WorkshopAction.LEAVE, 0, false);
+        }
+        resetHand();
+        focus = null;
+        kind = null;
+        WorkshopCamera.reset();
+        if (mc.screen instanceof WorkshopScreen) mc.setScreen(null);
     }
 
     /**
@@ -150,6 +176,7 @@ public final class ClientWorkshop {
         }
         focus = back;
         kind = k;
+        FocusCoordinatorBridge.acquire(OWNER_ID, ClientWorkshop::forceAbortFocus);
         sendRaw(0, WorkshopAction.FOCUS, 0, 0, 0, false, false, false, false, WorkshopIntent.NO_REVISION);
         mc.setScreen(new WorkshopScreen(back, k));
     }
@@ -282,6 +309,7 @@ public final class ClientWorkshop {
             kind = null;
         }
         WorkshopCamera.end();
+        if (!WorkshopCamera.active()) FocusCoordinatorBridge.release(OWNER_ID);
     }
 
     /** Whether the drawer or the planner is open over a view that will come back (the camera keeps its framing). */
@@ -319,8 +347,16 @@ public final class ClientWorkshop {
                 ? station.workshopView().getUUID("job") : WorkshopIntent.ANY_JOB;
         int flags = WorkshopIntentC2S.flags(touching, false, withBatch, effort.ordinal()) | (ack ? WorkshopIntentC2S.ACK : 0)
                 | (deep && part == tool ? WorkshopIntentC2S.DEEP : 0) | (setup ? WorkshopIntentC2S.SETUP : 0);
+        int assistTimeOff = 0;
+        int assistBandOff = 0;
+        if ((setup || action == WorkshopAction.BEGIN || action == WorkshopAction.FINISH || action == WorkshopAction.SAMPLE)
+                && ClientConfig.get(ClientConfig.REQUEST_ASSIST)) {
+            assistTimeOff = (int) Math.round(Math.max(0.0, Math.min(0.50, ClientConfig.get(ClientConfig.ASSIST_TIME) - 1.0)) * 100.0);
+            assistBandOff = (int) Math.round(Math.max(0.0, Math.min(0.25, ClientConfig.get(ClientConfig.ASSIST_BAND) - 1.0)) * 100.0);
+        }
         ModNetwork.sendToServer(new WorkshopIntentC2S(mc.level.dimension().location(), focus, job, epoch, op, part & 63, action.ordinal(),
-                Math.max(-1, Math.min(4096, argument)), Mth.clamp(x, -1.5F, 1.5F), Mth.clamp(z, -1.5F, 1.5F), flags, revision));
+                Math.max(-1, Math.min(4096, argument)), Mth.clamp(x, -1.5F, 1.5F), Mth.clamp(z, -1.5F, 1.5F), flags, revision,
+                assistTimeOff, assistBandOff));
         return op;
     }
 
@@ -490,11 +526,25 @@ public final class ClientWorkshop {
             focus = null;
             return;
         }
+        // Damage ends focus even while a child screen (drawer/notebook/planner) is open over the view.
+        if (mc.player.hurtTime > 0) {
+            if (focus != null) {
+                putDown();
+                dropCarry();
+                send(0, WorkshopAction.LEAVE, 0, false);
+                close(Component.translatable("workshop.immersive_brewing.focus.end.hurt"));
+                return;
+            }
+            if (returnTo != null) {
+                abandonReturn();
+                return;
+            }
+        }
         // Return to the working view when the drawer, the planner or the book closes and the station is still at hand.
         if (returnTo != null && mc.screen == null) resumeFromChild();
         WorkshopTransfers.tick();
-        if (focus == null) return;
         PracticeBench.tick();
+        if (focus == null) return;
         long now = mc.level.getGameTime();
         if (tool >= 0) {
             toolSince++;
@@ -582,9 +632,9 @@ public final class ClientWorkshop {
 
     public static void onSnapshot(WorkshopSnapshotS2C message) {
         var level = Minecraft.getInstance().level;
-        if (level == null || !level.isLoaded(message.pos())) return;
+        if (level == null || !level.dimension().location().equals(message.dimension()) || !level.isLoaded(message.pos())) return;
         if (level.getBlockEntity(message.pos()) instanceof StationBlockEntity station) {
-            station.acceptWorkshopSnapshot(message.revision(), message.snapshot());
+            station.acceptWorkshopSnapshot(message.dimension(), message.incarnation(), message.revision(), message.snapshot());
             WorkshopTransfers.observe(station);
         }
     }
@@ -599,23 +649,29 @@ public final class ClientWorkshop {
         focus = null;
         kind = null;
         returnTo = null;
+        returnKind = null;
         epoch = WorkshopIntent.ANY_EPOCH;
         resetHand();
         WorkshopTransfers.clear();
         WorkshopCamera.reset();
         WorkshopProjector.clear();
+        var mc = Minecraft.getInstance();
+        if (mc != null && mc.screen instanceof WorkshopScreen) mc.setScreen(null);
+        FocusCoordinatorBridge.release(OWNER_ID);
     }
 
     // ---- the working view's camera hooks ----
 
     /** The close-up camera's field of view (the player's own everywhere else). */
     public static void onFov(ViewportEvent.ComputeFov event) {
+        if (FocusCoordinatorBridge.hasOtherOwner(OWNER_ID)) return;
         if (!event.usedConfiguredFov()) return;
         event.setFOV(WorkshopCamera.fov(event.getFOV()));
     }
 
     /** No roll of its own while framing a station (handoff 5.1). */
     public static void onAngles(ViewportEvent.ComputeCameraAngles event) {
+        if (FocusCoordinatorBridge.hasOtherOwner(OWNER_ID)) return;
         if (WorkshopCamera.overriding()) event.setRoll(0);
     }
 

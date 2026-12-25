@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "input": {
+    "item": "minecraft:potion",
+    "potion": "minecraft:awkward",
+    "match": "canonical"
+  },
+  "reagent": {
+    "item": "minecraft:prismarine_crystals"
+  },
+  "result": {
+    "item": "minecraft:experience_bottle",
+    "count": 1
+  },
+  "remainder": {
+    "item": "immersive_brewing:spent_alchemical_salt",
+    "count": 2
+  },
+  "batch": {
+    "servings_per_reagent": 3,
+    "max_servings": 6
+  },
+  "quality_mode": "neutral"
+}

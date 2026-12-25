@@ -36,6 +36,10 @@ public abstract class StationMenu extends AbstractContainerMenu {
         this.station = inventory.player.level().getBlockEntity(pos) instanceof StationBlockEntity be ? be : null;
         this.stationSlots = stationSlots;
         this.placeholder = station == null ? new net.neoforged.neoforge.items.ItemStackHandler(stationSlots) : null;
+        if (inventory.player instanceof ServerPlayer sp && station != null && sp.connection != null) {
+            var pkt = station.getUpdatePacket();
+            if (pkt != null) sp.connection.send(pkt);
+        }
     }
 
     public BlockPos pos() {
@@ -135,9 +139,60 @@ public abstract class StationMenu extends AbstractContainerMenu {
         return original;
     }
 
+    /** Menu ID sentinel for planner requests launched from the hands-on working view (paired with a positive focus epoch). */
+    public static final int FOCUS_MENU_ID = -1;
+
+    /** Menu/focus ownership context verified on server-bound station and planner packets (Protocol 10 §3.6). */
+    public record OpenContext(int menuId, int focusEpoch) {
+        public static OpenContext forMenu(int menuId) {
+            return new OpenContext(Math.max(0, menuId), 0);
+        }
+
+        public static OpenContext forFocus(int focusEpoch) {
+            return new OpenContext(FOCUS_MENU_ID, Math.max(0, focusEpoch));
+        }
+
+        public boolean isFocus() {
+            return menuId == FOCUS_MENU_ID;
+        }
+    }
+
     /**
-     * The station a player is actually working at: their open menu is this station's and still valid. Packets from a
-     * player without the menu open are ignored.
+     * Resolves the station a player is legitimately interacting with for an explicit menu ID or working-view focus epoch.
+     * A real drawer requires {@code menuId >= 0} matching {@code player.containerMenu.containerId} and {@code stillValid}.
+     * A working-view planner uses {@code menuId == -1} paired with a positive {@code focusEpoch} matching
+     * {@link com.otectus.immersivebrewing.interaction.WorkshopPresence#epoch(java.util.UUID)}.
+     */
+    @Nullable
+    public static StationBlockEntity openStation(ServerPlayer player, BlockPos pos, int menuId, int focusEpoch) {
+        if (menuId >= 0) {
+            if (player.containerMenu instanceof StationMenu menu
+                    && menu.containerId == menuId
+                    && menu.pos.equals(pos)
+                    && menu.station != null
+                    && menu.stillValid(player)) {
+                return menu.station;
+            }
+            return null;
+        }
+        if (menuId == FOCUS_MENU_ID && focusEpoch > 0) {
+            if (com.otectus.immersivebrewing.interaction.WorkshopPresence.at(player, pos)
+                    && com.otectus.immersivebrewing.interaction.WorkshopPresence.epoch(player.getUUID()) == focusEpoch
+                    && player.level().isLoaded(pos)
+                    && player.level().getBlockEntity(pos) instanceof StationBlockEntity station
+                    && !station.isRemoved()) {
+                double max = Math.max(ServerConfig.get(ServerConfig.MAX_STATION_DISTANCE) + 2,
+                        com.otectus.immersivebrewing.interaction.WorkshopPresence.viewReach());
+                if (player.distanceToSqr(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5) <= max * max) {
+                    return station;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Server-internal resolution without a wire context (e.g. Notebook repeat shortcut or internal commands).
      */
     @Nullable
     public static StationBlockEntity openStation(ServerPlayer player, BlockPos pos) {

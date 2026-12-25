@@ -28,6 +28,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * World renderer for the overhauled Alembic (sections 6.3 & 7.4): vertical cucurbit sight strip with charge fill &
@@ -132,13 +133,23 @@ public class AlembicRenderer implements BlockEntityRenderer<AlembicBlockEntity> 
         boolean reclaimMode = view.state() == null ? snap.getBoolean("reclaimMode") : reclaiming;
         boolean receiver = a.getBoolean("receiver");
         int condensate = Math.max(0, Math.min(AlembicProcess.Condensate.values().length - 1, a.getByte("condensate")));
-        boolean blocked = purifying && clamped && burner > 0 && a.getByte("valve") > 0 && condensate > 0
-                && a.getByte("fraction") < 100 && receiver && a.getByte("toReceiver") >= 99;
-        boolean flowing = purifying && clamped && burner > 0 && a.getByte("valve") > 0 && condensate > 0 && a.getByte("fraction") < 100;
+        boolean hasFlow = a.contains("flow") ? a.getByte("flow") > 0 : be.visual().alembic().condensedRate() > 0;
+        boolean flowing = purifying && clamped && burner > 0 && a.getByte("valve") > 0 && condensate > 0
+                && a.getByte("fraction") < 100 && hasFlow;
+        boolean blocked = flowing && receiver && a.getByte("toReceiver") >= 99;
         boolean rigged = BrewingRigs.alembic(be, pose, buffers, light, clamped, reclaimMode, burner,
                 AlembicProcess.BURNER_STEPS, a.getByte("valve"), receiver, flowing);
         if (!rigged) {
             drawFallbackControls(pose, buffers, sheet, clamped, reclaimMode, a.getByte("valve"), receiver, light);
+        }
+        // Open clamp vents vapor at the head while warm (§5.1).
+        if (!clamped && (temp > 0.25 || activeReclaim)) {
+            Vec3 vent = StationAnchors.ALEMBIC_VAPOR;
+            double vPhase = animate ? ((time + partialTick) * 0.05 * motion) % 1.0 : 0.4;
+            int ventAlpha = Math.round((float) ((1.0 - vPhase) * 110.0));
+            ApparatusBits.liquidFill(pose, buffers, vent.x * 16 - 0.35, vent.y * 16 + vPhase * 1.4, vent.z * 16 - 0.35,
+                    vent.x * 16 + 0.35, vent.y * 16 + vPhase * 1.4 + 0.45, vent.z * 16 + 0.35,
+                    1.0F, BrewingPalette.withAlpha(BrewingPalette.GLASS_BODY_RGB, ventAlpha), light);
         }
 
         // Reclamation sieve in the copper charge funnel + salt crust buildup in funnel and receiver/waste area.
@@ -166,11 +177,23 @@ public class AlembicRenderer implements BlockEntityRenderer<AlembicBlockEntity> 
         // Burner dial ticks (with guidance highlight at GUIDED/DETAILED) and fallback dial knob.
         drawDial(pose, buffers, sheet, 8.5, 3.02, 2.0, burner, AlembicProcess.BURNER_STEPS, purifying, light, !rigged);
 
-        // Helical copper condenser coil (2 crossed UV-mapped planes) + translucent coolant jacket level with meniscus.
+        // Helical copper condenser coil (2 crossed UV-mapped planes) + bead advancing only while condensate flows + coolant jacket.
         RenderBits.crossedSheetPlanes(pose, buffers, sheet,
                 10.8F * PX, 7.9F * PX, 10.6F * PX,
                 13.6F * PX, 11.7F * PX, 13.8F * PX,
                 0, 32, 8, 40, SHEET_W, SHEET_H, BrewingPalette.WHITE, light);
+        if (flowing && !blocked) {
+            double beadPhase = animate ? ((time + partialTick) * 0.065 * motion) % 1.0 : 0.45;
+            double ang = beadPhase * Math.PI * 6.0;
+            double bx = 12.2 + Math.cos(ang) * 0.9;
+            double bz = 12.2 + Math.sin(ang) * 0.9;
+            double by = 11.5 - beadPhase * 3.4;
+            int beadCol = condensateColor(condensate, charge);
+            WorkshopRenderBits.translucentSheetBox(pose, buffers, ApparatusBits.common(),
+                    bx - 0.16, by - 0.16, bz - 0.16, bx + 0.16, by + 0.16, bz + 0.16,
+                    0, 16, 8, 24, 32, 32, beadCol,
+                    condensate == AlembicProcess.Condensate.CLEAR.ordinal() ? BrewingPalette.FULL_BRIGHT : light);
+        }
         int capacity = Math.max(1, snap.getInt("coolantCapacity"));
         float waterTarget = Mth.clamp((float) (snap.getInt("coolantMb") / (double) capacity), 0F, 1F);
         if (waterTarget > 0.01F) {
@@ -178,13 +201,18 @@ public class AlembicRenderer implements BlockEntityRenderer<AlembicBlockEntity> 
                     waterTarget, BrewingPalette.withAlpha(BrewingPalette.GLASS_EDGE, 104), light);
         }
 
-        // Section 7.4 condensate droplets (opacity + glint + rhythm) and blocked pooling bead at spout tip.
+        // Section 5.1 / 7.4 condensate droplets (opacity + glint + rhythm) and stationary fraction shape cues.
         if (flowing) {
             int dropArgb = condensateColor(condensate, charge);
             boolean clearHeart = condensate == AlembicProcess.Condensate.CLEAR.ordinal();
+            Vec3 outlet = receiver ? StationAnchors.ALEMBIC_OUTPUT : StationAnchors.ALEMBIC_WASTE;
+            double fromX = outlet.x * 16.0;
+            double fromY = receiver ? outlet.y * 16.0 - 0.3 : 6.2;
+            double fromZ = outlet.z * 16.0;
+            drawClarityShapeCue(pose, buffers, condensate, fromX, fromY + 0.45, fromZ, light);
             if (blocked) {
                 double swell = 0.28 + 0.08 * Math.sin((time + partialTick) * 0.22 * motion);
-                RenderBits.upright(pose, buffers, "droplet", 13.3F * PX, (float) (6.45 - swell) * PX, 5.2F * PX,
+                RenderBits.upright(pose, buffers, "droplet", (float) fromX * PX, (float) (fromY - swell) * PX, (float) fromZ * PX,
                         (float) (swell * 3.0) * PX, (float) (swell * 3.0) * PX, dropArgb, light);
             } else {
                 double period = DROP_PERIOD[condensate];
@@ -192,9 +220,6 @@ public class AlembicRenderer implements BlockEntityRenderer<AlembicBlockEntity> 
                 double jitter = haze ? Math.sin(time * 1.7 * motion) * 3.0 : 0.0;
                 double phase = animate ? ((((time + partialTick) * motion + jitter) % period) + period) % period / period : 0.5;
                 double size = DROP_SIZE[condensate];
-                double fromX = receiver ? 13.3 : 9.8;
-                double fromY = receiver ? 6.5 : 6.2;
-                double fromZ = receiver ? 5.2 : 7.6;
                 double toY = receiver ? 3.2 + a.getByte("toReceiver") / 100.0 * 2.2 : 2.6 + a.getByte("toWaste") / 100.0 * 1.8;
                 double y = fromY - (fromY - toY) * phase * phase;
                 RenderBits.upright(pose, buffers, "shard", (float) fromX * PX, (float) (y - size * 1.3) * PX, (float) fromZ * PX,
@@ -253,6 +278,47 @@ public class AlembicRenderer implements BlockEntityRenderer<AlembicBlockEntity> 
             }
         }
         pose.popPose();
+    }
+
+    /** Section 5.1 stationary clarity glyphs (color-independent): cloudy flecks, clearing ticks, clear diamond, haze strokes, dull crossbar. */
+    private static void drawClarityShapeCue(PoseStack pose, MultiBufferSource buffers, int condensate,
+                                            double cx, double cy, double cz, int light) {
+        TextureAtlasSprite white = ApparatusBits.common();
+        double z = cz - 0.55;
+        switch (AlembicProcess.Condensate.values()[condensate]) {
+            case CLOUDY -> {
+                int col = BrewingPalette.withAlpha(BrewingPalette.PAPER_3, 210);
+                WorkshopRenderBits.translucentSheetBox(pose, buffers, white, cx - 0.45, cy, z - 0.06, cx - 0.22, cy + 0.2, z + 0.06, 0, 16, 8, 24, 32, 32, col, light);
+                WorkshopRenderBits.translucentSheetBox(pose, buffers, white, cx + 0.18, cy - 0.15, z - 0.06, cx + 0.42, cy + 0.08, z + 0.06, 0, 16, 8, 24, 32, 32, col, light);
+            }
+            case CLEARING -> {
+                int col = BrewingPalette.withAlpha(BrewingPalette.GLASS_BODY_RGB, 215);
+                WorkshopRenderBits.translucentSheetBox(pose, buffers, white, cx - 0.3, cy - 0.12, z - 0.05, cx - 0.14, cy + 0.22, z + 0.05, 0, 16, 8, 24, 32, 32, col, light);
+                WorkshopRenderBits.translucentSheetBox(pose, buffers, white, cx + 0.14, cy - 0.12, z - 0.05, cx + 0.3, cy + 0.22, z + 0.05, 0, 16, 8, 24, 32, 32, col, light);
+            }
+            case CLEAR -> {
+                pose.pushPose();
+                pose.translate(cx * PX, cy * PX, z * PX);
+                pose.mulPose(Axis.ZP.rotationDegrees(45F));
+                WorkshopRenderBits.translucentSheetBox(pose, buffers, white, -0.22, -0.22, -0.05, 0.22, 0.22, 0.05,
+                        0, 16, 8, 24, 32, 32, BrewingPalette.withAlpha(BrewingPalette.GLASS_GLINT, 235), BrewingPalette.FULL_BRIGHT);
+                pose.popPose();
+            }
+            case HAZE_RISING -> {
+                int col = BrewingPalette.withAlpha(BrewingPalette.PAPER_1, 200);
+                for (int i = -1; i <= 1; i++) {
+                    double ox = i * 0.28;
+                    WorkshopRenderBits.translucentSheetBox(pose, buffers, white, cx + ox - 0.06, cy - 0.14, z - 0.05, cx + ox + 0.06, cy + 0.16, z + 0.05,
+                            0, 16, 8, 24, 32, 32, col, light);
+                }
+            }
+            case HAZY -> {
+                int col = BrewingPalette.withAlpha(BrewingPalette.SLATE_2, 205);
+                WorkshopRenderBits.translucentSheetBox(pose, buffers, white, cx - 0.45, cy - 0.08, z - 0.05, cx + 0.45, cy + 0.08, z + 0.05,
+                        0, 16, 8, 24, 32, 32, col, light);
+            }
+            default -> { }
+        }
     }
 
     /** Section 7.4 fraction appearance: 90% cloudy heads, 55% clear heart, 75% yellow-grey shifted hazy tails. */

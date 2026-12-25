@@ -34,31 +34,44 @@ public final class DiscoveryIndex {
     private final RecipeManager recipes;
     private final int generation;
     private final int budget;
+    private final long policyEpoch;
+    private final int configSignature;
     private final List<Found> found = new ArrayList<>();
     private int queries;
     private boolean truncated;
 
-    private DiscoveryIndex(RecipeManager recipes, int generation, int budget) {
+    private DiscoveryIndex(RecipeManager recipes, int generation, int budget, long policyEpoch, int configSignature) {
         this.recipes = recipes;
         this.generation = generation;
         this.budget = budget;
+        this.policyEpoch = policyEpoch;
+        this.configSignature = configSignature;
+    }
+
+    public static void invalidate() {
+        cached = null;
     }
 
     public static DiscoveryIndex get(RecipeManager recipes) {
         BrewingDefinitions defs = BrewingDefinitions.server();
         int budget = ServerConfig.get(ServerConfig.MAX_DISCOVERY_PAIRS);
+        long policyEpoch = com.otectus.immersivebrewing.config.EffectivePolicy.serverEpoch();
+        int configSig = ServerConfig.fullConfigSignature();
         DiscoveryIndex current = cached;
-        if (current != null && current.recipes == recipes && current.generation == defs.generation() && current.budget == budget) {
+        if (current != null && current.recipes == recipes && current.generation == defs.generation()
+                && current.budget == budget && current.policyEpoch == policyEpoch && current.configSignature == configSig) {
             return current;
         }
-        DiscoveryIndex index = new DiscoveryIndex(recipes, defs.generation(), budget);
+        DiscoveryIndex index = new DiscoveryIndex(recipes, defs.generation(), budget, policyEpoch, configSig);
         index.build(PlanIndex.get(recipes));
         cached = index;
         return index;
     }
 
     public static DiscoveryIndex withBudget(RecipeManager recipes, int budget) {
-        DiscoveryIndex index = new DiscoveryIndex(recipes, BrewingDefinitions.server().generation(), budget);
+        DiscoveryIndex index = new DiscoveryIndex(
+                recipes, BrewingDefinitions.server().generation(), budget,
+                com.otectus.immersivebrewing.config.EffectivePolicy.serverEpoch(), ServerConfig.fullConfigSignature());
         index.build(PlanIndex.get(recipes));
         return index;
     }

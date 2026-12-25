@@ -152,27 +152,27 @@ def solid_wood():
         '2233222112222332','2223221122222332','2223221222222332','2223321222222332',
         '2223321222222322','2223322122222322','2233322122222322','2233222122222322',
         '2233222212222332','2233222211222332','2223322211222332','2223322221222232'],
-        {'1':(98,67,40),'2':(123,87,51),'3':(145,106,63)})
+        {'1':(0x4A,0x2E,0x20),'2':(0x6B,0x46,0x30),'3':(0x8C,0x62,0x42)})
 def mortar_stone():
-    return stamp(STONE_ROWS,{'1':(103,105,102),'2':(123,126,121),'3':(140,143,137),'4':(157,160,153)})
+    return stamp(STONE_ROWS,{'1':(0x5E,0x5A,0x57),'2':(0x7D,0x78,0x72),'3':(0x9C,0x96,0x8D),'4':(0xBD,0xB6,0xAA)})
 
 
 def mortar_pestle():
-    return stamp(STONE_ROWS,{'1':(187,180,160),'2':(208,201,181),'3':(221,215,195),'4':(234,229,211)})
+    return stamp(STONE_ROWS,{'1':(0xB8,0xB0,0x9E),'2':(0xDC,0xD5,0xC3),'3':(0xF1,0xEC,0xDD),'4':(0xFF,0xFD,0xF2)})
 
 
-def mortar_inner(): return stamp(STONE_ROWS,{'1':(70,73,70),'2':(88,92,87),'3':(101,106,99),'4':(115,120,111)})
-def steel(): return stamp(STEEL_ROWS,{'1':(143,156,163),'2':(175,188,194),'3':(202,213,215),'4':(227,234,230)})
+def mortar_inner(): return stamp(STONE_ROWS,{'1':(0x33,0x31,0x3A),'2':(0x4A,0x48,0x52),'3':(0x5E,0x5A,0x57),'4':(0x7D,0x78,0x72)})
+def steel(): return stamp(STEEL_ROWS,{'1':(0x47,0x4A,0x55),'2':(0x66,0x6A,0x75),'3':(0x8E,0x92,0x9B),'4':(0xA7,0xA5,0xA8)})
 def ceramic():
-    im=Image.new('RGBA',(16,16),(230,220,195,255))
-    for x,y,w in [(2,3,3),(3,4,2),(10,10,3),(11,11,2)]: rect(im,x,y,x+w,y+1,(223,212,185))
-    for x,y,w in [(8,2,3),(7,3,2),(2,12,3)]: rect(im,x,y,x+w,y+1,(238,230,210))
+    im=Image.new('RGBA',(16,16),(0xDC,0xD5,0xC3,255))
+    for x,y,w in [(2,3,3),(3,4,2),(10,10,3),(11,11,2)]: rect(im,x,y,x+w,y+1,(0xB8,0xB0,0x9E))
+    for x,y,w in [(8,2,3),(7,3,2),(2,12,3)]: rect(im,x,y,x+w,y+1,(0xF1,0xEC,0xDD))
     return im
 
 
 def paper():
-    im=Image.new('RGBA',(16,16),(*PAPER[2],255))
-    for x,y,w in [(2,4,4),(10,8,3),(5,13,4)]: rect(im,x,y,x+w,y+1,(231,221,195))
+    im=Image.new('RGBA',(16,16),(0xE8,0xDB,0xB8,255))
+    for x,y,w in [(2,4,4),(10,8,3),(5,13,4)]: rect(im,x,y,x+w,y+1,(0xCD,0xBB,0x90))
     return im
 
 
@@ -181,9 +181,10 @@ def neutral(): return Image.new('RGBA',(16,16),(255,255,255,255))
 
 def alembic_glass():
     im=blank()
-    # No opaque repeated window frame: actual copper collars provide its structure.
-    rect(im,0,0,16,16,(195,222,225,15))
-    for x,y in [(1,3),(2,2),(3,1),(2,4),(3,3),(4,2),(11,13),(12,12),(13,11)]: put(im,x,y,(222,244,244,105))
+    # Strictly Section 5.1 Glass body (25-35% alpha) & edge/glint accents.
+    rect(im,0,0,16,16,(0xCF,0xE6,0xE6,68))
+    for x,y in [(1,3),(2,2),(3,1),(2,4),(3,3),(4,2)]: put(im,x,y,(0xFF,0xFF,0xFF,160))
+    for x,y in [(11,13),(12,12),(13,11)]: put(im,x,y,(0x7F,0xA6,0xA8,128))
     return im
 
 
@@ -427,13 +428,11 @@ def logo():
         return master.convert('RGBA').resize((128,128),Image.Resampling.NEAREST)
 
 
-BLOCKS={'kettle_rack':kettle_rack,
-        'mortar_stone':mortar_stone,'mortar_wood':mortar_wood,'mortar_pestle':mortar_pestle,
+BLOCKS={
+        'mortar_stone':mortar_stone,'mortar_pestle':mortar_pestle,
         'alembic_glass':alembic_glass,
-        'mortar_inner':mortar_inner,'apparatus_wood':solid_wood,'apparatus_steel':steel,'apparatus_ceramic':ceramic,'apparatus_paper':paper,'apparatus_neutral':neutral}
-ITEMS={'wooden_brewing_paddle':wooden_brewing_paddle,'iron_brewing_paddle':iron_brewing_paddle,
-       'prepared_reagent_kit':prepared_reagent_kit,'recovery_batch':recovery_batch,'batch_carrier':batch_carrier,
-       'batch_carrier_strapped':batch_carrier_strapped,'brewers_notebook':brewers_notebook,'spent_alchemical_salt':spent_alchemical_salt}
+        'apparatus_wood':solid_wood,'apparatus_steel':steel,'apparatus_ceramic':ceramic,'apparatus_paper':paper,'apparatus_neutral':neutral}
+ITEMS={}
 
 
 def textures():

@@ -23,7 +23,8 @@ import java.util.UUID;
  * there is no exercise timeout or input count. Yield, purification count and the quality cap stay with the recipe.
  */
 public final class AlembicProcess {
-    public static final int VERSION = 1;
+    public static final int VERSION = 2;
+    public static final int OLDEST = 1;
     public static final int BURNER_STEPS = 4;
     public static final int VALVE_STEPS = 4;
     public static final int MAX_PARTICIPANTS = 5;
@@ -33,21 +34,42 @@ public final class AlembicProcess {
     public static final double RUN_SECONDS = 27.0;
     /** Half-width of the readable transition into and out of the clear heart. */
     public static final double TRANSITION = 0.03;
+    public static final double DEFAULT_IMPURITY_PENALTY = 1.5;
+    public static final double DEFAULT_THERMAL_LOW = 0.60;
+    public static final double DEFAULT_THERMAL_HIGH = 0.80;
+    public static final double DEFAULT_COOLANT_LOW = -0.05;
+    public static final double DEFAULT_COOLANT_HIGH = 0.35;
     private static final double[] HEAT = {0, 0.40, 0.58, 0.74, 0.90};
     private static final double[] FLOW = {0, 0.25, 0.50, 0.75, 1.0};
 
     public enum Condensate { NONE, CLOUDY, CLEARING, CLEAR, HAZE_RISING, HAZY }
 
     public record Setup(int groups, int groupSize, int yield, int cap, int qualityIn, int coolantMb, double headsEnd, double tailsStart,
-                        double runSeconds, String profile) {
+                        double runSeconds, String profile, double transitionWidth, double impurityPenalty,
+                        double thermalLow, double thermalHigh, double coolantLow, double coolantHigh) {
         public Setup {
             headsEnd = Credit.clamp(headsEnd, 0.08, 0.40);
             tailsStart = Credit.clamp(tailsStart, headsEnd + 0.25, 0.92);
             runSeconds = Credit.clamp(runSeconds, 10, 60);
+            transitionWidth = Credit.clamp(transitionWidth, 0.01, 0.08);
+            impurityPenalty = Credit.clamp(impurityPenalty, 0.5, 3.0);
+            thermalLow = Credit.clamp(thermalLow, 0.20, 0.78);
+            thermalHigh = Credit.clamp(thermalHigh, thermalLow + 0.05, 0.95);
+            coolantLow = Credit.clamp(coolantLow, -0.40, 0.20);
+            coolantHigh = Credit.clamp(coolantHigh, coolantLow + 0.10, 0.80);
+        }
+
+        public Setup(int groups, int groupSize, int yield, int cap, int qualityIn, int coolantMb, double headsEnd, double tailsStart,
+                     double runSeconds, String profile) {
+            this(groups, groupSize, yield, cap, qualityIn, coolantMb, headsEnd, tailsStart, runSeconds, profile,
+                    TRANSITION, DEFAULT_IMPURITY_PENALTY, DEFAULT_THERMAL_LOW, DEFAULT_THERMAL_HIGH,
+                    DEFAULT_COOLANT_LOW, DEFAULT_COOLANT_HIGH);
         }
 
         public Setup(int groups, int groupSize, int yield, int cap, int qualityIn, int coolantMb) {
-            this(groups, groupSize, yield, cap, qualityIn, coolantMb, HEADS_END, TAILS_START, RUN_SECONDS, "");
+            this(groups, groupSize, yield, cap, qualityIn, coolantMb, HEADS_END, TAILS_START, RUN_SECONDS, "",
+                    TRANSITION, DEFAULT_IMPURITY_PENALTY, DEFAULT_THERMAL_LOW, DEFAULT_THERMAL_HIGH,
+                    DEFAULT_COOLANT_LOW, DEFAULT_COOLANT_HIGH);
         }
 
         public CompoundTag save() {
@@ -62,6 +84,12 @@ public final class AlembicProcess {
             t.putDouble("tailsStart", tailsStart);
             t.putDouble("runSeconds", runSeconds);
             t.putString("profile", profile);
+            t.putDouble("transitionWidth", transitionWidth);
+            t.putDouble("impurityPenalty", impurityPenalty);
+            t.putDouble("thermalLow", thermalLow);
+            t.putDouble("thermalHigh", thermalHigh);
+            t.putDouble("coolantLow", coolantLow);
+            t.putDouble("coolantHigh", coolantHigh);
             return t;
         }
 
@@ -72,11 +100,18 @@ public final class AlembicProcess {
                     t.contains("headsEnd", Tag.TAG_DOUBLE) ? KettleProcess.finite(t.getDouble("headsEnd"), 0, 1) : HEADS_END,
                     t.contains("tailsStart", Tag.TAG_DOUBLE) ? KettleProcess.finite(t.getDouble("tailsStart"), 0, 1) : TAILS_START,
                     t.contains("runSeconds", Tag.TAG_DOUBLE) ? KettleProcess.finite(t.getDouble("runSeconds"), 10, 60) : RUN_SECONDS,
-                    t.getString("profile"));
+                    t.getString("profile"),
+                    t.contains("transitionWidth", Tag.TAG_ANY_NUMERIC) ? KettleProcess.finite(t.getDouble("transitionWidth"), 0.01, 0.08) : TRANSITION,
+                    t.contains("impurityPenalty", Tag.TAG_ANY_NUMERIC) ? KettleProcess.finite(t.getDouble("impurityPenalty"), 0.5, 3.0) : DEFAULT_IMPURITY_PENALTY,
+                    t.contains("thermalLow", Tag.TAG_ANY_NUMERIC) ? KettleProcess.finite(t.getDouble("thermalLow"), 0.20, 0.78) : DEFAULT_THERMAL_LOW,
+                    t.contains("thermalHigh", Tag.TAG_ANY_NUMERIC) ? KettleProcess.finite(t.getDouble("thermalHigh"), 0.25, 0.95) : DEFAULT_THERMAL_HIGH,
+                    t.contains("coolantLow", Tag.TAG_ANY_NUMERIC) ? KettleProcess.finite(t.getDouble("coolantLow"), -0.40, 0.20) : DEFAULT_COOLANT_LOW,
+                    t.contains("coolantHigh", Tag.TAG_ANY_NUMERIC) ? KettleProcess.finite(t.getDouble("coolantHigh"), -0.30, 0.80) : DEFAULT_COOLANT_HIGH);
         }
     }
 
     private final Setup setup;
+    private final int rules;
     private boolean clamped;
     private int burner;
     private int valve;
@@ -94,18 +129,23 @@ public final class AlembicProcess {
     private long ticks;
     private final List<UUID> participants = new ArrayList<>();
 
-    private AlembicProcess(Setup setup) {
+    private AlembicProcess(Setup setup, int rules) {
         this.setup = setup;
+        this.rules = rules;
     }
 
     public static AlembicProcess begin(Setup setup, UUID brewer) {
-        AlembicProcess p = new AlembicProcess(setup);
+        AlembicProcess p = new AlembicProcess(setup, VERSION);
         if (brewer != null) p.participants.add(brewer);
         return p;
     }
 
     public Setup setup() {
         return setup;
+    }
+
+    public int rules() {
+        return rules;
     }
 
     public boolean clamped() {
@@ -179,34 +219,64 @@ public final class AlembicProcess {
         } else {
             toWaste += df;
         }
-        thermalSum += Credit.band(temp, 0.60, 0.80, 0.12) * df;
-        coolingSum += Credit.band(coolant - vapour, -0.05, 0.35, 0.25) * df;
+        double tLow = rules >= 2 ? setup.thermalLow() : DEFAULT_THERMAL_LOW;
+        double tHigh = rules >= 2 ? setup.thermalHigh() : DEFAULT_THERMAL_HIGH;
+        double cLow = rules >= 2 ? setup.coolantLow() : DEFAULT_COOLANT_LOW;
+        double cHigh = rules >= 2 ? setup.coolantHigh() : DEFAULT_COOLANT_HIGH;
+        thermalSum += Credit.band(temp, tLow, tHigh, 0.12) * df;
+        coolingSum += Credit.band(coolant - vapour, cLow, cHigh, 0.25) * df;
         weight += df;
         fraction += df;
         if (fraction > 1 - 1e-9) fraction = 1;
     }
 
+    public double vapour() {
+        return clamped ? Math.max(0, temp - 0.38) * 1.6 : 0;
+    }
+
+    public double condensedRate() {
+        double v = vapour();
+        double c = Math.min(v, coolant);
+        if (coolant > v + 0.45) c *= 0.7;
+        return c;
+    }
+
+    /** Explains why fraction is stationary when no condensate is flowing, or empty string when flowing/finished. */
+    public String stalledReason() {
+        if (finished() || condensedRate() > 1e-6) return "";
+        if (!clamped) return "clamp";
+        if (burner == 0) return "burner";
+        if (temp <= 0.38) return "warming";
+        if (valve == 0 || coolant <= 1e-6) return "coolant_valve";
+        return "";
+    }
+
+    private double effectiveTransition() {
+        return rules >= 2 ? setup.transitionWidth() : TRANSITION;
+    }
+
     /** Part of the run between {@code a} and {@code b} that is heart; transitional condensate counts half. */
-    double heartShare(double a, double b) {
+    public double heartShare(double a, double b) {
         double mid = (a + b) / 2;
-        double heads = setup.headsEnd(), tails = setup.tailsStart();
-        if (mid < heads - TRANSITION || mid > tails + TRANSITION) return 0;
-        if (mid < heads + TRANSITION || mid > tails - TRANSITION) return 0.5;
+        double heads = setup.headsEnd(), tails = setup.tailsStart(), tr = effectiveTransition();
+        if (mid < heads - tr || mid > tails + tr) return 0;
+        if (mid < heads + tr || mid > tails - tr) return 0.5;
         return 1;
     }
 
     public Condensate condensate() {
         if (fraction <= 0 && weight <= 0) return Condensate.NONE;
-        double heads = setup.headsEnd(), tails = setup.tailsStart();
-        if (fraction < heads - TRANSITION) return Condensate.CLOUDY;
-        if (fraction < heads + TRANSITION) return Condensate.CLEARING;
-        if (fraction < tails - TRANSITION) return Condensate.CLEAR;
-        if (fraction < tails + TRANSITION) return Condensate.HAZE_RISING;
+        double heads = setup.headsEnd(), tails = setup.tailsStart(), tr = effectiveTransition();
+        if (fraction < heads - tr) return Condensate.CLOUDY;
+        if (fraction < heads + tr) return Condensate.CLEARING;
+        if (fraction < tails - tr) return Condensate.CLEAR;
+        if (fraction < tails + tr) return Condensate.HAZE_RISING;
         return Condensate.HAZY;
     }
 
     public double collection() {
-        return Credit.clamp01((heartCaught - 1.5 * impurityCaught) / (setup.tailsStart() - setup.headsEnd()));
+        double pen = rules >= 2 ? setup.impurityPenalty() : DEFAULT_IMPURITY_PENALTY;
+        return Credit.clamp01((heartCaught - pen * impurityCaught) / (setup.tailsStart() - setup.headsEnd()));
     }
 
     public double thermal() {
@@ -284,7 +354,7 @@ public final class AlembicProcess {
     public CompoundTag save() {
         CompoundTag t = new CompoundTag();
         t.putString("kind", "alembic");
-        t.putInt("version", VERSION);
+        t.putInt("version", rules);
         t.put("setup", setup.save());
         t.putBoolean("clamped", clamped);
         t.putInt("burner", burner);
@@ -309,8 +379,9 @@ public final class AlembicProcess {
 
     public static AlembicProcess load(CompoundTag t) {
         if (!"alembic".equals(t.getString("kind"))) throw new IllegalArgumentException("not an alembic process");
-        if (t.getInt("version") != VERSION) throw new IllegalArgumentException("alembic process version " + t.getInt("version"));
-        AlembicProcess p = new AlembicProcess(Setup.load(t.getCompound("setup")));
+        int version = t.getInt("version");
+        if (version < OLDEST || version > VERSION) throw new IllegalArgumentException("alembic process version " + version);
+        AlembicProcess p = new AlembicProcess(Setup.load(t.getCompound("setup")), version);
         p.clamped = t.getBoolean("clamped");
         p.burner = Math.max(0, Math.min(BURNER_STEPS, t.getInt("burner")));
         p.valve = Math.max(0, Math.min(VALVE_STEPS, t.getInt("valve")));
@@ -349,6 +420,15 @@ public final class AlembicProcess {
         t.putByte("toWaste", KettleProcess.q(toWaste));
         t.putByte("condensate", (byte) condensate().ordinal());
         t.putByte("groups", (byte) setup.groups());
+        t.putByte("headsEnd", KettleProcess.q(setup.headsEnd()));
+        t.putByte("tailsStart", KettleProcess.q(setup.tailsStart()));
+        t.putByte("transitionWidth", KettleProcess.q(effectiveTransition()));
+        t.putByte("thermalLow", KettleProcess.q(rules >= 2 ? setup.thermalLow() : DEFAULT_THERMAL_LOW));
+        t.putByte("thermalHigh", KettleProcess.q(rules >= 2 ? setup.thermalHigh() : DEFAULT_THERMAL_HIGH));
+        t.putByte("vapour", KettleProcess.q(vapour()));
+        t.putByte("flow", KettleProcess.q(condensedRate()));
+        String stalled = stalledReason();
+        if (!stalled.isEmpty()) t.putString("stalled", stalled);
         t.putString("cue", cueKey());
     }
 }

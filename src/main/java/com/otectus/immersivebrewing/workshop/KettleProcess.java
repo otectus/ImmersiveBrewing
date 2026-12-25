@@ -9,37 +9,21 @@ import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Function;
 
 /**
  * The hands-on kettle (handoff 7, 8, 11, 14): one deterministic, bounded, condition-driven process per batch, advanced
  * exactly once per server step by its block entity. There are no phase clocks, scheduled disturbances or participation
  * counts: progress comes only from the actual liquid state.
- *
- * <p>Physical state: a burner control (0..{@link #BURNER_STEPS}, 0 = off) drives a flame that follows promptly; the
- * liquid temperature follows the flame with thermal inertia that grows with the charged volume; circulation follows
- * accepted paddle displacement and coasts down when the paddle stops. A dose sets the undissolved fraction, which
- * paddle work under workable heat removes; the reaction step progresses at a rate set by temperature and dissolution.
- * The family's two trouble quantities (agitation and heat) make the material legible.
- *
- * <p>Workmanship {@code C = control(thermal, incorporation, dosing)} with the existing weights. Thermal and
- * incorporation are sampled per unit of reaction progress, never per idle tick, so waiting, reading or holding a
- * finished batch changes nothing, and extra stirring after a step completes can not raise the score. Dosing credits the
- * temperature at each addition.
- *
- * <p>Ownership is not here: portions are positions in the owning ledger's {@code inputs} list (same order), so the
- * process never holds a second copy of a potion.
- *
- * <p>Version 2 (the close-up workshop) adds the paddle's posture to the families whose cue names it
- * ({@link ReactionFamily#mixRate(double, double, double, double, double, boolean, double)}). A batch saved by version 1
- * keeps its version and its original rules until it is bottled; it is never rewritten into version 2.
  */
 public final class KettleProcess {
-    /** The rules new batches use. */
-    public static final int VERSION = 2;
+    /** The rules new batches use (v3 adds snapshotted rest thresholds & decay rate). */
+    public static final int VERSION = 3;
     /** The oldest saved process this build still reads and finishes under its own rules. */
     public static final int OLDEST = 1;
     public static final int BURNER_STEPS = 8;
@@ -49,10 +33,12 @@ public final class KettleProcess {
     public static final double DT = 0.05;
     /** Paddle speed, in pixels per second, that brings circulation to 1. */
     public static final double REF_SPEED_PX = 30.0;
-    /** Circulation at or below which the surface counts as calm for resting. */
+    /** Default circulation at or below which the surface counts as calm for resting. */
     public static final double CALM = 0.12;
-    /** Total trouble at or below which the surface counts as settled for resting. */
+    /** Default total trouble at or below which the surface counts as settled for resting. */
     public static final double SETTLED = 0.25;
+    /** Default fraction of rest progress lost per disturbed second. */
+    public static final double DEFAULT_REST_LOSS_PER_SECOND = 0.5;
 
     public enum Stage { CHARGING, HEATING, REACTING, WAITING_DOSE, RESTING, READY }
 
@@ -63,7 +49,8 @@ public final class KettleProcess {
      * parameters it needs, so a later data reload can not rewrite it into a different process).
      */
     public record Setup(ReactionFamilyDefinition familyDef, double idealLow, double idealHigh, double workLow, double workHigh, double inertia,
-                        double stepSeconds, double restSeconds, double[] cooling, double[] kick, String profile, int generation) {
+                        double stepSeconds, double restSeconds, double[] cooling, double[] kick, String profile, int generation,
+                        double settleCirculationMax, double settleTroubleMax, double restLossPerSecond) {
         public Setup {
             if (familyDef == null) familyDef = ReactionFamilyDefinition.GENERIC;
             if (cooling.length != kick.length || cooling.length < 1 || cooling.length > MAX_STEPS) {
@@ -78,12 +65,21 @@ public final class KettleProcess {
             restSeconds = Credit.clamp(restSeconds, 1, 10);
             cooling = cooling.clone();
             kick = kick.clone();
+            settleCirculationMax = Credit.clamp(settleCirculationMax, 0.05, 0.25);
+            settleTroubleMax = Credit.clamp(settleTroubleMax, 0.10, 0.45);
+            restLossPerSecond = Credit.clamp(restLossPerSecond, 0.0, 1.0);
+        }
+
+        public Setup(ReactionFamilyDefinition familyDef, double idealLow, double idealHigh, double workLow, double workHigh, double inertia,
+                     double stepSeconds, double restSeconds, double[] cooling, double[] kick, String profile, int generation) {
+            this(familyDef, idealLow, idealHigh, workLow, workHigh, inertia, stepSeconds, restSeconds, cooling, kick, profile, generation,
+                    CALM, SETTLED, DEFAULT_REST_LOSS_PER_SECOND);
         }
 
         public Setup(ReactionFamily family, double idealLow, double idealHigh, double workLow, double workHigh, double inertia,
                      double stepSeconds, double restSeconds, double[] cooling, double[] kick, String profile, int generation) {
             this(ReactionFamilyDefinition.ofPreset(family), idealLow, idealHigh, workLow, workHigh, inertia, stepSeconds, restSeconds, cooling, kick,
-                    profile, generation);
+                    profile, generation, CALM, SETTLED, DEFAULT_REST_LOSS_PER_SECOND);
         }
 
         public ReactionFamily family() {
@@ -116,6 +112,9 @@ public final class KettleProcess {
             t.putDouble("inertia", inertia);
             t.putDouble("stepSeconds", stepSeconds);
             t.putDouble("restSeconds", restSeconds);
+            t.putDouble("settleCirculationMax", settleCirculationMax);
+            t.putDouble("settleTroubleMax", settleTroubleMax);
+            t.putDouble("restLossPerSecond", restLossPerSecond);
             ListTag c = new ListTag();
             ListTag k = new ListTag();
             for (int i = 0; i < cooling.length; i++) {
@@ -130,9 +129,16 @@ public final class KettleProcess {
         }
 
         public static Setup load(CompoundTag t) {
+            return load(t, null);
+        }
+
+        public static Setup load(CompoundTag t, @Nullable Function<ResourceLocation, ReactionFamilyDefinition> familyResolver) {
             ReactionFamilyDefinition familyDef;
-            if (t.contains("familySpec", Tag.TAG_COMPOUND)) {
-                familyDef = ReactionFamilyDefinition.loadSpec(t.getCompound("familySpec"));
+            if (t.contains("familySpec")) {
+                if (!t.contains("familySpec", Tag.TAG_COMPOUND)) {
+                    throw new IllegalArgumentException("invalid familySpec tag type");
+                }
+                familyDef = ReactionFamilyDefinition.loadSpecValidated(t.getCompound("familySpec"));
             } else {
                 String raw = t.getString("family");
                 ReactionFamily builtIn = ReactionFamily.parse(raw);
@@ -140,12 +146,16 @@ public final class KettleProcess {
                     familyDef = ReactionFamilyDefinition.ofPreset(builtIn);
                 } else {
                     ResourceLocation id = ResourceLocation.tryParse(raw);
-                    // Each side reads its own definitions: the server never decodes against the client's synced copy (on
-                    // an integrated server that copy can be stale after /reload removed the family, which must go to
-                    // recovery instead), and a client reads what the server sent it.
-                    BrewingDefinitions defs = net.neoforged.fml.util.thread.EffectiveSide.get().isClient()
-                            ? BrewingDefinitions.client() : BrewingDefinitions.server();
-                    ReactionFamilyDefinition active = id == null ? null : defs.reactionFamilies().get(id);
+                    ReactionFamilyDefinition active;
+                    if (id == null) {
+                        active = null;
+                    } else if (familyResolver != null) {
+                        active = familyResolver.apply(id);
+                    } else {
+                        BrewingDefinitions defs = net.neoforged.fml.util.thread.EffectiveSide.get().isClient()
+                                ? BrewingDefinitions.client() : BrewingDefinitions.server();
+                        active = defs.reactionFamilies().get(id);
+                    }
                     if (active == null) throw new IllegalArgumentException("unknown reaction family " + raw);
                     familyDef = active;
                 }
@@ -159,10 +169,16 @@ public final class KettleProcess {
                 cooling[i] = finite(c.getDouble(i), 0, 0.3);
                 kick[i] = finite(k.getDouble(i), 0, 1);
             }
+            double settleCirc = t.contains("settleCirculationMax", Tag.TAG_ANY_NUMERIC)
+                    ? finite(t.getDouble("settleCirculationMax"), 0.05, 0.25) : CALM;
+            double settleTrouble = t.contains("settleTroubleMax", Tag.TAG_ANY_NUMERIC)
+                    ? finite(t.getDouble("settleTroubleMax"), 0.10, 0.45) : SETTLED;
+            double restLoss = t.contains("restLossPerSecond", Tag.TAG_ANY_NUMERIC)
+                    ? finite(t.getDouble("restLossPerSecond"), 0.0, 1.0) : DEFAULT_REST_LOSS_PER_SECOND;
             return new Setup(familyDef, finite(t.getDouble("idealLow"), 0, 1), finite(t.getDouble("idealHigh"), 0, 1),
                     finite(t.getDouble("workLow"), 0, 1), finite(t.getDouble("workHigh"), 0, 1), finite(t.getDouble("inertia"), 0.5, 2),
                     finite(t.getDouble("stepSeconds"), 3, 30), finite(t.getDouble("restSeconds"), 1, 10), cooling, kick,
-                    t.getString("profile"), t.getInt("generation"));
+                    t.getString("profile"), t.getInt("generation"), settleCirc, settleTrouble, restLoss);
         }
     }
 
@@ -202,9 +218,12 @@ public final class KettleProcess {
     /** A new batch: every serving staged in its rack position. */
     public static KettleProcess begin(Setup setup, int[] rackSlots, UUID brewer) {
         if (rackSlots.length < 1 || rackSlots.length > MAX_SERVINGS) throw new IllegalArgumentException("1.." + MAX_SERVINGS + " servings");
+        boolean[] seen = new boolean[MAX_SERVINGS];
         List<Integer> slots = new ArrayList<>();
         List<Portion> portions = new ArrayList<>();
         for (int s : rackSlots) {
+            if (s < 0 || s >= MAX_SERVINGS || seen[s]) throw new IllegalArgumentException("invalid or duplicate rack slot " + s);
+            seen[s] = true;
             slots.add(s);
             portions.add(Portion.STAGED);
         }
@@ -331,7 +350,7 @@ public final class KettleProcess {
         tick(stirPx, broad, 0);
     }
 
-    /** {@link #tick(double, double)} with the recent share of strokes swept along the bottom (version 2 rules only). */
+    /** {@link #tick(double, double)} with the recent share of strokes swept along the bottom (version 2+ rules). */
     public void tick(double stirPx, double broad, double depth) {
         ticks++;
         int charged = count(Portion.CHARGED) + count(Portion.READY);
@@ -354,12 +373,15 @@ public final class KettleProcess {
         boolean reacting = stage == Stage.REACTING;
         double tf = thermalFactor(temp);
         if (undissolved > 0) {
-            // Paddle work dissolves fastest; convection alone still finishes the job slowly, even in a cooling brew.
             double dissolve = stirPx * 0.02 * (0.3 + 0.7 * tf) + 0.035 * Math.max(0.25, tf) * DT;
             undissolved = Math.max(0, undissolved - dissolve);
         }
-        double mixRate = rules >= 2 ? setup.familyDef().mixRate(circ, temp, undissolved, broad, mixTrouble, reacting, depth)
-                : setup.familyDef().mixRate(circ, temp, undissolved, broad, mixTrouble, reacting);
+        double calmLimit = rules >= 3 ? setup.settleCirculationMax() : CALM;
+        double mixRate = rules >= 3
+                ? setup.familyDef().mixRate(circ, temp, undissolved, broad, mixTrouble, reacting, depth, calmLimit)
+                : (rules >= 2
+                        ? setup.familyDef().mixRate(circ, temp, undissolved, broad, mixTrouble, reacting, depth)
+                        : setup.familyDef().mixRate(circ, temp, undissolved, broad, mixTrouble, reacting));
         mixTrouble = Credit.clamp01(mixTrouble + mixRate * DT);
         heatTrouble = Credit.clamp01(heatTrouble + setup.familyDef().heatRate(temp, heatTrouble) * DT);
 
@@ -377,9 +399,27 @@ public final class KettleProcess {
             }
             if (progress >= 1 - 1e-9) progress = 1;
         } else if (stage == Stage.RESTING) {
-            boolean calm = circ <= CALM && temp <= setup.restMax() && trouble() <= SETTLED && burner <= 2;
-            rest = calm ? Math.min(1, rest + DT / setup.restSeconds()) : Math.max(0, rest - 0.5 * DT);
+            boolean calm = isCalmForRest();
+            double loss = rules >= 3 ? setup.restLossPerSecond() : DEFAULT_REST_LOSS_PER_SECOND;
+            rest = calm ? Math.min(1, rest + DT / setup.restSeconds()) : Math.max(0, rest - loss * DT);
         }
+    }
+
+    /** Single predicate shared by tick, cues and snapshots for calm resting eligibility. */
+    public boolean isCalmForRest() {
+        double circMax = rules >= 3 ? setup.settleCirculationMax() : CALM;
+        double troubleMax = rules >= 3 ? setup.settleTroubleMax() : SETTLED;
+        return circ <= circMax && temp <= setup.restMax() && trouble() <= troubleMax && burner <= 2;
+    }
+
+    /** First unmet rest condition in strict order: heat -> circulation -> trouble (empty string when calm). */
+    public String restBlocker() {
+        if (burner > 2 || temp > setup.restMax()) return "heat";
+        double circMax = rules >= 3 ? setup.settleCirculationMax() : CALM;
+        if (circ > circMax) return "circulation";
+        double troubleMax = rules >= 3 ? setup.settleTroubleMax() : SETTLED;
+        if (trouble() > troubleMax) return "trouble";
+        return "";
     }
 
     /** How strongly the current temperature drives the reaction: none when cold, full in the workable band. */
@@ -431,10 +471,6 @@ public final class KettleProcess {
         return s / setup.steps();
     }
 
-    /**
-     * The single most useful observation for the batch journal (handoff 10: explain the largest actionable mistake, not
-     * a wall of scores). A translation key.
-     */
     public String tipKey() {
         double heatLoss = 0.40 * (1 - thermal());
         double mixLoss = 0.35 * (1 - incorporation());
@@ -512,7 +548,6 @@ public final class KettleProcess {
         return heatTrouble;
     }
 
-    /** What the surface shows: both kinds of trouble together. */
     public double trouble() {
         return Math.min(1, mixTrouble + heatTrouble);
     }
@@ -521,7 +556,6 @@ public final class KettleProcess {
         return ticks;
     }
 
-    /** Temperature band for text and narration: 0 cold, 1 warm, 2 simmer, 3 boil, 4 rolling boil. */
     public static int heatBand(double t) {
         if (t < 0.2) return 0;
         if (t < 0.42) return 1;
@@ -530,7 +564,6 @@ public final class KettleProcess {
         return 4;
     }
 
-    /** The next useful observation for the player, as a translation key (handoff 10: observable guidance). */
     public String cueKey() {
         Stage stage = stage();
         String base = "cue.immersive_brewing.kettle.";
@@ -547,24 +580,21 @@ public final class KettleProcess {
             }
             case WAITING_DOSE -> temp < setup.workLow() ? base + "warm" : base + "dose";
             case RESTING -> {
-                if (burner > 2 || temp > setup.restMax()) yield base + "ease_heat";
-                if (circ > CALM) yield base + "stop_stirring";
-                if (trouble() > SETTLED) yield setup.familyDef().cueKey() + legacyWording();
+                String blocker = restBlocker();
+                if ("heat".equals(blocker)) yield base + "ease_heat";
+                if ("circulation".equals(blocker)) yield base + "stop_stirring";
+                if ("trouble".equals(blocker)) yield setup.familyDef().cueKey() + legacyWording();
                 yield base + "resting";
             }
             case READY -> base + "ready";
         };
     }
 
-    /**
-     * Version 1 ignores the paddle's posture, so its sediment cue must not ask for the bottom to be swept (handoff 8.3:
-     * never advertise a depth the rules do not read).
-     */
     private String legacyWording() {
         return rules < 2 && setup.familyDef().isUnmodifiedBuiltIn() && setup.family() == ReactionFamily.DENSE_SEDIMENT ? ".broad" : "";
     }
 
-    // ---- participants (handoff 16: the brewer and helpers who did productive work) ----
+    // ---- participants ----
 
     public void participate(UUID player) {
         if (player == null || participants.contains(player) || participants.size() >= MAX_PARTICIPANTS) return;
@@ -575,7 +605,6 @@ public final class KettleProcess {
         return participants;
     }
 
-    /** Clears every control input on sealing: the flame is out, the paddle rests (state otherwise frozen). */
     public void seal() {
         burner = 0;
         flame = 0;
@@ -620,24 +649,30 @@ public final class KettleProcess {
         return t;
     }
 
-    /** Decodes a saved process. Throws on an unknown kind, a newer version or inconsistent sizes (the caller holds the job). */
     public static KettleProcess load(CompoundTag t) {
+        return load(t, null);
+    }
+
+    public static KettleProcess load(CompoundTag t, @Nullable Function<ResourceLocation, ReactionFamilyDefinition> familyResolver) {
         if (!"kettle".equals(t.getString("kind"))) throw new IllegalArgumentException("not a kettle process");
         int version = t.getInt("version");
         if (version < OLDEST || version > VERSION) {
             throw new IllegalArgumentException("kettle process version " + version + " is not " + OLDEST + ".." + VERSION);
         }
-        Setup setup = Setup.load(t.getCompound("setup"));
+        Setup setup = Setup.load(t.getCompound("setup"), familyResolver);
         int[] slotArray = t.getIntArray("slots");
         byte[] states = t.getByteArray("portions");
         if (slotArray.length != states.length || slotArray.length > MAX_SERVINGS) throw new IllegalArgumentException("portion table mismatch");
+        boolean[] seenSlots = new boolean[MAX_SERVINGS];
         List<Integer> slots = new ArrayList<>();
         List<Portion> portions = new ArrayList<>();
         for (int i = 0; i < slotArray.length; i++) {
-            if (slotArray[i] < 0 || slotArray[i] >= MAX_SERVINGS || states[i] < 0 || states[i] >= Portion.values().length) {
-                throw new IllegalArgumentException("bad portion " + i);
+            int s = slotArray[i];
+            if (s < 0 || s >= MAX_SERVINGS || seenSlots[s] || states[i] < 0 || states[i] >= Portion.values().length) {
+                throw new IllegalArgumentException("bad or duplicate portion slot " + i);
             }
-            slots.add(slotArray[i]);
+            seenSlots[s] = true;
+            slots.add(s);
             portions.add(Portion.values()[states[i]]);
         }
         KettleProcess p = new KettleProcess(setup, slots, portions, version);
@@ -666,7 +701,6 @@ public final class KettleProcess {
             try {
                 p.participants.add(UUID.fromString(people.getString(i)));
             } catch (IllegalArgumentException ignored) {
-                // A malformed participant entry only loses attribution, never the batch.
             }
         }
         if (p.finalized && p.count(Portion.CHARGED) > 0) throw new IllegalArgumentException("finalized batch with unready portions");
@@ -678,7 +712,7 @@ public final class KettleProcess {
         return Math.max(min, Math.min(max, v));
     }
 
-    // ---- presentation snapshot (compact; what observers need, nothing private) ----
+    // ---- presentation snapshot ----
 
     public void writeSnapshot(CompoundTag t) {
         t.putByte("stage", (byte) stage().ordinal());
@@ -698,12 +732,20 @@ public final class KettleProcess {
         t.putByte("heatTrouble", q(heatTrouble));
         t.putByte("progress", q(progress));
         t.putByte("rest", q(rest));
+        t.putShort("restTicksReq", (short) Math.max(1, Math.round(setup.restSeconds() * 20.0)));
         t.putByte("doses", (byte) doses);
         t.putByte("steps", (byte) setup.steps());
         t.putByte("idealLow", q(setup.idealLow()));
         t.putByte("idealHigh", q(setup.idealHigh()));
         t.putByte("workLow", q(setup.workLow()));
         t.putByte("workHigh", q(setup.workHigh()));
+        t.putByte("restMax", q(setup.restMax()));
+        t.putByte("settleCircMax", q(rules >= 3 ? setup.settleCirculationMax() : CALM));
+        t.putByte("settleTroubleMax", q(rules >= 3 ? setup.settleTroubleMax() : SETTLED));
+        if (stage() == Stage.RESTING) {
+            String blocker = restBlocker();
+            if (!blocker.isEmpty()) t.putString("restBlocker", blocker);
+        }
         byte[] states = new byte[portions.size()];
         byte[] at = new byte[portions.size()];
         for (int i = 0; i < states.length; i++) {

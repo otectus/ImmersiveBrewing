@@ -25,7 +25,8 @@ import java.util.UUID;
  * accuracy from the endpoint and evenness and restraint from fines, overwork and clumping.
  */
 public final class MortarProcess {
-    public static final int VERSION = 1;
+    public static final int VERSION = 2;
+    public static final int OLDEST = 1;
     public static final int ZONES = 5;
     public static final int MAX_UNITS = 4;
     public static final int MAX_PARTICIPANTS = 5;
@@ -56,10 +57,16 @@ public final class MortarProcess {
      * @param operations   which operations work this material ({@link #OP_PRESS} ...); others do nothing to it
      */
     public record Setup(PreparationMode mode, int units, double endpointLow, double endpointHigh, double overworkStart,
-                        double usefulLow, double usefulHigh, double workScale, double maxWorkPerTick, int operations, String profile, int generation) {
+                        double usefulLow, double usefulHigh, double workScale, double maxWorkPerTick, int operations, String profile, int generation,
+                        double penaltyMultiplier) {
+        public Setup(PreparationMode mode, int units, double endpointLow, double endpointHigh, double overworkStart,
+                     double usefulLow, double usefulHigh, double workScale, double maxWorkPerTick, int operations, String profile, int generation) {
+            this(mode, units, endpointLow, endpointHigh, overworkStart, usefulLow, usefulHigh, workScale, maxWorkPerTick, operations, profile, generation, 1.0);
+        }
+
         public Setup(PreparationMode mode, int units, double endpointLow, double endpointHigh, double overworkStart,
                      double usefulLow, double usefulHigh, double workScale, String profile, int generation) {
-            this(mode, units, endpointLow, endpointHigh, overworkStart, usefulLow, usefulHigh, workScale, 0.05, OP_ALL, profile, generation);
+            this(mode, units, endpointLow, endpointHigh, overworkStart, usefulLow, usefulHigh, workScale, 0.05, OP_ALL, profile, generation, 1.0);
         }
 
         public Setup {
@@ -73,6 +80,7 @@ public final class MortarProcess {
             usefulLow = Credit.clamp(usefulLow, 0.05, 0.9);
             usefulHigh = Credit.clamp(usefulHigh, usefulLow + 0.05, 1.0);
             workScale = Credit.clamp(workScale, 0.25, 4);
+            penaltyMultiplier = Credit.clamp(penaltyMultiplier, 0.0, 2.0);
         }
 
         /** Shared work for a larger batch: four units take about 1.6 times the work of one, never four repeats. */
@@ -94,6 +102,7 @@ public final class MortarProcess {
             t.putInt("operations", operations);
             t.putString("profile", profile);
             t.putInt("generation", generation);
+            t.putDouble("penaltyMultiplier", penaltyMultiplier);
             return t;
         }
 
@@ -105,7 +114,8 @@ public final class MortarProcess {
                     KettleProcess.finite(t.getDouble("usefulLow"), 0, 1), KettleProcess.finite(t.getDouble("usefulHigh"), 0, 1),
                     KettleProcess.finite(t.getDouble("workScale"), 0.25, 4),
                     t.contains("maxWorkPerTick", Tag.TAG_DOUBLE) ? KettleProcess.finite(t.getDouble("maxWorkPerTick"), 0.005, 0.2) : 0.05,
-                    t.contains("operations", Tag.TAG_INT) ? t.getInt("operations") : OP_ALL, t.getString("profile"), t.getInt("generation"));
+                    t.contains("operations", Tag.TAG_INT) ? t.getInt("operations") : OP_ALL, t.getString("profile"), t.getInt("generation"),
+                    t.contains("penaltyMultiplier", Tag.TAG_ANY_NUMERIC) ? KettleProcess.finite(t.getDouble("penaltyMultiplier"), 0.0, 2.0) : 1.0);
         }
     }
 
@@ -127,11 +137,13 @@ public final class MortarProcess {
                              double accuracy, double restraint, int extraction, boolean usable, String textureKey) {}
 
     private final Setup setup;
+    private final int rules;
     private final double[] processed = new double[ZONES];
     private final double[] fines = new double[ZONES];
     private double clump;
     private double overwork;
     private int presses;
+    private int foldStrokes;
     private double grindPx;
     private double foldPx;
     private long ticks;
@@ -141,18 +153,35 @@ public final class MortarProcess {
     private double budget = -1;
     private final List<UUID> participants = new ArrayList<>();
 
-    private MortarProcess(Setup setup) {
+    private MortarProcess(Setup setup, int rules) {
         this.setup = setup;
+        this.rules = rules;
     }
 
     public static MortarProcess begin(Setup setup, UUID brewer) {
-        MortarProcess p = new MortarProcess(setup);
+        MortarProcess p = new MortarProcess(setup, VERSION);
         if (brewer != null) p.participants.add(brewer);
         return p;
     }
 
     public Setup setup() {
         return setup;
+    }
+
+    public int rules() {
+        return rules;
+    }
+
+    public int foldStrokes() {
+        return foldStrokes;
+    }
+
+    public double foldPx() {
+        return foldPx;
+    }
+
+    public void completeFoldStroke() {
+        foldStrokes++;
     }
 
     /** The material zone under a normalised bowl point: the centre, or one of four quarters. */
@@ -305,7 +334,8 @@ public final class MortarProcess {
         double s = spread();
         double f = meanFines();
         double accuracy = Credit.band(p, setup.endpointLow(), setup.endpointHigh(), 0.15) * (1 - 0.8 * Credit.clamp01((s - 0.12) / 0.4));
-        double restraint = Credit.clamp01(1 - 1.6 * f - 1.2 * Math.min(1, overwork) - 0.9 * clump);
+        double pen = rules >= 2 ? setup.penaltyMultiplier() : 1.0;
+        double restraint = Credit.clamp01(1 - pen * (1.6 * f + 1.2 * Math.min(1, overwork) + 0.9 * clump));
         int e = QualityMath.extraction(accuracy, restraint);
         boolean usable = p >= Math.max(0.2, setup.endpointLow() - 0.2);
         return new Evaluation(p, s, f, clump, overwork, accuracy, restraint, e, usable, texture(p, s, f));
@@ -354,7 +384,7 @@ public final class MortarProcess {
     public CompoundTag save() {
         CompoundTag t = new CompoundTag();
         t.putString("kind", "mortar");
-        t.putInt("version", VERSION);
+        t.putInt("version", rules);
         t.put("setup", setup.save());
         ListTag zones = new ListTag();
         for (int z = 0; z < ZONES; z++) {
@@ -367,6 +397,7 @@ public final class MortarProcess {
         t.putDouble("clump", clump);
         t.putDouble("overwork", overwork);
         t.putInt("presses", presses);
+        t.putInt("foldStrokes", foldStrokes);
         t.putDouble("budget", budget);
         t.putDouble("grindPx", grindPx);
         t.putDouble("foldPx", foldPx);
@@ -379,8 +410,9 @@ public final class MortarProcess {
 
     public static MortarProcess load(CompoundTag t) {
         if (!"mortar".equals(t.getString("kind"))) throw new IllegalArgumentException("not a mortar process");
-        if (t.getInt("version") != VERSION) throw new IllegalArgumentException("mortar process version " + t.getInt("version"));
-        MortarProcess p = new MortarProcess(Setup.load(t.getCompound("setup")));
+        int version = t.getInt("version");
+        if (version < OLDEST || version > VERSION) throw new IllegalArgumentException("mortar process version " + version);
+        MortarProcess p = new MortarProcess(Setup.load(t.getCompound("setup")), version);
         ListTag zones = t.getList("zones", Tag.TAG_COMPOUND);
         if (zones.size() != ZONES) throw new IllegalArgumentException("mortar zones " + zones.size());
         for (int z = 0; z < ZONES; z++) {
@@ -390,6 +422,7 @@ public final class MortarProcess {
         p.clump = KettleProcess.finite(t.getDouble("clump"), 0, 1);
         p.overwork = KettleProcess.finite(t.getDouble("overwork"), 0, 2);
         p.presses = Math.max(0, t.getInt("presses"));
+        p.foldStrokes = Math.max(0, t.getInt("foldStrokes"));
         p.budget = t.contains("budget", Tag.TAG_DOUBLE) ? KettleProcess.finite(t.getDouble("budget"), -1, 4) : -1;
         p.grindPx = KettleProcess.finite(t.getDouble("grindPx"), 0, 1e9);
         p.foldPx = KettleProcess.finite(t.getDouble("foldPx"), 0, 1e9);
@@ -422,7 +455,14 @@ public final class MortarProcess {
         t.putByte("processed", KettleProcess.q(e.processed()));
         t.putByte("endpointLow", KettleProcess.q(setup.endpointLow()));
         t.putByte("endpointHigh", KettleProcess.q(setup.endpointHigh()));
+        t.putByte("overworkStart", KettleProcess.q(setup.overworkStart()));
+        t.putByte("usefulLow", KettleProcess.q(setup.usefulLow()));
+        t.putByte("usefulHigh", KettleProcess.q(setup.usefulHigh()));
+        t.putByte("usableAt", KettleProcess.q(Math.max(0.2, setup.endpointLow() - 0.2)));
         t.putBoolean("usable", e.usable());
+        t.putBoolean("ideal", e.processed() >= setup.endpointLow() && e.processed() <= setup.endpointHigh());
+        t.putInt("foldStrokes", foldStrokes);
+        t.putFloat("foldPx", (float) foldPx);
         t.putString("cue", e.textureKey());
     }
 

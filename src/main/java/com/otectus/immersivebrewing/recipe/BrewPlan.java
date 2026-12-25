@@ -54,18 +54,45 @@ public record BrewPlan(PlanKey key, ItemStack input, List<Step> steps, ItemStack
         return total;
     }
 
-    /** Containers returned by consumed reagents (dragon's breath returns its bottle), exactly once each. */
+    /** Containers and explicit adapter byproducts returned by consumed reagents, merged into legal stack sizes. */
     public List<ItemStack> remainders(int servings) {
         List<ItemStack> out = new ArrayList<>();
         for (Step s : steps) {
             ItemStack reagent = new ItemStack(s.reagent());
-            if (!reagent.hasCraftingRemainingItem()) continue;
-            ItemStack remainder = reagent.getCraftingRemainingItem();
-            if (remainder.isEmpty()) continue;
-            int n = s.batch().reagentCost(servings);
-            for (int i = 0; i < n; i++) out.add(remainder.copy());
+            if (reagent.hasCraftingRemainingItem()) {
+                ItemStack remainder = reagent.getCraftingRemainingItem();
+                if (!remainder.isEmpty()) {
+                    int n = s.batch().reagentCost(servings);
+                    mergeRemainder(out, remainder, n * remainder.getCount());
+                }
+            }
+            ItemStack extra = com.otectus.immersivebrewing.recipe.adapter.DatapackOutputAdapter
+                    .extraRemainderForStep(s.adapter(), s.before(), s.reagent());
+            if (!extra.isEmpty()) {
+                int apps = s.batch().applications(servings);
+                mergeRemainder(out, extra, apps * extra.getCount());
+            }
         }
         return out;
+    }
+
+    public static void mergeRemainder(List<ItemStack> target, ItemStack unit, int totalCount) {
+        if (unit == null || unit.isEmpty() || totalCount <= 0) return;
+        int owed = totalCount;
+        for (ItemStack existing : target) {
+            if (owed <= 0) break;
+            if (!ItemStack.isSameItemSameComponents(existing, unit)) continue;
+            int move = Math.min(owed, existing.getMaxStackSize() - existing.getCount());
+            if (move > 0) {
+                existing.grow(move);
+                owed -= move;
+            }
+        }
+        while (owed > 0) {
+            int move = Math.min(owed, unit.getMaxStackSize());
+            target.add(unit.copyWithCount(move));
+            owed -= move;
+        }
     }
 
     /** The most servings every step allows. */

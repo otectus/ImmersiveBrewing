@@ -304,6 +304,14 @@
     {
       "id": "elixirum:elixir",
       "required": false
+    },
+    {
+      "id": "shulespotions:small_potion_bottle",
+      "required": false
+    },
+    {
+      "id": "shulespotions:throwable_potion_bottle",
+      "required": false
     }
   ]
 }

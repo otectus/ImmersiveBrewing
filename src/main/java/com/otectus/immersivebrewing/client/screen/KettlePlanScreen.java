@@ -1,22 +1,34 @@
 package com.otectus.immersivebrewing.client.screen;
 
+import com.otectus.immersivebrewing.blockentity.BatchStaging;
 import com.otectus.immersivebrewing.client.ClientGuide;
+import com.otectus.immersivebrewing.client.ClientPacketHandler;
+import com.otectus.immersivebrewing.client.ServerCatalog;
 import com.otectus.immersivebrewing.config.ClientConfig;
-import com.otectus.immersivebrewing.minigame.brewing.KettleSetup;
+import com.otectus.immersivebrewing.config.EffectivePolicy;
+import com.otectus.immersivebrewing.config.ServerConfig;
+import com.otectus.immersivebrewing.integration.curios.CuriosCarrierCompat;
+import com.otectus.immersivebrewing.item.BatchCarrierItem;
+import com.otectus.immersivebrewing.item.CarrierContents;
+import com.otectus.immersivebrewing.network.DisplayStacks;
 import com.otectus.immersivebrewing.network.ModNetwork;
+import com.otectus.immersivebrewing.network.packet.BatchActionC2S;
+import com.otectus.immersivebrewing.network.packet.BatchPreviewS2C;
+import com.otectus.immersivebrewing.network.packet.CatalogQueryC2S;
 import com.otectus.immersivebrewing.network.packet.NotebookPrefsC2S;
 import com.otectus.immersivebrewing.network.packet.PlanListS2C;
 import com.otectus.immersivebrewing.network.packet.StartBrewC2S;
-import com.otectus.immersivebrewing.network.packet.CatalogQueryC2S;
-import com.otectus.immersivebrewing.network.packet.BatchActionC2S;
-import com.otectus.immersivebrewing.network.packet.BatchPreviewS2C;
-import com.otectus.immersivebrewing.blockentity.BatchStaging;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.alchemy.PotionContents;
 import org.jetbrains.annotations.Nullable;
 
 import java.lang.ref.WeakReference;
@@ -27,12 +39,12 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Choosing a plan (spec 13): every path the server validated from the bottles in the rack, searchable, with each step,
- * the exact reagents (raw and prepared), fuel charges, returned containers, the expected time and what is missing.
- * Alternatives that reach the same potion are listed separately so a rare reagent is never spent silently.
+ * Choosing a plan (§6.2): backed by pure {@link PlanLayout} geometry, epoch-bound queries, pending-action locking,
+ * carrier source + loadout labeling, and explicit waiting/removed/omitted/resize states.
  */
 public class KettlePlanScreen extends Screen {
-    private static final int ROW = 20;
+    private static final int ROW = PlanLayout.ROW;
+    private static final int ACTION_TIMEOUT_TICKS = 80;
     /** The planner on screen, or the one another screen (a recipe page) stands over. */
     private static WeakReference<KettlePlanScreen> open = new WeakReference<>(null);
     @Nullable
@@ -41,17 +53,26 @@ public class KettlePlanScreen extends Screen {
     private final List<PlanListS2C.Entry> filtered = new ArrayList<>();
     private final Map<String, Integer> outputCounts = new HashMap<>();
     private EditBox search;
-    private Button brew, filterButton, alternativesButton;
-    private Button favorite, togglePage, backButton;
+    private Button brew, filterButton, alternativesButton, infoButton;
+    private Button favorite, togglePage, settingsPageButton, backButton;
     private Button prepare, finish, previous, next, servingsButton, carrierButton, kitsButton;
     private BatchPreviewS2C preview;
-    private BatchStaging.Kits kits=BatchStaging.Kits.RAW;
-    private int flags, page, request, debounce=-1, quantity, carrier=-1, queriedGeneration=-1;
+    private int previewRequest;
+    private BatchStaging.Kits kits = BatchStaging.Kits.RAW;
+    private int flags, page, request, debounce = -1, quantity, carrier = BatchStaging.NO_CARRIER, queriedGeneration = -1;
+    private long queriedSyncEpoch = -1L;
+    private PlanLayout layout;
+    private PlanLayout.Page viewPage = PlanLayout.Page.LIST;
+    // Retained for smoke-test reflection compatibility.
     private boolean compact, detailPage;
     private boolean expanded;
     private boolean routeChanged;
+    private boolean routeRemoved;
+    private boolean queryInFlight;
+    private int pendingActionTicks;
     private boolean alternatives;
-    private final List<Button> rowButtons=new ArrayList<>();
+    private int settingsScroll;
+    private final List<Button> rowButtons = new ArrayList<>();
     private final Ui.ScrollArea detail = new Ui.ScrollArea();
     private int selected = -1;
     private int scroll;
@@ -63,120 +84,230 @@ public class KettlePlanScreen extends Screen {
         this.plans = plans;
         request = Math.max(0, plans.request());
         page = plans.page();
+        queriedSyncEpoch = ClientPacketHandler.committedSyncEpoch();
         try { flags = Integer.parseInt(ClientGuide.catalogFilter().replace("catalog:", "")); }
         catch (NumberFormatException ignored) { flags = 0; }
         if (flags != 0 && flags != 1 && flags != 2 && flags != 4 && flags != 8 && flags != 16) flags = 0;
         if (plans.request() == PlanListS2C.SELECTED_ROUTE) flags = 0;
-        quantity=plans.servings()>0?plans.servings():ClientGuide.preferredServings();
-        for (PlanListS2C.Entry e : plans.entries()) outputCounts.merge(e.output().getDescriptionId() + e.output().getHoverName().getString(), 1, Integer::sum);
+        quantity = Math.max(1, Math.min(maxServingsLimit(), plans.servings() > 0 ? plans.servings() : ClientGuide.preferredServings()));
+        for (PlanListS2C.Entry e : plans.entries()) {
+            outputCounts.merge(e.output().getDescriptionId() + e.output().getHoverName().getString(), 1, Integer::sum);
+        }
     }
 
-    /** Recreate bounded widgets after changing the compact page, retaining query and selection state. */
+    private static int maxServingsLimit() {
+        return EffectivePolicy.clientReady()
+                ? Math.max(1, EffectivePolicy.client().maxBatchServings())
+                : Math.max(1, ServerConfig.maxBatchServings());
+    }
+
+    /** Recreate bounded widgets after changing the compact page or resizing, retaining query and selection state. */
     @Override
     protected void rebuildWidgets() {
         clearWidgets();
         init();
     }
 
+    private void applyRect(AbstractWidget w, PlanLayout.Rect r) {
+        w.setX(r.x());
+        w.setY(r.y());
+        w.setWidth(Math.max(1, r.w()));
+        w.setHeight(Math.max(1, r.h()));
+    }
+
     @Override
     protected void init() {
         open = new WeakReference<>(this);
-        pw = Math.min(width - 12, 420);
-        ph = Math.min(height - 12, 260);
-        compact = width < 480 || height < 300;
-        px = (width - pw) / 2;
-        py = (height - ph) / 2;
-        listW = compact ? pw - 12 : Math.max(130, pw * 2 / 5);
-        rows = compact ? Math.max(1, (ph - 142) / ROW) : Math.max(2, (ph - 110) / ROW);
+        ClientConfig.PlanLayoutMode mode = ClientConfig.get(ClientConfig.PLAN_LAYOUT);
+        PlanLayout probe = PlanLayout.compute(width, height, mode, viewPage);
+        if (!probe.settingsPageRequired && viewPage == PlanLayout.Page.SETTINGS) viewPage = PlanLayout.Page.LIST;
+        if (!probe.compact) viewPage = PlanLayout.Page.LIST;
+        layout = PlanLayout.compute(width, height, mode, viewPage);
+        pw = layout.pw;
+        ph = layout.ph;
+        px = layout.px;
+        py = layout.py;
+        compact = layout.compact;
+        detailPage = viewPage == PlanLayout.Page.DETAIL;
+        listW = layout.listW;
+        rows = layout.rows;
+
         List<Integer> availableCarriers = availableCarrierSlots();
         if (!availableCarriers.contains(carrier)) carrier = BatchStaging.NO_CARRIER;
+        quantity = Math.max(1, Math.min(maxServingsLimit(), quantity));
+
         String query = search == null ? (plans.request() == PlanListS2C.SELECTED_ROUTE ? ""
                 : plans.query().isEmpty() ? ClientGuide.search() : plans.query()) : search.getValue();
-        search = new EditBox(font, px + 6, py + 20, listW - 6, 14, Component.translatable("screen.immersive_brewing.search"));
+
+        backButton = addRenderableWidget(Button.builder(Component.translatable("gui.back"), b -> onClose())
+                .bounds(layout.backButton.x(), layout.backButton.y(), Math.max(20, layout.backButton.w()), Math.max(12, layout.backButton.h()))
+                .build());
+
+        if (layout.resizeNotice) {
+            search = null;
+            filterButton = alternativesButton = infoButton = brew = favorite = togglePage = settingsPageButton = null;
+            prepare = finish = previous = next = servingsButton = carrierButton = kitsButton = null;
+            rowButtons.clear();
+            detail.bounds(layout.detailArea.x(), layout.detailArea.y(), layout.detailArea.w(), layout.detailArea.h());
+            return;
+        }
+
+        PlanLayout.Rect searchR = layout.settingsPageRequired ? layout.settingsChildRect(layout.search, settingsScroll) : layout.search;
+        search = new EditBox(font, searchR.x(), searchR.y(), Math.max(20, searchR.w()), Math.max(12, searchR.h()),
+                Component.translatable("screen.immersive_brewing.search"));
         Ui.hint(search, Component.translatable("screen.immersive_brewing.search_hint"));
         search.setValue(query);
         search.setMaxLength(128);
-        search.setResponder(s -> { page=0;debounce=6; });
+        search.setResponder(s -> { page = 0; debounce = 6; invalidatePending(); });
         addRenderableWidget(search);
-        filterButton=addRenderableWidget(Button.builder(Component.translatable("catalog.immersive_brewing.filter."+flags), b->{
-            flags=switch(flags){case 0->1;case 1->2;case 2->4;case 4->8;case 8->16;default->0;};
-            b.setMessage(Component.translatable("catalog.immersive_brewing.filter."+flags));page=0;
-            ModNetwork.sendToServer(new NotebookPrefsC2S(NotebookPrefsC2S.Action.SET_FILTER,"catalog:"+flags,ItemStack.EMPTY,0));query();
-        }).bounds(px+6,py+38,listW-42,18).build());
-        alternativesButton=addRenderableWidget(Button.builder(Component.literal("≋"),b->{alternatives=!alternatives;page=0;query();})
-                .tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable("catalog.immersive_brewing.alternatives")))
-                .bounds(px+listW-32,py+38,26,18).build());
-        int compactListSplit = (listW - 16) / 2;
-        int compactDetailPair = pw - 12 - 18 - 8;
-        int compactDetailHalf = compactDetailPair / 2;
+
+        PlanLayout.Rect filterR = layout.settingsPageRequired ? layout.settingsChildRect(layout.filterButton, settingsScroll) : layout.filterButton;
+        filterButton = addRenderableWidget(Button.builder(Component.translatable("catalog.immersive_brewing.filter." + flags), b -> {
+            flags = switch (flags) { case 0 -> 1; case 1 -> 2; case 2 -> 4; case 4 -> 8; case 8 -> 16; default -> 0; };
+            b.setMessage(Component.translatable("catalog.immersive_brewing.filter." + flags));
+            page = 0;
+            invalidatePending();
+            ModNetwork.sendToServer(new NotebookPrefsC2S(NotebookPrefsC2S.Action.SET_FILTER, "catalog:" + flags, ItemStack.EMPTY, 0));
+            query();
+        }).bounds(filterR.x(), filterR.y(), Math.max(20, filterR.w()), Math.max(12, filterR.h())).build());
+
+        PlanLayout.Rect altR = layout.settingsPageRequired ? layout.settingsChildRect(layout.alternativesButton, settingsScroll) : layout.alternativesButton;
+        alternativesButton = addRenderableWidget(Button.builder(Component.literal("≋"), b -> {
+            alternatives = !alternatives;
+            page = 0;
+            invalidatePending();
+            query();
+        }).tooltip(Tooltip.create(Component.translatable("catalog.immersive_brewing.alternatives")))
+                .bounds(altR.x(), altR.y(), Math.max(18, altR.w()), Math.max(12, altR.h())).build());
+
         if (compact) {
-            togglePage = addRenderableWidget(Button.builder(Component.translatable(detailPage
-                    ? "screen.immersive_brewing.plan.show_results" : "screen.immersive_brewing.plan.show_route"), b -> {
-                detailPage = !detailPage; rebuildWidgets();
-            }).bounds(detailPage ? px + 6 : px + 6 + compactListSplit + 4,
-                    detailPage ? py + ph - 88 : py + ph - 24,
-                    detailPage ? pw - 12 : listW - 12 - compactListSplit - 4, 18).build());
+            Component toggleLabel = Component.translatable(viewPage == PlanLayout.Page.LIST
+                    ? "screen.immersive_brewing.plan.show_route"
+                    : "screen.immersive_brewing.plan.show_results");
+            togglePage = addRenderableWidget(Button.builder(toggleLabel, b -> {
+                viewPage = viewPage == PlanLayout.Page.LIST ? PlanLayout.Page.DETAIL : PlanLayout.Page.LIST;
+                rebuildWidgets();
+            }).bounds(layout.togglePageButton.x(), layout.togglePageButton.y(),
+                    Math.max(20, layout.togglePageButton.w()), Math.max(12, layout.togglePageButton.h())).build());
         } else {
             togglePage = null;
         }
-        int actionW = (pw - listW - 40) / 2;
+
+        if (layout.settingsPageRequired && viewPage == PlanLayout.Page.LIST) {
+            settingsPageButton = addRenderableWidget(Button.builder(Component.translatable("screen.immersive_brewing.plan.settings"), b -> {
+                viewPage = PlanLayout.Page.SETTINGS;
+                settingsScroll = 0;
+                rebuildWidgets();
+            }).bounds(layout.settingsButton.x(), layout.settingsButton.y(),
+                    Math.max(20, layout.settingsButton.w()), Math.max(12, layout.settingsButton.h())).build());
+        } else {
+            settingsPageButton = null;
+        }
+
+        PlanLayout.Rect brewR = layout.brewButton.isEmpty() ? layout.backButton : layout.brewButton;
         brew = addRenderableWidget(Button.builder(Component.translatable("screen.immersive_brewing.brew"), b -> start())
-                .bounds(compact ? px + 6 + compactDetailHalf + 4 : px + pw - actionW - 6, py + ph - 24,
-                        compact ? compactDetailPair - compactDetailHalf : actionW, 18).build());
+                .bounds(brewR.x(), brewR.y(), Math.max(20, brewR.w()), Math.max(12, brewR.h())).build());
+
+        PlanLayout.Rect favR = layout.favoriteButton.isEmpty() ? layout.backButton : layout.favoriteButton;
         favorite = addRenderableWidget(Button.builder(Component.literal("☆"), b -> toggleFavorite())
-                .bounds(compact ? px + pw - 24 : px + listW + actionW + 10, py + ph - 24, 18, 18).build());
-        backButton = addRenderableWidget(Button.builder(Component.translatable("gui.back"), b -> onClose())
-                .bounds(px + (compact ? 6 : listW + 8), py + ph - 24,
-                        compact ? (detailPage ? compactDetailHalf : compactListSplit) : actionW, 18).build());
-        prepare=addRenderableWidget(Button.builder(Component.translatable("staging.immersive_brewing.prepare"),b->batch(BatchActionC2S.Action.PREPARE))
-                .bounds(compact ? px + 6 : px+listW+8, compact ? py+ph-67 : py+ph-66, compact ? (pw-16)/2 : (pw-listW-18)/2, 18).build());
-        finish=addRenderableWidget(Button.builder(Component.translatable("finishing.immersive_brewing.finish"),b->batch(BatchActionC2S.Action.FINISH))
-                .bounds(compact ? px + pw/2 + 2 : px+listW+10+(pw-listW-18)/2, compact ? py+ph-67 : py+ph-66, compact ? (pw-16)/2 : (pw-listW-18)/2, 18).build());
-        kitsButton=addRenderableWidget(Button.builder(Component.translatable("staging.immersive_brewing.kits."+kits.name().toLowerCase(Locale.ROOT)),b->{
-            kits=BatchStaging.Kits.values()[(kits.ordinal()+1)%BatchStaging.Kits.values().length];
-            b.setMessage(Component.translatable("staging.immersive_brewing.kits."+kits.name().toLowerCase(Locale.ROOT)));preview=null;batch(BatchActionC2S.Action.PREVIEW);
-        }).bounds(compact ? px+6 : px+listW+8,py+ph-46,compact ? pw-12 : pw-listW-16,18).build());
-        previous=addRenderableWidget(Button.builder(Component.literal("<"),b->{page=Math.max(0,page-1);query();})
-                .bounds(px+6, compact ? py+ph-45 : py+ph-24, 22, 18).build());
-        next=addRenderableWidget(Button.builder(Component.literal(">"),b->{page++;query();})
-                .bounds(px+listW-30, compact ? py+ph-45 : py+ph-24, 22, 18).build());
-        servingsButton = addRenderableWidget(Button.builder(Component.translatable("notebook.immersive_brewing.servings",quantity),b->{
-            // Within the server's own limit (its config is synced here): the server would clamp anything above it back, and the
-            // cycle would never reach one again.
-            quantity=quantity%com.otectus.immersivebrewing.config.ServerConfig.maxBatchServings()+1;
-            b.setMessage(Component.translatable("notebook.immersive_brewing.servings",quantity));
-            ModNetwork.sendToServer(new NotebookPrefsC2S(NotebookPrefsC2S.Action.SET_SERVINGS,"",ItemStack.EMPTY,quantity));query();
-        }).bounds(px+30, compact ? py+ph-45 : py+ph-24, listW-62, 18).build());
-        carrierButton=addRenderableWidget(Button.builder(carrierButtonLabel(carrier), b -> {
+                .bounds(favR.x(), favR.y(), Math.max(16, favR.w()), Math.max(12, favR.h())).build());
+
+        PlanLayout.Rect opR = layout.operationButton.isEmpty() ? layout.backButton : layout.operationButton;
+        prepare = addRenderableWidget(Button.builder(Component.translatable("staging.immersive_brewing.prepare"), b -> batch(BatchActionC2S.Action.PREPARE))
+                .bounds(opR.x(), opR.y(), Math.max(20, opR.w()), Math.max(12, opR.h())).build());
+        finish = addRenderableWidget(Button.builder(Component.translatable("finishing.immersive_brewing.finish"), b -> batch(BatchActionC2S.Action.FINISH))
+                .bounds(opR.x(), opR.y(), Math.max(20, opR.w()), Math.max(12, opR.h())).build());
+
+        PlanLayout.Rect kitsR = layout.kitsButton.isEmpty() ? layout.backButton : layout.kitsButton;
+        kitsButton = addRenderableWidget(Button.builder(Component.translatable("staging.immersive_brewing.kits." + kits.name().toLowerCase(Locale.ROOT)), b -> {
+            kits = BatchStaging.Kits.values()[(kits.ordinal() + 1) % BatchStaging.Kits.values().length];
+            b.setMessage(Component.translatable("staging.immersive_brewing.kits." + kits.name().toLowerCase(Locale.ROOT)));
+            invalidatePending();
+            batch(BatchActionC2S.Action.PREVIEW);
+        }).bounds(kitsR.x(), kitsR.y(), Math.max(20, kitsR.w()), Math.max(12, kitsR.h())).build());
+
+        PlanLayout.Rect prevR = layout.settingsPageRequired ? layout.settingsChildRect(layout.previousButton, settingsScroll) : layout.previousButton;
+        previous = addRenderableWidget(Button.builder(Component.literal("<"), b -> {
+            page = Math.max(0, page - 1);
+            invalidatePending();
+            query();
+        }).bounds(prevR.x(), prevR.y(), Math.max(16, prevR.w()), Math.max(12, prevR.h())).build());
+
+        PlanLayout.Rect nextR = layout.settingsPageRequired ? layout.settingsChildRect(layout.nextButton, settingsScroll) : layout.nextButton;
+        next = addRenderableWidget(Button.builder(Component.literal(">"), b -> {
+            page++;
+            invalidatePending();
+            query();
+        }).bounds(nextR.x(), nextR.y(), Math.max(16, nextR.w()), Math.max(12, nextR.h())).build());
+
+        PlanLayout.Rect servR = layout.settingsPageRequired ? layout.settingsChildRect(layout.servingsButton, settingsScroll) : layout.servingsButton;
+        servingsButton = addRenderableWidget(Button.builder(Component.translatable("notebook.immersive_brewing.servings", quantity), b -> {
+            quantity = quantity % maxServingsLimit() + 1;
+            b.setMessage(Component.translatable("notebook.immersive_brewing.servings", quantity));
+            invalidatePending();
+            ModNetwork.sendToServer(new NotebookPrefsC2S(NotebookPrefsC2S.Action.SET_SERVINGS, "", ItemStack.EMPTY, quantity));
+            query();
+        }).bounds(servR.x(), servR.y(), Math.max(20, servR.w()), Math.max(12, servR.h())).build());
+
+        PlanLayout.Rect carR = layout.settingsPageRequired ? layout.settingsChildRect(layout.carrierButton, settingsScroll) : layout.carrierButton;
+        carrierButton = addRenderableWidget(Button.builder(carrierButtonLabel(carrier), b -> {
             carrier = nextCarrierSlot(carrier);
             b.setMessage(carrierButtonLabel(carrier));
-            preview=null;batch(BatchActionC2S.Action.PREVIEW);
-        }).bounds(px+6, compact ? py+ph-66 : py+ph-46, listW-12, 18).build());
-        detail.bounds(compact ? px + 6 : px + listW + 6, py + 20,
-                compact ? pw - 12 : pw - listW - 12, compact ? ph - 112 : ph - 90);
-        rowButtons.clear();
-        for(int i=0;i<rows;i++) { final int row=i;
-            rowButtons.add(addRenderableWidget(Button.builder(Component.empty(),b->{if(scroll+row<filtered.size()) { select(scroll+row); if(compact) { detailPage=true; rebuildWidgets(); } }})
-                    .bounds(px+6,py+60+i*ROW,listW-12,ROW-2).build()));
+            b.setTooltip(Tooltip.create(carrierButtonLabel(carrier)));
+            invalidatePending();
+            batch(BatchActionC2S.Action.PREVIEW);
+        }).bounds(carR.x(), carR.y(), Math.max(20, carR.w()), Math.max(12, carR.h())).build());
+        carrierButton.setTooltip(Tooltip.create(carrierButtonLabel(carrier)));
+
+        if (!layout.detailArea.isEmpty()) {
+            detail.bounds(layout.detailArea.x(), layout.detailArea.y(), layout.detailArea.w(), layout.detailArea.h());
         }
-        addRenderableWidget(Button.builder(Component.literal("i"),b->{expanded=!expanded;detail.reset();})
-                .tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable("screen.immersive_brewing.details")))
-                .bounds(px+pw-23,py+4,17,12).build());
+
+        rowButtons.clear();
+        for (int i = 0; i < rows; i++) {
+            final int row = i;
+            PlanLayout.Rect rr = layout.rowRect(i);
+            rowButtons.add(addRenderableWidget(Button.builder(Component.empty(), b -> {
+                if (scroll + row < filtered.size()) {
+                    select(scroll + row);
+                    if (compact) {
+                        viewPage = PlanLayout.Page.DETAIL;
+                        rebuildWidgets();
+                    }
+                }
+            }).bounds(rr.x(), rr.y(), rr.w(), rr.h()).build()));
+        }
+
+        infoButton = addRenderableWidget(Button.builder(Component.literal("i"), b -> {
+            expanded = !expanded;
+            detail.reset();
+        }).tooltip(Tooltip.create(Component.translatable("screen.immersive_brewing.details")))
+                .bounds(layout.infoButton.x(), layout.infoButton.y(), layout.infoButton.w(), layout.infoButton.h()).build());
+
         refilter();
         if (!query.isEmpty() || flags != 0) debounce = 0;
-        if (!filtered.isEmpty()) select(Math.max(0,selected));
-        if (plans.problem() != null) {
-            // Nothing to choose from: only the explanation and Back.
-            search.visible = false;
-            favorite.visible = false;
-            brew.visible = false;
-            for(var child:children()) if(child instanceof net.minecraft.client.gui.components.AbstractWidget widget)
-                widget.visible=widget instanceof Button button&&button.getMessage().getString().equals(Component.translatable("gui.back").getString());
+        if (!filtered.isEmpty()) select(Math.max(0, selected));
+        applyProblemOnlyVisibility();
+    }
+
+    private void applyProblemOnlyVisibility() {
+        if (plans.problem() == null) return;
+        // Problem-only mode tested by widget reference rather than localized "Back" text (§6.2).
+        for (var child : children()) {
+            if (child instanceof AbstractWidget widget) {
+                widget.visible = (widget == backButton);
+            }
         }
     }
 
+    private void invalidatePending() {
+        preview = null;
+        pendingActionTicks = 0;
+    }
+
     private void refilter() {
-        PlanListS2C.Entry previousSelection=current();
+        PlanListS2C.Entry previousSelection = current();
+        String prevKey = previousSelection == null ? null : previousSelection.key().serialize();
         filtered.clear();
         List<PlanListS2C.Entry> favorites = new ArrayList<>();
         for (PlanListS2C.Entry e : plans.entries()) {
@@ -185,28 +316,34 @@ public class KettlePlanScreen extends Screen {
         }
         filtered.addAll(0, favorites);
         selected = filtered.isEmpty() ? -1 : 0;
-        if(previousSelection!=null) for(int i=0;i<filtered.size();i++)
-            if(filtered.get(i).key().serialize().equals(previousSelection.key().serialize())) { selected=i;break; }
-        scroll=Math.max(0,Math.min(scroll,Math.max(0,filtered.size()-rows)));
-        if(selected>=0) scroll=Math.max(Math.min(scroll,selected),selected-rows+1);
+        boolean foundPrev = false;
+        if (prevKey != null) {
+            for (int i = 0; i < filtered.size(); i++) {
+                if (filtered.get(i).key().serialize().equals(prevKey)) {
+                    selected = i;
+                    foundPrev = true;
+                    break;
+                }
+            }
+            if (!foundPrev && routeChanged) routeRemoved = true;
+        }
+        scroll = Math.max(0, Math.min(scroll, Math.max(0, filtered.size() - rows)));
+        if (selected >= 0) scroll = Math.max(Math.min(scroll, selected), selected - rows + 1);
         detail.reset();
         updateButtons();
-    }
-
-    private static boolean matches(PlanListS2C.Entry e, String q) {
-        if (e.output().getHoverName().getString().toLowerCase(Locale.ROOT).contains(q)) return true;
-        for (PlanListS2C.Step s : e.steps()) {
-            if (new ItemStack(s.reagent()).getHoverName().getString().toLowerCase(Locale.ROOT).contains(q)) return true;
-        }
-        return false;
     }
 
     private void select(int index) {
         selected = index;
-        if(selected>=0) scroll=Math.max(Math.min(scroll,selected),selected-rows+1);
+        if (selected >= 0) scroll = Math.max(Math.min(scroll, selected), selected - rows + 1);
+        // Acknowledging a route clears reload-staleness banners once the player inspects/selects a replacement route (§6.2).
+        if (routeChanged && index >= 0) {
+            routeChanged = false;
+            routeRemoved = false;
+        }
         detail.reset();
+        invalidatePending();
         updateButtons();
-        preview=null;
         batch(BatchActionC2S.Action.PREVIEW);
     }
 
@@ -215,37 +352,100 @@ public class KettlePlanScreen extends Screen {
         return selected >= 0 && selected < filtered.size() ? filtered.get(selected) : null;
     }
 
+    private int activeMenuId() {
+        if (plans.menuId() >= 0) return plans.menuId();
+        if (minecraft != null && minecraft.player != null
+                && minecraft.player.containerMenu instanceof com.otectus.immersivebrewing.menu.StationMenu sm
+                && sm.pos().equals(plans.pos())) {
+            return sm.containerId;
+        }
+        return com.otectus.immersivebrewing.menu.StationMenu.FOCUS_MENU_ID;
+    }
+
+    private int activeFocusEpoch() {
+        if (activeMenuId() >= 0) return 0;
+        if (plans.focusEpoch() > 0) return plans.focusEpoch();
+        return com.otectus.immersivebrewing.client.workshop.ClientWorkshop.epoch();
+    }
+
+    private java.util.UUID stationIncarnation() {
+        if (minecraft != null && minecraft.level != null
+                && minecraft.level.getBlockEntity(plans.pos()) instanceof com.otectus.immersivebrewing.blockentity.StationBlockEntity st) {
+            return st.incarnation();
+        }
+        return com.otectus.immersivebrewing.blockentity.StationVisual.NONE;
+    }
+
     private void updateButtons() {
+        if (layout == null || layout.resizeNotice) return;
+        if (plans.problem() != null) {
+            applyProblemOnlyVisibility();
+            return;
+        }
         if (brew == null) return;
+        boolean blocked = ClientPacketHandler.syncBlocked() || !EffectivePolicy.clientReady();
+        boolean awaitingAction = pendingActionTicks > 0;
         PlanListS2C.Entry e = current();
-        brew.active = e != null && e.available();
-        boolean tooLong=e!=null&&e.key().serialize().length()>com.otectus.immersivebrewing.guide.PlayerGuide.MAX_KEY;
+        brew.active = !blocked && !awaitingAction && e != null && e.available();
+        boolean tooLong = e != null && e.key().serialize().length() > com.otectus.immersivebrewing.guide.PlayerGuide.MAX_KEY;
         favorite.active = e != null && !e.contextual() && !tooLong;
-        favorite.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable(tooLong
-                ?"notebook.immersive_brewing.favorite.too_long":"notebook.immersive_brewing.tab.favorites")));
+        favorite.setTooltip(Tooltip.create(Component.translatable(tooLong
+                ? "notebook.immersive_brewing.favorite.too_long" : "notebook.immersive_brewing.tab.favorites")));
         favorite.setMessage(Component.literal(e != null && ClientGuide.isFavorite(e.key().serialize()) ? "★" : "☆"));
-        if(prepare!=null) prepare.active=e!=null&&preview!=null&&preview.problem()==null;
-        if(finish!=null) finish.active=e!=null&&preview!=null&&e.finishReady();
-        if(previous!=null) previous.active=page>0;
-        if(next!=null) next.active=(page+1)*com.otectus.immersivebrewing.recipe.CatalogSearch.PAGE_SIZE<plans.total();
+        boolean previewMatches = e != null && preview != null && preview.problem() == null
+                && preview.plan().equals(e.key().serialize()) && preview.count() == quantity
+                && preview.kits() == kits && preview.carrier() == carrier;
+        if (prepare != null) prepare.active = !blocked && !awaitingAction && previewMatches;
+        if (finish != null) finish.active = !blocked && !awaitingAction && previewMatches && e.finishReady();
+        if (previous != null) previous.active = !queryInFlight && page > 0;
+        if (next != null) next.active = !queryInFlight && (page + 1) * com.otectus.immersivebrewing.recipe.CatalogSearch.PAGE_SIZE < plans.total();
+        if (kitsButton != null) {
+            kitsButton.setTooltip(Tooltip.create(Component.translatable("staging.immersive_brewing.kits." + kits.name().toLowerCase(Locale.ROOT))));
+        }
+
         if (compact) {
-            boolean listPage = !detailPage;
-            previous.visible = next.visible = servingsButton.visible = carrierButton.visible = listPage;
-            kitsButton.visible = prepare.visible = finish.visible = detailPage;
-            search.visible = filterButton.visible = alternativesButton.visible = listPage;
-            // The primary brew action is meaningful only after route review.
-            brew.visible = favorite.visible = detailPage;
+            boolean showList = viewPage == PlanLayout.Page.LIST;
+            boolean showDetail = viewPage == PlanLayout.Page.DETAIL;
+            boolean showSettings = layout.settingsPageRequired ? viewPage == PlanLayout.Page.SETTINGS : showList;
+            if (layout.settingsPageRequired) {
+                repositionSettingsWidgets(showSettings);
+            } else {
+                previous.visible = next.visible = servingsButton.visible = carrierButton.visible = showSettings;
+                search.visible = filterButton.visible = alternativesButton.visible = showSettings;
+            }
+            kitsButton.visible = prepare.visible = finish.visible = showDetail;
+            brew.visible = favorite.visible = showDetail;
+            if (togglePage != null) togglePage.visible = true;
+            if (settingsPageButton != null) settingsPageButton.visible = showList;
         }
-        if(prepare!=null&&finish!=null&&(!compact||detailPage)) {
-            boolean finishing=e!=null&&e.finishReady();
-            prepare.visible=!finishing;finish.visible=finishing;
-            Button operation=finishing?finish:prepare;
-            operation.setX(compact?px+6:px+listW+8);
-            operation.setWidth(compact?pw-12:pw-listW-16);
+        if (prepare != null && finish != null && (!compact || viewPage == PlanLayout.Page.DETAIL)) {
+            boolean finishing = e != null && e.finishReady();
+            prepare.visible = !finishing;
+            finish.visible = finishing;
+            Button operation = finishing ? finish : prepare;
+            applyRect(operation, layout.operationButton);
         }
-        for(int i=0;i<rowButtons.size();i++) {
-            Button b=rowButtons.get(i);int index=scroll+i;b.visible=!compact || !detailPage;b.visible &= index<filtered.size();
-            if(b.visible) { var entry=filtered.get(index);b.setMessage(Component.literal(index==selected?"> ":"").append(entry.output().getHoverName())); }
+        for (int i = 0; i < rowButtons.size(); i++) {
+            Button b = rowButtons.get(i);
+            int index = scroll + i;
+            b.visible = (!compact || viewPage == PlanLayout.Page.LIST) && index < filtered.size();
+            if (b.visible) {
+                var entry = filtered.get(index);
+                b.setMessage(Component.literal(index == selected ? "> " : "").append(entry.output().getHoverName()));
+            }
+        }
+    }
+
+    private void repositionSettingsWidgets(boolean showSettings) {
+        PlanLayout.Rect clip = layout.settingsArea;
+        AbstractWidget[] widgets = {search, filterButton, alternativesButton, carrierButton, previous, servingsButton, next};
+        PlanLayout.Rect[] bases = {layout.search, layout.filterButton, layout.alternativesButton, layout.carrierButton,
+                layout.previousButton, layout.servingsButton, layout.nextButton};
+        for (int i = 0; i < widgets.length; i++) {
+            if (widgets[i] == null) continue;
+            PlanLayout.Rect r = layout.settingsChildRect(bases[i], settingsScroll);
+            applyRect(widgets[i], r);
+            widgets[i].visible = showSettings && r.y() >= clip.y() && r.bottom() <= clip.bottom();
         }
     }
 
@@ -253,14 +453,15 @@ public class KettlePlanScreen extends Screen {
         List<Integer> slots = new ArrayList<>();
         if (minecraft == null || minecraft.player == null) return slots;
         for (int i = 0; i < 36; i++) {
-            if (minecraft.player.getInventory().getItem(i).getItem() instanceof com.otectus.immersivebrewing.item.BatchCarrierItem) {
+            if (minecraft.player.getInventory().getItem(i).getItem() instanceof BatchCarrierItem) {
                 slots.add(i);
             }
         }
-        if (minecraft.player.getOffhandItem().getItem() instanceof com.otectus.immersivebrewing.item.BatchCarrierItem) {
+        if (minecraft.player.getOffhandItem().getItem() instanceof BatchCarrierItem) {
             slots.add(BatchStaging.OFFHAND_CARRIER);
         }
-        if (com.otectus.immersivebrewing.integration.curios.CuriosCarrierCompat.findEquippedCarrier(minecraft.player) != null) {
+        if ((!EffectivePolicy.clientReady() || EffectivePolicy.client().curiosAvailable())
+                && CuriosCarrierCompat.findEquippedCarrier(minecraft.player) != null) {
             slots.add(BatchStaging.CURIOS_CARRIER);
         }
         return slots;
@@ -275,84 +476,164 @@ public class KettlePlanScreen extends Screen {
         return idx + 1 < slots.size() ? slots.get(idx + 1) : BatchStaging.NO_CARRIER;
     }
 
-    private static Component carrierButtonLabel(int slot) {
-        if (slot == BatchStaging.OFFHAND_CARRIER) return Component.translatable("staging.immersive_brewing.carrier_offhand");
-        if (slot == BatchStaging.CURIOS_CARRIER) return Component.translatable("staging.immersive_brewing.carrier_curios");
-        if (slot < 0) return Component.translatable("staging.immersive_brewing.carrier");
-        return Component.translatable("staging.immersive_brewing.carrier_selected", slot + 1);
+    private ItemStack carrierStackForSlot(int slot) {
+        if (minecraft == null || minecraft.player == null) return ItemStack.EMPTY;
+        if (slot >= 0 && slot < 36) return minecraft.player.getInventory().getItem(slot);
+        if (slot == BatchStaging.OFFHAND_CARRIER) return minecraft.player.getOffhandItem();
+        if (slot == BatchStaging.CURIOS_CARRIER) {
+            var curio = CuriosCarrierCompat.findEquippedCarrier(minecraft.player);
+            return curio == null ? ItemStack.EMPTY : curio.stack();
+        }
+        return ItemStack.EMPTY;
+    }
+
+    private Component carrierButtonLabel(int slot) {
+        if (slot == BatchStaging.NO_CARRIER) return Component.translatable("staging.immersive_brewing.carrier");
+        Component where = slot == BatchStaging.OFFHAND_CARRIER
+                ? Component.translatable("staging.immersive_brewing.carrier_offhand")
+                : slot == BatchStaging.CURIOS_CARRIER
+                ? Component.translatable("staging.immersive_brewing.carrier_curios")
+                : Component.translatable("staging.immersive_brewing.carrier_selected", slot + 1);
+        ItemStack stack = carrierStackForSlot(slot);
+        String loadout = stack.isEmpty() ? null : CarrierContents.meta(stack).loadoutName();
+        return loadout == null || loadout.isEmpty() ? where : where.copy().append(" · ").append(Component.literal(loadout));
     }
 
     private void start() {
         PlanListS2C.Entry e = current();
-        if (e == null || !e.available()) return;
+        if (e == null || !e.available() || ClientPacketHandler.syncBlocked() || !EffectivePolicy.clientReady() || pendingActionTicks > 0) return;
         boolean assist = ClientConfig.get(ClientConfig.REQUEST_ASSIST);
         float time = assist ? (float) (double) ClientConfig.get(ClientConfig.ASSIST_TIME) : 1F;
         float band = assist ? (float) (double) ClientConfig.get(ClientConfig.ASSIST_BAND) : 1F;
-        ModNetwork.sendToServer(new StartBrewC2S(plans.pos(), e.key(), time, band));
+        long epoch = ClientPacketHandler.committedSyncEpoch();
+        pendingActionTicks = ACTION_TIMEOUT_TICKS;
+        ModNetwork.sendToServer(new StartBrewC2S(plans.pos(), epoch, activeMenuId(), activeFocusEpoch(),
+                ClientPacketHandler.nextClientRequestId(), plans.generation(), e.key(), time, band));
+        updateButtons();
     }
 
     private void toggleFavorite() {
         PlanListS2C.Entry e = current();
         if (e == null || e.contextual()) return;
         String key = e.key().serialize();
-        if(key.length()>com.otectus.immersivebrewing.guide.PlayerGuide.MAX_KEY) return;
+        if (key.length() > com.otectus.immersivebrewing.guide.PlayerGuide.MAX_KEY) return;
         NotebookPrefsC2S.Action action = ClientGuide.isFavorite(key) ? NotebookPrefsC2S.Action.REMOVE_FAVORITE : NotebookPrefsC2S.Action.ADD_FAVORITE;
         ModNetwork.sendToServer(new NotebookPrefsC2S(action, key, e.output(), 0));
     }
 
     @Override
     public void tick() {
-        if(debounce>=0&&--debounce<0) query();
-        if(com.otectus.immersivebrewing.client.ServerCatalog.ready()&&plans.generation()!=0
-                &&plans.generation()!=com.otectus.immersivebrewing.client.ServerCatalog.generation()
-                &&queriedGeneration!=com.otectus.immersivebrewing.client.ServerCatalog.generation()) { preview=null;routeChanged=true;query(); }
+        if (pendingActionTicks > 0) pendingActionTicks--;
+        if (debounce >= 0 && --debounce < 0) query();
+        long liveEpoch = ClientPacketHandler.committedSyncEpoch();
+        boolean epochChanged = liveEpoch > 0 && queriedSyncEpoch > 0 && liveEpoch != queriedSyncEpoch;
+        boolean genChanged = ServerCatalog.ready() && plans.generation() != 0
+                && plans.generation() != ServerCatalog.generation()
+                && queriedGeneration != ServerCatalog.generation();
+        if (epochChanged || genChanged) {
+            invalidatePending();
+            routeChanged = true;
+            query();
+        }
         updateButtons();
     }
 
     private void query() {
-        String text=search==null?"":search.getValue(); request++;preview=null;
-        queriedGeneration=com.otectus.immersivebrewing.client.ServerCatalog.generation();
-        List<String> aliases=new ArrayList<>(); String lower=text.toLowerCase(Locale.ROOT).trim();
+        String text = search == null ? "" : search.getValue();
+        request++;
+        invalidatePending();
+        queryInFlight = true;
+        queriedGeneration = ServerCatalog.generation();
+        queriedSyncEpoch = ClientPacketHandler.committedSyncEpoch();
+        List<String> aliases = new ArrayList<>();
+        String lower = text.toLowerCase(Locale.ROOT).trim();
         if (!lower.isEmpty()) {
-            net.minecraft.core.registries.BuiltInRegistries.POTION.holders().forEach(holder -> {
-                ItemStack s = net.minecraft.world.item.alchemy.PotionContents.createItemStack(net.minecraft.world.item.Items.POTION, holder);
-                if (s.getHoverName().getString().toLowerCase(Locale.ROOT).contains(lower)) aliases.add(String.valueOf(holder.key().location()));
+            BuiltInRegistries.POTION.holders().forEach(holder -> {
+                ItemStack s = PotionContents.createItemStack(Items.POTION, holder);
+                if (s.getHoverName().getString().toLowerCase(Locale.ROOT).contains(lower)) {
+                    aliases.add(String.valueOf(holder.key().location()));
+                }
             });
-            for (var effect : net.minecraft.core.registries.BuiltInRegistries.MOB_EFFECT) {
-                if (effect.getDisplayName().getString().toLowerCase(Locale.ROOT).contains(lower)) aliases.add(String.valueOf(net.minecraft.core.registries.BuiltInRegistries.MOB_EFFECT.getKey(effect)));
+            for (var effect : BuiltInRegistries.MOB_EFFECT) {
+                if (effect.getDisplayName().getString().toLowerCase(Locale.ROOT).contains(lower)) {
+                    aliases.add(String.valueOf(BuiltInRegistries.MOB_EFFECT.getKey(effect)));
+                }
             }
-            for (var item : net.minecraft.core.registries.BuiltInRegistries.ITEM) {
-                if (new ItemStack(item).getHoverName().getString().toLowerCase(Locale.ROOT).contains(lower)) aliases.add(String.valueOf(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item)));
+            for (var item : BuiltInRegistries.ITEM) {
+                if (new ItemStack(item).getHoverName().getString().toLowerCase(Locale.ROOT).contains(lower)) {
+                    aliases.add(String.valueOf(BuiltInRegistries.ITEM.getKey(item)));
+                }
             }
         }
-        ModNetwork.sendToServer(new NotebookPrefsC2S(NotebookPrefsC2S.Action.SET_SEARCH,text,ItemStack.EMPTY,0));
-        ModNetwork.sendToServer(new CatalogQueryC2S(plans.pos(),request,text,aliases.stream().distinct().limit(256).toList(),flags,page,alternatives,quantity));
+        ModNetwork.sendToServer(new NotebookPrefsC2S(NotebookPrefsC2S.Action.SET_SEARCH, text, ItemStack.EMPTY, 0));
+        long epoch = ClientPacketHandler.committedSyncEpoch();
+        int menuId = activeMenuId();
+        int focusEpoch = activeFocusEpoch();
+        List<String> bounded = CatalogQueryC2S.boundAliases(plans.pos(), epoch, menuId, focusEpoch, request,
+                text, aliases.stream().distinct().limit(256).toList(), flags, page, alternatives, quantity);
+        ModNetwork.sendToServer(new CatalogQueryC2S(plans.pos(), epoch, menuId, focusEpoch, request, text, bounded, flags, page, alternatives, quantity));
     }
 
     public void accept(PlanListS2C message) {
-        if(!message.pos().equals(plans.pos())||message.request()>0&&message.request()<request) return;
-        String selectedKey=current()==null?"":current().key().serialize();
-        plans=message;page=message.page();preview=null;refilter();
-        // A rack with a problem answers with no servings; the next search still asks for a number of them. The server's answer is
-        // the number it really uses (clamped to its limit and the rack), and the button says so.
-        if(message.servings()>0) {
-            quantity=message.servings();
-            if(servingsButton!=null) servingsButton.setMessage(Component.translatable("notebook.immersive_brewing.servings",quantity));
+        if (!message.pos().equals(plans.pos()) || message.request() > 0 && message.request() < request) return;
+        String selectedKey = current() == null ? "" : current().key().serialize();
+        plans = message;
+        page = message.page();
+        queryInFlight = false;
+        invalidatePending();
+        refilter();
+        if (message.servings() > 0) {
+            quantity = Math.max(1, Math.min(maxServingsLimit(), message.servings()));
+            if (servingsButton != null) servingsButton.setMessage(Component.translatable("notebook.immersive_brewing.servings", quantity));
         }
         if (message.request() == PlanListS2C.SELECTED_ROUTE) {
-            debounce = -1; flags = 0; search = null; rebuildWidgets(); return;
+            debounce = -1;
+            flags = 0;
+            search = null;
+            rebuildWidgets();
+            return;
         }
-        for(int i=0;i<filtered.size();i++) if(filtered.get(i).key().serialize().equals(selectedKey)){selected=i;break;}
-        if(current()!=null) batch(BatchActionC2S.Action.PREVIEW);
+        boolean preserved = false;
+        for (int i = 0; i < filtered.size(); i++) {
+            if (filtered.get(i).key().serialize().equals(selectedKey)) {
+                selected = i;
+                preserved = true;
+                break;
+            }
+        }
+        if (!selectedKey.isEmpty() && !preserved && routeChanged) {
+            routeRemoved = true;
+        }
+        if (current() != null) batch(BatchActionC2S.Action.PREVIEW);
+        applyProblemOnlyVisibility();
     }
 
     public void preview(BatchPreviewS2C message) {
-        if(current()!=null&&message.pos().equals(plans.pos())&&message.plan().equals(current().key().serialize())) preview=message;
+        if (current() != null
+                && message.pos().equals(plans.pos())
+                && message.plan().equals(current().key().serialize())
+                && message.count() == quantity
+                && message.kits() == kits
+                && message.carrier() == carrier
+                && message.request() >= previewRequest) {
+            preview = message;
+            pendingActionTicks = 0;
+            updateButtons();
+        }
     }
 
     private void batch(BatchActionC2S.Action action) {
-        var entry=current();if(entry==null)return;
-        ModNetwork.sendToServer(new BatchActionC2S(plans.pos(),action,entry.key().serialize(),quantity,kits,carrier,preview==null?0:preview.revision()));
+        var entry = current();
+        if (entry == null) return;
+        if (action != BatchActionC2S.Action.PREVIEW && pendingActionTicks > 0) return;
+        int reqId = action == BatchActionC2S.Action.PREVIEW
+                ? (previewRequest = ClientPacketHandler.nextClientRequestId())
+                : (preview != null ? preview.request() : ClientPacketHandler.nextClientRequestId());
+        if (action != BatchActionC2S.Action.PREVIEW) pendingActionTicks = ACTION_TIMEOUT_TICKS;
+        long epoch = ClientPacketHandler.committedSyncEpoch();
+        ModNetwork.sendToServer(new BatchActionC2S(plans.pos(), action, entry.key().serialize(), quantity, kits, carrier,
+                preview == null ? 0 : preview.revision(), activeMenuId(), activeFocusEpoch(), reqId, epoch, stationIncarnation()));
+        updateButtons();
     }
 
     public PlanListS2C plans() {
@@ -378,15 +659,17 @@ public class KettlePlanScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mx, double my, int button) {
-        if (detail.click(mx, my, button)) return true;
-        int ly = py + 60;
-        if (!compact || !detailPage) {
+        if (layout != null && !layout.resizeNotice && (!compact || viewPage == PlanLayout.Page.DETAIL) && detail.click(mx, my, button)) return true;
+        if (layout != null && !layout.resizeNotice && (!compact || viewPage == PlanLayout.Page.LIST)) {
             for (int i = 0; button == 0 && plans.problem() == null && i < rows; i++) {
                 int index = scroll + i;
                 if (index >= filtered.size()) break;
-                if (Ui.inside(mx, my, px + 6, ly + i * ROW, listW - 12, ROW - 2)) {
+                if (layout.rowRect(i).contains(mx, my)) {
                     select(index);
-                    if (compact) { detailPage = true; rebuildWidgets(); }
+                    if (compact) {
+                        viewPage = PlanLayout.Page.DETAIL;
+                        rebuildWidgets();
+                    }
                     return true;
                 }
             }
@@ -396,8 +679,15 @@ public class KettlePlanScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
-        if (detail.wheel(mx, my, scrollY)) return true;
-        if ((compact && detailPage) || !Ui.inside(mx, my, px + 5, py + 60, listW - 10, rows * ROW)) {
+        if (layout == null || layout.resizeNotice) return super.mouseScrolled(mx, my, scrollX, scrollY);
+        if (layout.settingsPageRequired && viewPage == PlanLayout.Page.SETTINGS && layout.settingsArea.contains(mx, my)) {
+            int maxScroll = Math.max(0, layout.settingsContentHeight() - layout.settingsArea.h() + 24);
+            settingsScroll = Math.max(0, Math.min(maxScroll, settingsScroll - (int) Math.signum(scrollY) * 16));
+            repositionSettingsWidgets(true);
+            return true;
+        }
+        if ((!compact || viewPage == PlanLayout.Page.DETAIL) && detail.wheel(mx, my, scrollY)) return true;
+        if ((compact && viewPage != PlanLayout.Page.LIST) || !layout.listInset.contains(mx, my)) {
             return super.mouseScrolled(mx, my, scrollX, scrollY);
         }
         int max = Math.max(0, filtered.size() - rows);
@@ -419,13 +709,14 @@ public class KettlePlanScreen extends Screen {
 
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (!search.isFocused() && detail.key(keyCode)) return true;
-        if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_DOWN && !filtered.isEmpty()) {
+        if (layout == null || layout.resizeNotice) return super.keyPressed(keyCode, scanCode, modifiers);
+        if ((search == null || !search.isFocused()) && (!compact || viewPage == PlanLayout.Page.DETAIL) && detail.key(keyCode)) return true;
+        if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_DOWN && !filtered.isEmpty() && (!compact || viewPage == PlanLayout.Page.LIST)) {
             select(Math.min(filtered.size() - 1, selected + 1));
             if (selected >= scroll + rows) scroll = selected - rows + 1;
             return true;
         }
-        if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_UP && !filtered.isEmpty()) {
+        if (keyCode == org.lwjgl.glfw.GLFW.GLFW_KEY_UP && !filtered.isEmpty() && (!compact || viewPage == PlanLayout.Page.LIST)) {
             select(Math.max(0, selected - 1));
             if (selected < scroll) scroll = selected;
             return true;
@@ -441,78 +732,105 @@ public class KettlePlanScreen extends Screen {
         super.renderBackground(g, mouseX, mouseY, partialTick);
         Ui.panel(g, px, py, pw, ph);
         Ui.Palette p = Ui.palette();
-        Component title = plans.input().isEmpty() || plans.servings() <= 0 ? Component.translatable("screen.immersive_brewing.plans")
+        Component title = plans.input().isEmpty() || plans.servings() <= 0
+                ? Component.translatable("screen.immersive_brewing.plans")
                 : Component.translatable("screen.immersive_brewing.plans_for", plans.servings(), plans.input().getHoverName());
-        Ui.fit(g, title, px + 6, py + 6, pw - 36, p.text());
+        Ui.fit(g, title, layout.titleRect.x(), layout.titleRect.y(), layout.titleRect.w(), p.text());
+
+        if (layout.resizeNotice) {
+            Ui.wrapped(g, Component.translatable("screen.immersive_brewing.plan.resize"),
+                    layout.detailArea.x(), layout.detailArea.y(), layout.detailArea.w(), p.warn());
+            super.render(g, mouseX, mouseY, partialTick);
+            return;
+        }
+
         if (plans.problem() != null) {
-            detail.bounds(px + 6, py + 30, pw - 12, ph - 62);
+            detail.bounds(px + 6, py + 30, pw - 12, Math.max(20, ph - 62));
             detail.begin(g);
             int bottom = detail.top() + Ui.wrapped(g, plans.problem(), px + 6, detail.top(), detail.width(), p.bad());
             detail.end(g, bottom);
             super.render(g, mouseX, mouseY, partialTick);
             return;
         }
-        // Compact layout is a real two-page list/route flow, not two squeezed columns.
-        int ly = py + 60;
-        if (!compact || !detailPage) {
-        Ui.inset(g, px + 5, ly - 2, listW - 10, rows * ROW + 2);
-        if (filtered.isEmpty()) Ui.wrapped(g, Component.translatable("screen.immersive_brewing.no_plans"), px + 10, ly + 4, listW - 20, p.insetMuted());
-        if (filtered.size() > rows) {
-            int barH = rows * ROW;
-            int knob = Math.max(10, barH * rows / filtered.size());
-            int ky = ly + (barH - knob) * scroll / Math.max(1, filtered.size() - rows);
-            g.fill(px + listW - 6, ky, px + listW - 4, ky + knob, p.muted());
+
+        if (layout.settingsPageRequired && viewPage == PlanLayout.Page.SETTINGS) {
+            Ui.inset(g, layout.settingsArea.x() - 1, layout.settingsArea.y() - 1, layout.settingsArea.w() + 2, layout.settingsArea.h() + 2);
+            super.render(g, mouseX, mouseY, partialTick);
+            return;
         }
+
+        if (!compact || viewPage == PlanLayout.Page.LIST) {
+            Ui.inset(g, layout.listInset.x(), layout.listInset.y(), layout.listInset.w(), layout.listInset.h());
+            if (queryInFlight || !EffectivePolicy.clientReady()) {
+                Ui.wrapped(g, Component.translatable("screen.immersive_brewing.plan.waiting"),
+                        px + 10, layout.listTopY + 4, listW - 20, p.insetMuted());
+            } else if (filtered.isEmpty()) {
+                Ui.wrapped(g, Component.translatable("screen.immersive_brewing.no_plans"),
+                        px + 10, layout.listTopY + 4, listW - 20, p.insetMuted());
+            }
+            if (filtered.size() > rows && rows > 0) {
+                int barH = rows * ROW;
+                int knob = Math.max(10, barH * rows / filtered.size());
+                int ky = layout.listTopY + (barH - knob) * scroll / Math.max(1, filtered.size() - rows);
+                g.fill(px + listW - 6, ky, px + listW - 4, ky + knob, p.muted());
+            }
+            Component pageLabel = plans.incomplete()
+                    ? Component.translatable("catalog.immersive_brewing.incomplete_short", plans.total())
+                    : Component.translatable("catalog.immersive_brewing.page", page + 1, plans.total());
+            Ui.fit(g, pageLabel, px + 6, layout.pageLabelY, listW - 12, p.muted());
         }
-        if (!compact || detailPage) { detail.begin(g); int bottom = details(g, current()); detail.end(g, bottom); }
-        int pageLabelY = compact ? py + ph - 78 : py + ph - 60;
-        if(!compact||!detailPage) Ui.fit(g,plans.incomplete() ? Component.translatable("catalog.immersive_brewing.incomplete_short",plans.total())
-                : Component.translatable("catalog.immersive_brewing.page",page+1,plans.total()),
-                px+6,pageLabelY,listW-12,p.muted());
+
+        if (!compact || viewPage == PlanLayout.Page.DETAIL) {
+            detail.begin(g);
+            int bottom = details(g, current());
+            detail.end(g, bottom);
+        }
+
         super.render(g, mouseX, mouseY, partialTick);
-        if((!compact||!detailPage)&&plans.incomplete()&&Ui.inside(mouseX,mouseY,px+6,pageLabelY,listW-12,10))
-            g.renderTooltip(font,font.split(Component.translatable("catalog.immersive_brewing.incomplete",plans.total()),Math.min(240,width-24)),mouseX,mouseY);
-        if (Ui.inside(mouseX, mouseY, px + 6, py + 6, pw - 12, 10) && font.width(title) > pw - 12) {
+
+        if ((!compact || viewPage == PlanLayout.Page.LIST) && plans.incomplete()
+                && Ui.inside(mouseX, mouseY, px + 6, layout.pageLabelY, listW - 12, 10)) {
+            g.renderTooltip(font, font.split(Component.translatable("catalog.immersive_brewing.incomplete", plans.total()),
+                    Math.min(240, width - 24)), mouseX, mouseY);
+        }
+        if (layout.titleRect.contains(mouseX, mouseY) && font.width(title) > layout.titleRect.w()) {
             g.renderTooltip(font, font.split(title, 240), mouseX, mouseY);
         }
-        for (int i = 0; (!compact || !detailPage) && i < rows && scroll + i < filtered.size(); i++) {
-            if (Ui.inside(mouseX, mouseY, px + 6, ly + i * ROW, listW - 12, ROW - 2)) {
+        for (int i = 0; (!compact || viewPage == PlanLayout.Page.LIST) && i < rows && scroll + i < filtered.size(); i++) {
+            if (layout.rowRect(i).contains(mouseX, mouseY)) {
                 g.renderTooltip(font, filtered.get(scroll + i).output(), mouseX, mouseY);
                 break;
             }
         }
     }
 
-    private static Component via(PlanListS2C.Entry e) {
-        for (PlanListS2C.Step s : e.steps()) {
-            if (s.role() == KettleSetup.Role.EFFECT || s.role() == KettleSetup.Role.CORRUPTION) {
-                return Component.translatable("screen.immersive_brewing.via", new ItemStack(s.reagent()).getHoverName());
-            }
-        }
-        return Component.translatable("screen.immersive_brewing.via", new ItemStack(e.steps().get(0).reagent()).getHoverName());
-    }
-
     private int details(GuiGraphics g, @Nullable PlanListS2C.Entry e) {
-        if (e == null) return detail.top();
+        if (e == null) {
+            if (queryInFlight || !EffectivePolicy.clientReady()) {
+                return detail.top() + Ui.wrapped(g, Component.translatable("screen.immersive_brewing.plan.waiting"),
+                        layout.detailArea.x(), detail.top(), detail.width(), Ui.palette().muted());
+            }
+            if (routeRemoved) {
+                return detail.top() + Ui.wrapped(g, Component.translatable("screen.immersive_brewing.plan.removed"),
+                        layout.detailArea.x(), detail.top(), detail.width(), Ui.palette().warn());
+            }
+            return detail.top();
+        }
         Ui.Palette p = Ui.palette();
-        int x = compact ? px + 6 : px + listW + 6;
+        int x = layout.detailArea.x();
         int w = detail.width();
         int y = detail.top();
         g.renderItem(e.output(), x, y);
         y += Math.max(20, Ui.wrapped(g, e.output().getHoverName(), x + 20, y + 4, w - 20, p.text()) + 6);
         Component tier = Component.translatable("tier.immersive_brewing." + e.tier());
         y += Ui.wrapped(g, Component.translatable("screen.immersive_brewing.plan.tier_time", tier, e.seconds()), x, y, w, p.muted()) + 1;
-        y+=4;
-        for(int i=0;i<e.steps().size();i++) {
-            PlanListS2C.Step step=e.steps().get(i);
-            ItemStack reagent=new ItemStack(step.reagent());
-            g.renderItem(reagent,x,y+2);
-            int used=Ui.wrapped(g,Component.literal((i+1)+". ").append(reagent.getHoverName()),x+22,y,w-22,p.text());
-            used+=Ui.wrapped(g,Component.translatable("phase.immersive_brewing."+step.phase().serialized()),x+22,y+used,w-22,p.muted());
-            y+=Math.max(22,used)+4;
-        }
-        y += Ui.wrapped(g,Component.translatable("staging.immersive_brewing.bottles",quantity,plans.input().getHoverName()),x,y,w,p.text());
-        y += 3;
+        y += Ui.wrapped(g, Component.translatable("staging.immersive_brewing.bottles", quantity, plans.input().getHoverName()), x, y, w, p.text()) + 2;
+
+        if (routeRemoved) y += Ui.wrapped(g, Component.translatable("screen.immersive_brewing.plan.removed"), x, y, w, p.warn()) + 2;
+        if (routeChanged) y += Ui.wrapped(g, Component.translatable("catalog.immersive_brewing.reloaded"), x, y, w, p.warn()) + 2;
+        if (e.missing() != null) y += Ui.wrapped(g, e.missing(), x, y, w, p.bad()) + 2;
+        if (preview != null && preview.problem() != null) y += Ui.wrapped(g, preview.problem(), x, y, w, p.bad()) + 2;
+
         g.drawString(font, Component.translatable("screen.immersive_brewing.plan.costs"), x, y, p.accent(), false);
         y += 10;
         for (PlanListS2C.Cost c : e.costs()) {
@@ -520,40 +838,66 @@ public class KettlePlanScreen extends Screen {
             Component line = Component.translatable(c.kitGroups() > 0 ? "screen.immersive_brewing.plan.cost_kits" : "screen.immersive_brewing.plan.cost",
                     c.needed(), new ItemStack(c.item()).getHoverName(), c.loaded(), c.kitGroups());
             y += Ui.wrapped(g, Component.literal(enough ? "✔ " : "✖ ").append(line), x, y, w, enough ? p.text() : p.bad());
-            if (c.preparable() && c.kitGroups() == 0) y += Ui.wrapped(g, Component.translatable("screen.immersive_brewing.plan.preparable"), x + 8, y, w - 8, p.muted());
+            if (c.preparable() && c.kitGroups() == 0) {
+                y += Ui.wrapped(g, Component.translatable("screen.immersive_brewing.plan.preparable"), x + 8, y, w - 8, p.muted());
+            }
         }
         boolean fuelOk = e.fuelAvailable() >= e.fuelNeeded();
         y += Ui.wrapped(g, Component.literal(fuelOk ? "✔ " : "✖ ").append(Component.translatable("screen.immersive_brewing.plan.fuel",
                 e.fuelNeeded(), e.fuelAvailable())), x, y, w, fuelOk ? p.text() : p.bad());
-        List<ItemStack> returns = preview != null && preview.problem() == null ? preview.remainders() : e.remainders();
-        for (ItemStack remainder : returns) {
-            y += Ui.wrapped(g, Component.translatable("screen.immersive_brewing.plan.returns", remainder.getCount(), remainder.getHoverName()), x, y, w, p.muted());
+
+        DisplayStacks.Summary returns = preview != null && preview.problem() == null ? preview.remainders() : e.remainders();
+        for (DisplayStacks.Entry remainder : returns.entries()) {
+            Component line = Component.translatable("screen.immersive_brewing.plan.returns", remainder.total(), remainder.icon().getHoverName());
+            if (remainder.shortened()) {
+                line = line.copy().append(" (").append(Component.translatable("screen.immersive_brewing.details_shortened")).append(")");
+            }
+            y += Ui.wrapped(g, line, x, y, w, p.muted());
+        }
+        if (returns.omittedKinds() > 0) {
+            y += Ui.wrapped(g, Component.translatable("screen.immersive_brewing.plan.omitted",
+                    returns.omittedKinds(), returns.omittedUnits()), x, y, w, p.warn());
+        }
+        y += 4;
+        for (int i = 0; i < e.steps().size(); i++) {
+            PlanListS2C.Step step = e.steps().get(i);
+            ItemStack reagent = new ItemStack(step.reagent());
+            g.renderItem(reagent, x, y + 2);
+            int used = Ui.wrapped(g, Component.literal((i + 1) + ". ").append(reagent.getHoverName()), x + 22, y, w - 22, p.text());
+            used += Ui.wrapped(g, Component.translatable("phase.immersive_brewing." + step.phase().serialized()), x + 22, y + used, w - 22, p.muted());
+            y += Math.max(22, used) + 4;
         }
         y += 2;
         y += Ui.wrapped(g, Component.translatable(e.qualityAffectsEffects() ? "screen.immersive_brewing.plan.quality_effects"
                 : "screen.immersive_brewing.plan.quality_recorded"), x, y, w, p.muted());
-        if(expanded) {
-        y += Ui.wrapped(g, Component.translatable("screen.immersive_brewing.plan.extraction",
-                preview != null && preview.problem() == null ? preview.extraction() : e.expectedExtraction()), x, y, w, p.muted());
-        if (ClientConfig.get(ClientConfig.REQUEST_ASSIST)) {
-            var allow = com.otectus.immersivebrewing.config.ServerConfig.ALLOW_ASSISTED_CONTROLS;
-            double time = com.otectus.immersivebrewing.config.ServerConfig.get(allow)
-                    ? Math.min(ClientConfig.get(ClientConfig.ASSIST_TIME), com.otectus.immersivebrewing.config.ServerConfig.get(com.otectus.immersivebrewing.config.ServerConfig.MAX_ASSIST_TIME_MULTIPLIER)) : 1;
-            double band = com.otectus.immersivebrewing.config.ServerConfig.get(allow)
-                    ? Math.min(ClientConfig.get(ClientConfig.ASSIST_BAND), com.otectus.immersivebrewing.config.ServerConfig.get(com.otectus.immersivebrewing.config.ServerConfig.MAX_ASSIST_BAND_MULTIPLIER)) : 1;
-            y += Ui.wrapped(g, Component.translatable("screen.immersive_brewing.assistance_policy", time, band), x, y, w, p.muted());
+        if (preview != null && preview.problem() == null) {
+            y += Ui.wrapped(g, Component.translatable("staging.immersive_brewing.preview",
+                    preview.extraction(), preview.paddleUses() < 0 ? "—" : preview.paddleUses()), x, y, w, p.good());
         }
+        if (expanded) {
+            y += Ui.wrapped(g, Component.translatable("screen.immersive_brewing.plan.extraction",
+                    preview != null && preview.problem() == null ? preview.extraction() : e.expectedExtraction()), x, y, w, p.muted());
+            if (ClientConfig.get(ClientConfig.REQUEST_ASSIST)) {
+                EffectivePolicy pol = EffectivePolicy.clientReady() ? EffectivePolicy.client() : EffectivePolicy.DEFAULT;
+                boolean allowed = EffectivePolicy.clientReady()
+                        ? pol.allowAssistedControls()
+                        : ServerConfig.get(ServerConfig.ALLOW_ASSISTED_CONTROLS);
+                double maxTime = EffectivePolicy.clientReady()
+                        ? pol.maxAssistTimeMultiplier()
+                        : ServerConfig.get(ServerConfig.MAX_ASSIST_TIME_MULTIPLIER);
+                double maxBand = EffectivePolicy.clientReady()
+                        ? pol.maxAssistBandMultiplier()
+                        : ServerConfig.get(ServerConfig.MAX_ASSIST_BAND_MULTIPLIER);
+                double time = allowed ? Math.min(ClientConfig.get(ClientConfig.ASSIST_TIME), maxTime) : 1.0;
+                double band = allowed ? Math.min(ClientConfig.get(ClientConfig.ASSIST_BAND), maxBand) : 1.0;
+                y += Ui.wrapped(g, Component.translatable("screen.immersive_brewing.assistance_policy", time, band), x, y, w, p.muted());
+            }
+            y += Ui.wrapped(g, Component.translatable("staging.immersive_brewing.breakpoint"), x, y, w, p.muted());
+            if (plans.omitted() > 0) y += Ui.wrapped(g, Component.translatable("catalog.immersive_brewing.omitted", plans.omitted()), x, y, w, p.warn());
+            y += Ui.wrapped(g, Component.translatable("catalog.immersive_brewing.contextual_unknown"), x, y, w, p.muted());
         }
         if (e.contextual()) y += Ui.wrapped(g, Component.translatable("screen.immersive_brewing.plan.contextual"), x, y, w, p.warn());
-        if (e.missing() != null) y += 2 + Ui.wrapped(g, e.missing(), x, y + 2, w, p.bad());
-        if(routeChanged) y+=Ui.wrapped(g,Component.translatable("catalog.immersive_brewing.reloaded"),x,y,w,p.warn());
-        if(expanded) {
-        y+=Ui.wrapped(g,Component.translatable("staging.immersive_brewing.breakpoint"),x,y,w,p.muted());
-        if(plans.omitted()>0) y+=Ui.wrapped(g,Component.translatable("catalog.immersive_brewing.omitted",plans.omitted()),x,y,w,p.warn());
-        y+=Ui.wrapped(g,Component.translatable("catalog.immersive_brewing.contextual_unknown"),x,y,w,p.muted());
-        }
-        if(preview!=null) y+=Ui.wrapped(g,preview.problem()!=null?preview.problem():Component.translatable("staging.immersive_brewing.preview",preview.extraction(),preview.paddleUses()<0?"—":preview.paddleUses()),x,y,w,preview.problem()!=null?p.bad():p.good());
-        if(e.finishingSeconds()>0) y+=Ui.wrapped(g,Component.translatable("finishing.immersive_brewing.explain",e.finishingSeconds()),x,y,w,p.muted());
+        if (e.finishingSeconds() > 0) y += Ui.wrapped(g, Component.translatable("finishing.immersive_brewing.explain", e.finishingSeconds()), x, y, w, p.muted());
         return y + 4;
     }
 }

@@ -108,6 +108,7 @@ public final class RackWorkshop {
 
     /** Moves the carrier's selected stack into the targeted position (or the first one that takes it). */
     private static WorkshopResult unpackSelected(ApothecaryRackBlockEntity rack, ServerPlayer player, ItemStack carrier, int target) {
+        if (!CarrierContents.isWritable(carrier)) return WorkshopResult.refuse("notice.immersive_brewing.carrier.equip.unreadable_data");
         List<ItemStack> contents = CarrierContents.read(carrier);
         int selected = CarrierContents.meta(carrier).selected();
         if (selected < 0 || selected >= contents.size() || contents.get(selected).isEmpty()) {

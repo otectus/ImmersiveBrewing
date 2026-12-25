@@ -319,17 +319,19 @@ PAGES = {
     ],
     'storage/rack': [
         "Coloca y toma botellas directamente en cada posición; tomar en grupo recoge todas las pilas iguales a la que eliges. "
-        "Una posición reservada muestra una pequeña etiqueta fantasma y solo acepta ese tipo de botella; una ocupada muestra la "
-        "botella real.$(br2)Una posición nunca mezcla pociones distintas: grado, etiqueta y registro deben coincidir "
-        "exactamente.",
+        "Una posición reservada muestra un filtro fantasma translúcido y solo acepta ese tipo de botella; una ocupada muestra "
+        "la botella real.$(br2)Una posición nunca mezcla pociones distintas: grado, etiqueta y registro deben coincidir "
+        "exactamente. Cargar o reponer con un portalotes muestra antes la vista previa de cada balda, señalando destinos y "
+        "posibles conflictos.",
         "Seis posiciones exactas, fantasmas de reserva, etiquetas, cargar y descargar.",
     ],
     'storage/carrier': [
         "Seis pilas exactas, una ranura seleccionada y una carga con nombre.",
-        "Usa un portalotes en la cuna de la estantería: carga las botellas de la estantería, o repone la estantería desde el "
-        "portalotes usando los fantasmas de reserva. Su ranura seleccionada es lo que descargas o equipas; la tecla de equipar "
-        "pone la pila seleccionada en tu mano.$(br2)Pon nombre a una carga para recordar para qué es el portalotes. Con "
-        "Immersive Tanning, el cuero de atar da un portalotes con correas: otro aspecto, la misma capacidad.",
+        "Usa un portalotes en la cuna de la estantería: previsualiza y carga las botellas de la estantería, o la repone desde "
+        "el portalotes usando los fantasmas de reserva. Su ranura seleccionada es lo que descargas o equipas; la tecla de "
+        "equipar pone la pila seleccionada en tu mano.$(br2)Pon nombre a una carga para recordar para qué es el portalotes. "
+        "Con Curios instalado (y activado), también puede llevarse en la ranura del cinturón. Con Immersive Tanning, el cuero "
+        "de atar da un portalotes con correas: otro aspecto, la misma capacidad.",
     ],
     'storage/labels': [
         "Sostén una poción terminada en una mano y usa el cuaderno con la otra: se abre el editor de etiquetas de exactamente "
@@ -385,9 +387,10 @@ PAGES = {
         "cambiarse o borrarse, y vuelve cuando vuelven los datos. Los trabajos de versiones más nuevas se conservan intactos.",
     ],
     'recovery/blocked': [
-        "Un receptor lleno o un inventario lleno pausa la entrega: nada se borra, se vuelve a tirar ni se otorga dos veces. "
-        "Haz sitio y continúa.$(br2)Un resultado terminado puede ser rechazado (vetado) por una regla o por otro mod. Entonces "
-        "los materiales quedan retenidos, no consumidos; el motivo se muestra en la estación y el lote se puede recuperar.",
+        "Un receptor, bandeja o inventario lleno pausa la entrega y guarda los resultados pendientes en recuperación en lugar "
+        "de soltar sobrantes al suelo: nada se borra, se vuelve a tirar ni se otorga dos veces. La estación indica la ranura "
+        "bloqueada; haz sitio y continúa.$(br2)Un resultado terminado también puede ser rechazado (vetado) por una regla o por "
+        "otro mod. Los materiales quedan retenidos con el motivo visible hasta que se recuperen.",
         "Un receptor lleno y un resultado rechazado, resueltos sin reiniciar.",
     ],
     'recovery/troubleshooting': [
@@ -426,10 +429,11 @@ PAGES = {
         "motivo.",
     ],
     'workspace/practice': [
-        "$(l)La práctica$() se hace en una estación real e inactiva del tipo adecuado con los controles reales, en tu propio "
-        "cliente: no gasta nada, no produce nada y no cuenta para nada. Pulsa " + K('practice') + " en la vista de trabajo de "
-        "una estación inactiva, o empieza una lección desde el taller.$(br2)$(l)Las demostraciones$() (los botones Ver) solo "
-        "muestran; la práctica es donde se prueba.",
+        "$(l)La práctica$() se hace en una estación real e inactiva del tipo adecuado con los ajustes en vivo y las ayudas "
+        "permitidas de este servidor, en tu propio cliente: no gasta nada, no produce nada y no cuenta para nada. Pulsa "
+        + K('practice') + " en una estación inactiva o empieza una lección desde el taller; las solicitudes pendientes caducan "
+        "o se cancelan limpiamente si se interrumpen, y las lecciones terminadas ofrecen consejos opcionales y reintento rápido."
+        "$(br2)$(l)Las demostraciones$() (los botones Ver) solo muestran; la práctica es donde se prueba.",
         "Abre las lecciones de práctica.",
         "Primer lote.",
         "Accesibilidad y controles.",
@@ -451,11 +455,11 @@ PAGES = {
     ],
     'world/mods': [
         "Las pociones de otros mods se elaboran en el caldero cuando sus recetas están registradas en el registro de "
-        "elaboración; cada ruta se reproduce a través de él antes de ofrecerse. El soporte opcional integrado se carga "
-        "para los mods de pociones de Forge instalados, y los servidores pueden asignar reactivos adicionales en su "
-        "configuración sin archivos extra en el cliente.$(br2)Los mods hermanos añaden cosas "
-        "pequeñas: Immersive Smithing forja la pala de hierro, Immersive Tanning pone correas al portalotes, Immersive "
-        "Enchanting encanta las palas.",
+        "elaboración; cada ruta se reproduce a través de él antes de ofrecerse. El soporte opcional integrado cubre 35 módulos "
+        "de mods de pociones con interruptores por mod en la configuración que dejan intactos los paquetes de datos del "
+        "usuario, y los servidores pueden asignar reactivos adicionales en la configuración.$(br2)Curios añade una ranura de "
+        "cinturón para el portalotes, el panel de inspección integrado cede el paso automáticamente a Jade, The One Probe y "
+        "WTHIT, y los mods hermanos añaden la forja de la pala de hierro, portalotes con correas y encantamiento de palas.",
         "Contenido de mods opcionales, mostrado solo si está instalado.",
     ],
 }

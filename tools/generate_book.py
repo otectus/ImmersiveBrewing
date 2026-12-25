@@ -242,7 +242,7 @@ def check(files, english, langs):
                     problems.append('%s: spotlight item %s has no model' % (path, page[1]))
             if page[0] == 'crafting':
                 rid = page[1].split(':')[1]
-                if not (RES / ('data/%s/recipes/%s.json' % (NS, rid))).exists():
+                if not (RES / ('data/%s/recipe/%s.json' % (NS, rid))).exists():
                     problems.append('%s: crafting page names missing recipe %s' % (path, page[1]))
             if page[0] == 'card' and page[1] not in TEMPLATES:
                 problems.append('%s: unknown card %s' % (path, page[1]))

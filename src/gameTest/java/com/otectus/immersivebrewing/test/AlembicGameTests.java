@@ -354,20 +354,23 @@ public final class AlembicGameTests {
     public static void noRoomRecoveryRevalidatesOnRoomAndRecoverCommand(GameTestHelper h) {
         AlembicBlockEntity alembic = load(h, 1, copies(graded(Potions.STRENGTH, 40, 0), 3));
         FakePlayer player = purify(h, alembic, "BlockedOut");
-        // Fill every output slot so completion hits recovery.immersive_brewing.no_room.
+        // Fill every output slot with full stacks so compatible returns cannot merge into occupied slots.
         for (int i = 0; i < AlembicBlockEntity.OUTPUT_SIZE; i++) {
-            alembic.inventory().setStackInSlot(OUTPUT + i, new ItemStack(Items.GLASS_BOTTLE));
+            alembic.inventory().setStackInSlot(OUTPUT + i, new ItemStack(Items.GLASS_BOTTLE, 64));
         }
         h.startSequence().thenWaitUntil(() -> h.assertTrue(alembic.ledger() != null && alembic.ledger().state() == JobState.RECOVERY,
                 "waiting for no_room recovery")).thenExecute(() -> {
             h.assertTrue("recovery.immersive_brewing.no_room".equals(alembic.ledger().recoveryReason()),
                     "unexpected recovery reason: " + alembic.ledger().recoveryReason());
-            // Clear 2 slots (still insufficient: 3 slots needed for 2 potions + 1 container): stays in RECOVERY.
-            alembic.inventory().setStackInSlot(OUTPUT, ItemStack.EMPTY);
-            alembic.inventory().setStackInSlot(OUTPUT + 1, ItemStack.EMPTY);
+            // Compute exact required output slots (2 identical potions merge into 1 slot when another mod raises potion stack size).
+            int potionSlots = new ItemStack(Items.POTION).getMaxStackSize() >= 2 ? 1 : 2;
+            int needed = potionSlots + 1; // purified potions + 1 sacrificed glass bottle
+            for (int i = 0; i < needed - 1; i++) {
+                alembic.inventory().setStackInSlot(OUTPUT + i, ItemStack.EMPTY);
+            }
             h.assertTrue(alembic.ledger().state() == JobState.RECOVERY, "partial free room still holds in RECOVERY");
-            // Clear a 3rd slot -> onInventoryChanged automatically revalidates to SEALED.
-            alembic.inventory().setStackInSlot(OUTPUT + 2, ItemStack.EMPTY);
+            // Clear the final required slot -> onInventoryChanged automatically revalidates to SEALED.
+            alembic.inventory().setStackInSlot(OUTPUT + needed - 1, ItemStack.EMPTY);
             h.assertTrue(alembic.ledger().state() == JobState.SEALED && alembic.ledger().recoveryReason() == null,
                     "freeing required output slots clears no_room to SEALED");
 
@@ -382,8 +385,8 @@ public final class AlembicGameTests {
             h.assertTrue(res > 0 && alembic.ledger().state() == JobState.SEALED && alembic.ledger().recoveryReason() == null,
                     "/immersivebrewing recover <pos> revalidates held job to SEALED");
 
-            // Remove remaining blocker bottles so only this batch's output is inspected.
-            for (int i = 3; i < AlembicBlockEntity.OUTPUT_SIZE; i++) alembic.inventory().setStackInSlot(OUTPUT + i, ItemStack.EMPTY);
+            // Remove all remaining blocker bottles so only this batch's output is inspected.
+            for (int i = 0; i < AlembicBlockEntity.OUTPUT_SIZE; i++) alembic.inventory().setStackInSlot(OUTPUT + i, ItemStack.EMPTY);
             TestSupport.openAlembic(player, alembic);
             alembic.resume(player);
             h.assertTrue(TestSupport.working(player), "resumed out of cleared no_room");

@@ -10,11 +10,15 @@ from __future__ import annotations
 
 import json
 import math
+import sys
 from pathlib import Path
 from PIL import Image
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from author_common import ASSET_REL, run_cli  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
-ASSETS = ROOT / "src/main/resources/assets/immersive_brewing"
+ASSETS = ROOT / ASSET_REL
 TEX = ASSETS / "textures/block"
 
 # Exact Section 5.1 palette RGBA tokens
@@ -94,7 +98,7 @@ def paint_grid(px, x0: int, y0: int, grid: list[str], tok_map: dict[str, str]) -
             px[x0 + dx, y0 + dy] = PAL[tok_map[ch]]
 
 
-def author_station_alembic() -> None:
+def build_station_alembic() -> Image.Image:
     img = Image.new("RGBA", (128, 64), (0, 0, 0, 0))
     px = img.load()
 
@@ -338,8 +342,7 @@ def author_station_alembic() -> None:
     paint_rect(px, 64, 32, 8, 8, ceramic_ext)
     paint_rect(px, 72, 32, 8, 8, lambda x, y, w, h: "S1" if (x + y) % 2 == 0 else "S0")
 
-    img.save(TEX / "station_alembic.png")
-    print("Wrote", TEX / "station_alembic.png")
+    return img
 
 
 def _uv128(px0: float, py0: float, gw: float, gh: float) -> list[float]:
@@ -374,7 +377,7 @@ def _all_faces(tex: str, u: float, v: float) -> dict:
     return {f: (tex, u, v) for f in ("north", "south", "east", "west", "up", "down")}
 
 
-def author_alembic_models() -> None:
+def build_alembic_models() -> tuple[str, str]:
     opaque = []
 
     # 1. Shared 14x14 Slate Plinth & Chamfer (M6)
@@ -412,13 +415,13 @@ def author_alembic_models() -> None:
     opaque.append(_box("firebox_pier_right", [2.0, 2.0, 4.2], [3.0, 4.2, 5.2], _all_faces("#sheet", 32, 0)))
     opaque.append(_box("firebox_pier_left", [7.0, 2.0, 4.2], [8.0, 4.2, 5.2], _all_faces("#sheet", 32, 0)))
     opaque.append(_box("firebox_lintel", [3.0, 3.2, 4.2], [7.0, 4.2, 5.2], _all_faces("#sheet", 32, 16)))
-    opaque.append(_box("cradle_west", [1.4, 2.0, 6.2], [2.4, 5.6, 10.2], _all_faces("#sheet", 32, 0)))
-    opaque.append(_box("cradle_east", [7.6, 2.0, 6.2], [8.6, 5.6, 10.2], _all_faces("#sheet", 32, 0)))
+    opaque.append(_box("cradle_west", [1.4, 2.02, 6.2], [2.4, 5.62, 10.2], _all_faces("#sheet", 32, 0)))
+    opaque.append(_box("cradle_east", [7.6, 2.02, 6.2], [8.6, 5.62, 10.2], _all_faces("#sheet", 32, 0)))
 
     # 5. Pot-Bellied Chamfered Copper Cucurbit (M2) + Vertical Sight Strip Brass Caps
     opaque.append(_box("cucurbit_core", [2.0, 4.2, 5.7], [8.0, 9.6, 10.9], _all_faces("#sheet", 0, 16)))
-    opaque.append(_box("cucurbit_ns", [2.5, 4.2, 5.2], [7.5, 9.6, 11.4], _all_faces("#sheet", 0, 16)))
-    opaque.append(_box("sight_cap_bot", [4.0, 4.0, 4.2], [6.0, 5.0, 5.2], _all_faces("#sheet", 64, 0)))
+    opaque.append(_box("cucurbit_ns", [2.5, 4.22, 5.2], [7.5, 9.58, 11.4], _all_faces("#sheet", 0, 16)))
+    opaque.append(_box("sight_cap_bot", [4.0, 4.2, 4.2], [6.0, 5.2, 5.2], _all_faces("#sheet", 64, 0)))
     opaque.append(_box("sight_cap_top", [4.0, 8.6, 4.2], [6.0, 9.6, 5.2], _all_faces("#sheet", 64, 0)))
 
     # 6. Three-Tier Onion Head, Clamp Collar, Charge Funnel & Mode Boss
@@ -450,14 +453,21 @@ def author_alembic_models() -> None:
     opaque.append(_box("coolant_funnel", [12.0, 12.8, 10.8], [14.0, 14.2, 12.8], _all_faces("#sheet", 64, 0)))
 
     # Plumbed left-side coolant valve manifold (zero floating parts!)
-    opaque.append(_box("valve_riser", [13.8, 2.0, 11.7], [14.8, 8.1, 12.7], _all_faces("#sheet", 16, 16)))
+    opaque.append(_box("valve_riser", [13.8, 2.02, 11.7], [14.8, 8.1, 12.7], {
+        "north": ("#sheet", 16, 16, {"uv": [2.0, 4.0, 2.125, 5.525]}),
+        "south": ("#sheet", 16, 16, {"uv": [2.0, 4.0, 2.125, 5.525]}),
+        "east": ("#sheet", 16, 16, {"uv": [2.0, 4.0, 2.125, 5.525]}),
+        "west": ("#sheet", 16, 16, {"uv": [2.0, 4.0, 2.125, 5.525]}),
+        "up": ("#sheet", 16, 16),
+        "down": ("#sheet", 16, 16),
+    }))
     opaque.append(_box("valve_body", [13.2, 8.0, 11.4], [15.0, 9.4, 13.0], _all_faces("#sheet", 48, 32)))
     opaque.append(_box("valve_upper_return", [13.8, 9.4, 11.7], [14.8, 12.0, 12.7], _all_faces("#sheet", 16, 16)))
 
     # 9. Condensate Drain, Diverter Support, Walnut Receiver Stand & Hollow Ceramic Waste Crock
     opaque.append(_box("cond_drain_pipe", [11.7, 6.4, 8.0], [12.7, 7.4, 12.2], _all_faces("#sheet", 16, 16)))
     opaque.append(_box("diverter_housing", [11.4, 6.2, 7.4], [13.0, 7.6, 8.8], _all_faces("#sheet", 64, 0)))
-    opaque.append(_box("diverter_post", [11.7, 2.0, 7.8], [12.7, 6.4, 8.8], _all_faces("#sheet", 32, 0)))
+    opaque.append(_box("diverter_post", [11.7, 2.0, 7.8], [12.7, 6.2, 8.8], _all_faces("#sheet", 32, 0)))
     opaque.append(_box("receiver_stand", [11.6, 2.0, 3.6], [15.0, 3.0, 7.0], _all_faces("#sheet", 48, 16)))
 
     opaque.append(_box("waste_base", [8.8, 2.0, 6.4], [10.8, 3.4, 8.8], {
@@ -510,9 +520,7 @@ def author_alembic_models() -> None:
         },
         "elements": glass,
     }
-    (ASSETS / "models/block/alembic.json").write_text(json.dumps(opaque_model, indent=2) + "\n")
-    (ASSETS / "models/block/alembic_glass.json").write_text(json.dumps(glass_model, indent=2) + "\n")
-    print(f"Wrote alembic.json ({len(opaque)} elements) + alembic_glass.json ({len(glass)} elements)")
+    return json.dumps(opaque_model, indent=2) + "\n", json.dumps(glass_model, indent=2) + "\n"
 
 
 def _geo_cube(origin_mc: list[float], size: list[float], face_uvs: dict[str, tuple[float, float]] | tuple[float, float]) -> dict:
@@ -531,7 +539,7 @@ def _geo_cube(origin_mc: list[float], size: list[float], face_uvs: dict[str, tup
     return {"origin": origin_geo, "size": [sx, sy, sz], "uv": uv}
 
 
-def author_alembic_rig() -> None:
+def build_alembic_rig() -> tuple[str, str]:
     geo = {
         "format_version": "1.12.0",
         "minecraft:geometry": [
@@ -617,7 +625,7 @@ def author_alembic_rig() -> None:
             }
         ],
     }
-    (ASSETS / "geo/alembic_apparatus.geo.json").write_text(json.dumps(geo, indent=2) + "\n")
+    geo_text = json.dumps(geo, indent=2) + "\n"
 
     anim = {
         "format_version": "1.8.0",
@@ -686,11 +694,25 @@ def author_alembic_rig() -> None:
             },
         },
     }
-    (ASSETS / "animations/alembic_apparatus.animation.json").write_text(json.dumps(anim, indent=2) + "\n")
-    print("Wrote alembic_apparatus.geo.json + animations")
+    anim_text = json.dumps(anim, indent=2) + "\n"
+    return geo_text, anim_text
+
+
+def outputs() -> dict[str, Image.Image | str]:
+    opaque_text, glass_text = build_alembic_models()
+    geo_text, anim_text = build_alembic_rig()
+    return {
+        f"{ASSET_REL}/textures/block/station_alembic.png": build_station_alembic(),
+        f"{ASSET_REL}/models/block/alembic.json": opaque_text,
+        f"{ASSET_REL}/models/block/alembic_glass.json": glass_text,
+        f"{ASSET_REL}/geo/alembic_apparatus.geo.json": geo_text,
+        f"{ASSET_REL}/animations/alembic_apparatus.animation.json": anim_text,
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    return run_cli("author_alembic", outputs, argv)
 
 
 if __name__ == "__main__":
-    author_station_alembic()
-    author_alembic_models()
-    author_alembic_rig()
+    sys.exit(main())

@@ -1,9 +1,11 @@
 {
-  "description": "Assets and renderers converted to the 1.5.0 authored standard so far; lintArt (--only-authored) gates every listed entry.",
+  "description": "Assets and renderers converted to the 1.5.0 authored standard; tools/lint_art.py gates every entry and tools/art_ownership.py prevents legacy generator overwrite.",
   "textures": [
     "src/main/resources/assets/immersive_brewing/textures/block/apparatus_common.png",
     "src/main/resources/assets/immersive_brewing/textures/block/station_kettle.png",
     "src/main/resources/assets/immersive_brewing/textures/block/station_alembic.png",
+    "src/main/resources/assets/immersive_brewing/textures/block/station_mortar.png",
+    "src/main/resources/assets/immersive_brewing/textures/block/station_rack.png",
     "src/main/resources/assets/immersive_brewing/textures/block/ember_bed.png",
     "src/main/resources/assets/immersive_brewing/textures/block/brew_still.png",
     "src/main/resources/assets/immersive_brewing/textures/block/brew_flow.png",
@@ -15,6 +17,14 @@
     "src/main/resources/assets/immersive_brewing/textures/block/fx_ripple.png",
     "src/main/resources/assets/immersive_brewing/textures/block/fx_shard.png",
     "src/main/resources/assets/immersive_brewing/textures/block/fx_spark.png",
+    "src/main/resources/assets/immersive_brewing/textures/item/wooden_brewing_paddle.png",
+    "src/main/resources/assets/immersive_brewing/textures/item/iron_brewing_paddle.png",
+    "src/main/resources/assets/immersive_brewing/textures/item/prepared_reagent_kit.png",
+    "src/main/resources/assets/immersive_brewing/textures/item/recovery_batch.png",
+    "src/main/resources/assets/immersive_brewing/textures/item/batch_carrier.png",
+    "src/main/resources/assets/immersive_brewing/textures/item/batch_carrier_strapped.png",
+    "src/main/resources/assets/immersive_brewing/textures/item/brewers_notebook.png",
+    "src/main/resources/assets/immersive_brewing/textures/item/spent_alchemical_salt.png",
     "src/main/resources/assets/immersive_brewing/textures/particle/steam_0.png",
     "src/main/resources/assets/immersive_brewing/textures/particle/steam_1.png",
     "src/main/resources/assets/immersive_brewing/textures/particle/steam_2.png",
@@ -39,12 +49,25 @@
   "models": [
     "src/main/resources/assets/immersive_brewing/models/block/brewers_kettle.json",
     "src/main/resources/assets/immersive_brewing/models/block/brewers_kettle_lit.json",
+    "src/main/resources/assets/immersive_brewing/models/block/apothecary_mortar.json",
+    "src/main/resources/assets/immersive_brewing/models/block/apothecary_mortar_item.json",
     "src/main/resources/assets/immersive_brewing/models/block/alembic.json",
-    "src/main/resources/assets/immersive_brewing/models/block/alembic_glass.json"
+    "src/main/resources/assets/immersive_brewing/models/block/alembic_glass.json",
+    "src/main/resources/assets/immersive_brewing/models/block/apothecary_rack.json"
   ],
   "rigs": [
     "src/main/resources/assets/immersive_brewing/geo/kettle_apparatus.geo.json",
-    "src/main/resources/assets/immersive_brewing/geo/alembic_apparatus.geo.json"
+    "src/main/resources/assets/immersive_brewing/geo/mortar_tools.geo.json",
+    "src/main/resources/assets/immersive_brewing/geo/mortar_station.geo.json",
+    "src/main/resources/assets/immersive_brewing/geo/alembic_apparatus.geo.json",
+    "src/main/resources/assets/immersive_brewing/geo/apothecary_rack.geo.json"
+  ],
+  "animations": [
+    "src/main/resources/assets/immersive_brewing/animations/kettle_apparatus.animation.json",
+    "src/main/resources/assets/immersive_brewing/animations/mortar_tools.animation.json",
+    "src/main/resources/assets/immersive_brewing/animations/mortar_station.animation.json",
+    "src/main/resources/assets/immersive_brewing/animations/alembic_apparatus.animation.json",
+    "src/main/resources/assets/immersive_brewing/animations/apothecary_rack.animation.json"
   ],
   "particles": [
     "src/main/resources/assets/immersive_brewing/particles/steam.json",
@@ -58,6 +81,11 @@
   "java": [
     "src/main/java/com/otectus/immersivebrewing/client/render/ApparatusBits.java",
     "src/main/java/com/otectus/immersivebrewing/client/render/KettleRenderer.java",
-    "src/main/java/com/otectus/immersivebrewing/client/render/AlembicRenderer.java"
+    "src/main/java/com/otectus/immersivebrewing/client/render/AlembicRenderer.java",
+    "src/main/java/com/otectus/immersivebrewing/client/render/MortarRenderer.java",
+    "src/main/java/com/otectus/immersivebrewing/client/render/ApothecaryRackRenderer.java"
+  ],
+  "protected": [
+    "src/main/resources/logo.png"
   ]
 }

@@ -17,9 +17,11 @@ public final class ModSounds {
     public static final DeferredHolder<SoundEvent, SoundEvent> MORTAR_GRIND = register("mortar.grind");
     public static final DeferredHolder<SoundEvent, SoundEvent> MORTAR_MASH = register("mortar.mash");
     public static final DeferredHolder<SoundEvent, SoundEvent> PESTLE_LIFT = register("mortar.lift");
+    public static final DeferredHolder<SoundEvent, SoundEvent> MORTAR_SCRAPE = register("mortar.scrape");
     public static final DeferredHolder<SoundEvent, SoundEvent> KETTLE_SIMMER = register("kettle.simmer");
     public static final DeferredHolder<SoundEvent, SoundEvent> KETTLE_BOIL = register("kettle.boil");
     public static final DeferredHolder<SoundEvent, SoundEvent> KETTLE_POUR = register("kettle.pour");
+    public static final DeferredHolder<SoundEvent, SoundEvent> KETTLE_SETTLE = register("kettle.settle");
     public static final DeferredHolder<SoundEvent, SoundEvent> BOTTLE_FILL = register("bottle.fill");
     public static final DeferredHolder<SoundEvent, SoundEvent> FOAM_HISS = register("kettle.foam");
     public static final DeferredHolder<SoundEvent, SoundEvent> PADDLE_SWIRL = register("kettle.swirl");

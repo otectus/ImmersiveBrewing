@@ -14,7 +14,7 @@ server, though Ponder's own network check does (see the note under the table). T
 dependency contract and checked against every release jar, so it is exactly what the jar accepts:
 
 <!-- dependency-contract:begin (NeoForge 1.21.1 dependencies matching META-INF/neoforge.mods.toml and gradle.properties) -->
-Immersive Brewing 1.4.4 for Minecraft 1.21.1 and NeoForge `[21.1.150,21.2)` (tested on 21.1.268), Java 21:
+Immersive Brewing 1.5.0 for Minecraft 1.21.1 and NeoForge `[21.1.150,21.2)` (tested on 21.1.268), Java 21:
 
 | Library | Needed | Install on | Accepted versions | Recommended / tested file |
 | --- | --- | --- | --- | --- |
@@ -249,7 +249,7 @@ Tested together in a development environment (Forge 47.4.23); see [`docs/COMPATI
 | Potions, Potions And More Potions | 1.0.4 | 71 plans (drinkable, splash and lingering + Alembic), Mortar profiles, quality on 6 effects |
 | PotionsMaster | 0.6.0 | 26 plans (24 ore-sight plans from Mundane + Alembic), its calcinated powders ground at the Mortar, quality on every sight |
 | RPG Potions | 1.2.0 | 10 plans (8 from Awkward + Alembic), Mortar profiles, quality on 5 effects |
-| Extended 1.4.1 potion mods | Various | Optional mod-conditioned datapack integrations (`compat/<modid>/`) and `carrier_storable` support across 24 additional Forge potion & alchemy mods (see [Compatibility](docs/COMPATIBILITY.md)) |
+| Extended potion mods | Various | Optional mod-conditioned datapack integrations (`compat/<modid>/`) and `carrier_storable` support across 31 extended IDs (35 total built-in potion & alchemy modules; see [Compatibility](docs/COMPATIBILITY.md)) |
 
 ### Adding reagents and custom reaction families
 
@@ -274,12 +274,21 @@ underlying recipe unsupported.
 
 ## Datapacks and API
 
-* [`docs/PACK_AUTHORS.md`](docs/PACK_AUTHORS.md): custom reaction families, infusion plans, purification and reclamation recipes, reagent and brew profiles,
+* [`docs/PACK_AUTHORS.md`](docs/PACK_AUTHORS.md): custom reaction families, infusion plans, opt-in `kettle_outputs` non-potion Kettle item outputs, purification and reclamation recipes, reagent and brew profiles,
   workshop profiles, effect policies, exclusions, tags, conditions, resource-pack presentation/rigs/poses/book/Ponder overrides, and world upgrade notes.
 * [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md): server/client/common fields, reload behavior, active-job snapshots and named examples.
 * [`docs/COMMANDS.md`](docs/COMMANDS.md): `/immersivebrewing` practice and operator diagnostic commands.
 * [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md): presentation libraries, sister mods, potion-mod integrations, stand modes, and mixins.
 * [`docs/API.md`](docs/API.md): brewing adapters, effect-quality handlers, metadata and plan queries, events.
+
+## Migrating worlds from 1.4.x to 1.5.0
+
+Always back up the entire world folder (`saves/<world>/` or dedicated server world directory) and your configuration files (`<world>/serverconfig/immersive_brewing-server.toml`, `config/immersive_brewing-common.toml`, `config/immersive_brewing-client.toml`) before upgrading; rolling back means restoring that matched pre-upgrade backup set together.
+
+- **Existing worlds and active jobs stay intact:** Outer job ledger schemas (`1`, `2`, `3`), block entities, Apothecary Racks, Batch Carriers, Notebook guide data, and active/sealed/recovery batches load without data loss or mass rewrites. New jobs save with process versions `KettleProcess` v3, `MortarProcess` v2, `AlembicProcess` v2, and `FinishingProcess` v1 while pre-1.5.0 payloads replay cleanly under their original rules and unknown newer schemas remain opaque and recoverable.
+- **Network Protocol 10 (`ModNetwork.VERSION = "10"`):** Client and server require the same 1.5.0 build (9 ↔ 10 connections are refused cleanly at handshake). Servers atomically sync `EffectivePolicy`, custom `reaction_families`, `[reagents].mappings`, and the catalog support report under a single bounded epoch with automatic retry (`sync_retry` / `sync_failed`) and full cache cleanup on disconnect or server switch.
+- **Existing configs and live vs. snapshot settings:** Existing 1.4.4 three-file TOML configs keep all valid values; new 1.5.0 tuning, compat, visual, audio, and layout keys default to exact 1.4.4 behavior. Live settings (reach, attendance range/grace, automation switches, duration bounds, client visuals/HUD/audio) take effect immediately; job-snapshotted settings (pace multipliers, heat-band width, settling limits, mortar work/penalty, alembic run/cut/yield/reclaim multipliers, approved assists) apply to newly started batches and Practice without altering in-flight or sealed jobs (see [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md)).
+- **Origin-aware built-in compat switches:** `reagents.enableBuiltInCompat` and `reagents.disabledCompatMods` inspect packaged ownership records (`1,412` entries across all `37` modules, including the 7 shared `apothecary` + `irons_spellbooks` files, `gulliver`, and `shulespotions`) so disabling one mod cleanly suppresses only its packaged files while preserving user-authored datapacks and storage tags.
 
 ## Migrating worlds from 1.2–1.4.1 to 1.4.2
 

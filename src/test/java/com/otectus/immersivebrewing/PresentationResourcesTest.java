@@ -210,6 +210,26 @@ class PresentationResourcesTest {
     }
 
     @Test
+    void soundsAndSubtitlesMatchModSoundsRegistry() throws IOException {
+        JsonObject sounds = json(ASSETS.resolve("sounds.json"));
+        JsonObject en = json(ASSETS.resolve("lang/en_us.json"));
+        assertTrue(sounds.has("kettle.settle"), "kettle.settle must exist in sounds.json");
+        assertTrue(sounds.has("mortar.scrape"), "mortar.scrape must exist in sounds.json");
+        for (String event : sounds.keySet()) {
+            JsonObject entry = sounds.getAsJsonObject(event);
+            String subtitle = entry.get("subtitle").getAsString();
+            assertTrue(en.has(subtitle), "missing subtitle in en_us.json: " + subtitle);
+            for (JsonElement s : entry.getAsJsonArray("sounds")) {
+                String id = s.getAsJsonObject().get("name").getAsString().replace("immersive_brewing:", "");
+                assertTrue(Files.exists(ASSETS.resolve("sounds/" + id + ".ogg")), "missing sound file: " + id);
+            }
+        }
+        assertFalse(Files.exists(ASSETS.resolve("textures/rig")), "retired textures/rig directory must be absent");
+        assertTrue(Files.exists(ASSETS.resolve("textures/block/station_mortar.png")));
+        assertTrue(Files.exists(ASSETS.resolve("textures/block/station_rack.png")));
+    }
+
+    @Test
     void theOptionalLibrariesAreEnteredBehindTheirGates() throws IOException {
         String setup = Files.readString(JAVA.resolve("client/ClientSetup.java"));
         assertTrue(setup.contains("OptionalLibraries.ponder()"), "Ponder must be initialised only when it runs");

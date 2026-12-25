@@ -187,6 +187,18 @@ test {
     }
 }
 
+def git = { List<String> args ->
+    try {
+        def run = providers.exec { commandLine(['git', '-C', projectDir.absolutePath] + args); ignoreExitValue = true }
+        return run.result.get().exitValue == 0 ? run.standardOutput.asText.get().trim() : null
+    } catch (Exception ignored) {
+        return null
+    }
+}
+def buildCommit = git(['rev-parse', 'HEAD']) ?: 'unknown'
+def changedInputs = git(['status', '--porcelain', '--untracked-files=all', '--', 'src', 'build.gradle', 'gradle.properties', 'settings.gradle', 'gradle'])
+def buildTree = changedInputs == null ? 'unknown' : (changedInputs.isEmpty() ? 'clean' : 'modified')
+
 tasks.named('jar', Jar).configure {
     manifest.attributes([
             'Specification-Title'   : mod_id,
@@ -195,9 +207,63 @@ tasks.named('jar', Jar).configure {
             'Implementation-Title'  : project.name,
             'Implementation-Version': mod_version,
             'Implementation-Vendor' : mod_authors,
-            'MixinConfigs'          : "${mod_id}.mixins.json"
+            'MixinConfigs'          : "${mod_id}.mixins.json",
+            'Build-Commit'          : buildCommit,
+            'Build-Tree'            : buildTree
     ])
 }
+
+tasks.register('verifyBrewingAssets', Exec) {
+    group = 'verification'
+    description = 'Check-only verification of all authored art scripts, generators, audio lock, icons, book, ponder and ownership disjointness.'
+    inputs.files(
+            fileTree('art'),
+            fileTree('tools') { include '*.py', 'notebook/**/*.py' },
+            fileTree('src/main/resources/assets/immersive_brewing'),
+            fileTree('src/main/resources/data/immersive_brewing'),
+            fileTree('src/main/resources/data/minecraft/tags'),
+            file('src/main/resources/immersive_brewing-compat.json'),
+            file('src/main/resources/logo.png'),
+            fileTree('.') { include 'project-icon*.png' }
+    )
+    def stamp = layout.buildDirectory.file('brewing-assets/verified.txt')
+    outputs.file(stamp)
+    executable 'python3'
+    args 'tools/verify_brewing_assets.py'
+    doLast {
+        def f = stamp.get().asFile
+        f.parentFile.mkdirs()
+        f.text = 'passed\n'
+    }
+}
+
+tasks.register('lintArt', Exec) {
+    group = 'verification'
+    description = 'Full visual asset, UV, budget, rig-contract, orphan and renderer lint via tools/lint_art.py.'
+    dependsOn 'verifyBrewingAssets'
+    inputs.files(
+            'tools/lint_art.py', 'tools/art_ownership.py',
+            fileTree('art'),
+            fileTree('src/main/resources/assets/immersive_brewing') {
+                include 'textures/**', 'models/**', 'particles/**', 'geo/**', 'animations/**', 'sounds/**', 'player_animation/**', 'sounds.json'
+            },
+            fileTree('src/main/java/com/otectus/immersivebrewing/client/render'),
+            fileTree('src/main/java/com/otectus/immersivebrewing/client/presentation'),
+            file('src/main/resources/logo.png'),
+            fileTree('.') { include 'project-icon*.png' }
+    )
+    def stamp = layout.buildDirectory.file('lint-art/verified.txt')
+    outputs.file(stamp)
+    executable 'python3'
+    args 'tools/lint_art.py'
+    doLast {
+        def f = stamp.get().asFile
+        f.parentFile.mkdirs()
+        f.text = 'passed\n'
+    }
+}
+
+tasks.named('check') { dependsOn 'verifyBrewingAssets', 'lintArt' }
 
 idea {
     module {

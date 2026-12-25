@@ -374,16 +374,19 @@ OUTLINE = {
     # ------------------------------------------------------------------------------------------- storage
     'storage/rack': ('storage', 'immersive_brewing:apothecary_rack', 0, 'The Rack', [
         T("Place and take bottles directly at each position; a group take collects every stack matching the one you "
-          "pick. A reserved position shows a small ghost tag and accepts only that kind of bottle; an occupied one shows "
-          "the real bottle.$(br2)A position never merges unlike potions: grade, label and record must match exactly."),
+          "pick. A reserved position shows a translucent ghost filter and accepts only that kind of bottle; an occupied "
+          "one shows the real bottle.$(br2)A position never merges unlike potions: grade, label and record must match "
+          "exactly. Packing or restocking with a carrier previews every shelf before committing, flagging destination "
+          "shelves and any conflict."),
         W('rack_and_carrier', "Six exact positions, reservation ghosts, labels, packing and unpacking."),
     ]),
     'storage/carrier': ('storage', 'immersive_brewing:batch_carrier', 1, 'The Batch Carrier', [
         S('immersive_brewing:batch_carrier', "Six exact stacks, a selected slot and a named loadout."),
-        T("Use a carrier at the Rack's cradle: it packs the rack's bottles, or restocks the rack from the carrier using "
-          "the reservation ghosts. Its selected slot is what you unpack or equip; the equip key puts the selected stack in "
-          "your hand.$(br2)Name a loadout to remember what the carrier is for. With Immersive Tanning, binding leather makes "
-          "a strapped carrier: a different look, the same capacity."),
+        T("Use a carrier at the Rack's cradle: it previews and packs the rack's bottles, or restocks the rack from the "
+          "carrier using the reservation ghosts. Its selected slot is what you unpack or equip; the equip key puts the "
+          "selected stack in your hand.$(br2)Name a loadout to remember what the carrier is for. With Curios installed "
+          "(and enabled), a carrier can also ride in the belt slot. With Immersive Tanning, binding leather makes a "
+          "strapped carrier: a different look, the same capacity."),
     ]),
     'storage/labels': ('storage', 'minecraft:name_tag', 2, 'Labels and Identity', [
         T("Hold a finished potion in one hand and use the Notebook from the other: the label editor opens for exactly that "
@@ -446,9 +449,10 @@ OUTLINE = {
           "back when the data does. Jobs from newer versions are kept intact."),
     ]),
     'recovery/blocked': ('recovery', 'minecraft:barrier', 2, 'Blocked Output and Vetoes', [
-        T("A full receiver or a full inventory pauses delivery: nothing is deleted, rerolled or awarded twice. Make room "
-          "and continue.$(br2)A finished result can be refused (vetoed) by a rule or another mod. The materials are then "
-          "held, not consumed; the reason is shown at the station and the batch can be recovered."),
+        T("A full receiver, tray or inventory pauses delivery and holds pending outputs in recovery instead of dropping "
+          "overflow on the floor: nothing is deleted, rerolled or awarded twice. The station names the blocking slot; "
+          "make room and continue.$(br2)A finished result can also be refused (vetoed) by a rule or another mod. The "
+          "materials stay held with the reason shown until recovered."),
         W('blocked_output', "A full receiver and a refused result, resolved without restarting."),
     ]),
     'recovery/troubleshooting': ('recovery', 'minecraft:redstone_torch', 3, 'Troubleshooting', [
@@ -494,10 +498,11 @@ OUTLINE = {
           "is given."),
     ]),
     'workspace/practice': ('workspace', 'minecraft:target', 4, 'Practice and Demonstrations', [
-        T("$(l)Practice$() runs at a real, idle station of the right kind with the real controls, on your own client: it "
-          "uses nothing, makes nothing and counts for nothing. Press " + K('practice') + " in an idle station's working "
-          "view, or start a lesson from the workspace.$(br2)$(l)Demonstrations$() (the Watch buttons) only show; practice "
-          "is where you try."),
+        T("$(l)Practice$() runs at a real, idle station of the right kind with this server's live tuning and approved "
+          "assists, on your own client: it uses nothing, makes nothing and counts for nothing. Press " + K('practice')
+          + " at an idle station, or start a lesson from the workspace; pending requests expire or cancel cleanly if "
+          "interrupted, and finished lessons offer optional tips and a quick retry.$(br2)$(l)Demonstrations$() (the "
+          "Watch buttons) only show; practice is where you try."),
         O('practice', "Open the practice lessons."),
         W('first_brew', "First brew."),
         W('access_and_controls', "Access and controls."),
@@ -520,9 +525,10 @@ OUTLINE = {
     ]),
     'world/mods': ('world', 'minecraft:enchanted_book', 2, 'Other Mods', [
         T("Other mods' potions brew at the Kettle when their recipes are registered with the brewing registry; each route "
-          "is replayed through it before it is offered. Optional built-in support loads for installed Forge potion mods, and "
-          "servers can map any extra reagent in config without extra client files.$(br2)The sister mods add small things: "
-          "Immersive Smithing forges the iron paddle, Immersive Tanning straps the carrier, Immersive Enchanting enchants paddles."),
+          "is replayed through it before it is offered. Optional built-in support covers 35 potion-mod modules with "
+          "per-mod config toggles that leave user datapacks untouched, and servers can map extra reagents in config."
+          "$(br2)Curios adds a belt slot for Batch Carriers, the built-in inspection panel steps aside automatically for "
+          "Jade, The One Probe and WTHIT, and sister mods add iron paddle smithing, strapped carriers and paddle enchanting."),
         C('server_card', topic='mods'),
         W('optional_integrations', "Optional mod content, shown only when it is installed."),
     ]),

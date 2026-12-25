@@ -317,5 +317,38 @@ public final class PotionPathGameTests {
         });
     }
 
+    @GameTest(template = "empty")
+    public static void customEffectsOrderDuplicatesFlagsColorAndForeignDataSurvive(GameTestHelper h) {
+        ItemStack stack = graded(Items.POTION, Potions.SWIFTNESS, 100);
+        // Duplicate effects in explicit order with custom ambient/visible/icon flags, custom color, and foreign tag (§3.5 / G12).
+        MobEffectInstance e1 = new MobEffectInstance(MobEffects.NIGHT_VISION, 400, 0, true, false, false);
+        MobEffectInstance e2 = new MobEffectInstance(MobEffects.LUCK, 200, 1, false, true, true);
+        MobEffectInstance e3 = new MobEffectInstance(MobEffects.NIGHT_VISION, 900, 2, true, true, false);
+        PotionContents baseContents = PotionContentsService.contents(stack);
+        stack.set(net.minecraft.core.component.DataComponents.POTION_CONTENTS,
+                new PotionContents(baseContents.potion(), Optional.of(0x001234), List.of(e1, e2, e3)));
+        TestSupport.editCustomTag(stack, t -> t.putString("ForeignModData", "keep-me"));
+
+        List<MobEffectInstance> resolved = PotionContentsService.effectiveEffects(stack);
+        h.assertTrue(resolved.size() == 4, "1 scaled registered + 3 exact custom effects: " + resolved.size());
+        h.assertTrue(resolved.get(0).getDuration() == expected(SWIFTNESS_TICKS, 100), "registered effect scales once");
+        h.assertTrue(resolved.get(1).getEffect() == MobEffects.NIGHT_VISION && resolved.get(1).getDuration() == 400
+                && resolved.get(1).isAmbient() && !resolved.get(1).isVisible() && !resolved.get(1).showIcon(), "custom #1 exact");
+        h.assertTrue(resolved.get(2).getEffect() == MobEffects.LUCK && resolved.get(2).getDuration() == 200
+                && resolved.get(2).getAmplifier() == 1, "custom #2 exact");
+        h.assertTrue(resolved.get(3).getEffect() == MobEffects.NIGHT_VISION && resolved.get(3).getDuration() == 900
+                && resolved.get(3).getAmplifier() == 2, "duplicate custom #3 preserved in order");
+
+        // Proven vanilla container conversion via QuickFinishing.preserve keeps all custom effects, color, foreign data & quality.
+        ItemStack splashRaw = PotionContents.createItemStack(Items.SPLASH_POTION, Potions.SWIFTNESS);
+        ItemStack preserved = com.otectus.immersivebrewing.recipe.QuickFinishing.preserve(stack, new ItemStack(Items.GUNPOWDER), splashRaw);
+        h.assertTrue(preserved.is(Items.SPLASH_POTION), "converted to splash");
+        h.assertTrue(PotionContentsService.contents(preserved).customColor().orElse(-1) == 0x001234, "CustomPotionColor preserved");
+        h.assertTrue("keep-me".equals(TestSupport.customTag(preserved).getString("ForeignModData")), "foreign compound preserved");
+        h.assertTrue(PotionContentsService.customEffects(preserved).size() == 3, "all 3 custom effects preserved in order");
+        h.assertTrue(BrewingMetadata.read(preserved).map(BrewingMetadata::quality).orElse(-1) == 100, "quality preserved");
+        h.succeed();
+    }
+
     private PotionPathGameTests() {}
 }

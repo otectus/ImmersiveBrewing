@@ -1,12 +1,12 @@
 Immersive Brewing coverage report
-Generated 2026-12-08T22:42:36.674358284Z
+Generated 2026-12-25T13:37:51.533456752Z
 Mode: COEXIST
 Tipped-arrow override active: true
 
 Loaded mods:
   flywheel 1.0.7
   geckolib 4.8.3
-  immersive_brewing 1.4.2
+  immersive_brewing 1.5.0
   immersive_brewing_gametest 0.0.0
   jei 19.44.0.403
   minecraft 1.21.1
@@ -17,8 +17,10 @@ Loaded mods:
 
 Adapters:
   immersive_brewing:forge_registry v1 priority 0
+  immersive_brewing:datapack_output v1 priority -100
 
-Brewing data generation 15: 23 reagent profiles, 14 brew profiles, 1 effect policies, 13 reaction families
+Brewing data generation 16: 23 reagent profiles, 14 brew profiles, 1 effect policies, 13 reaction families, 1 kettle outputs
+  kettle output ib_test:xp_bottle_from_prismarine: minecraft:potion -> minecraft:experience_bottle (neutral, remainder 2x immersive_brewing:spent_alchemical_salt)
   reaction family immersive_brewing:arcane_resonance: preset aligning_glints, posture -1, name "Arcane Resonance"
   reaction family immersive_brewing:crystalline_bloom: preset dense_sediment, posture 1, name "Crystalline Bloom"
   reaction family immersive_brewing:viscous_ichor: preset magma_streaks, posture 1, name "Viscous Ichor"
@@ -26,6 +28,8 @@ Brewing data generation 15: 23 reagent profiles, 14 brew profiles, 1 effect poli
   error: reagent_profiles ib_test:inverted_endpoint: endpoint: low 0.9 is above high 0.2
   error: workshop_profiles ib_test:bad_overwork: work.overwork_starts: must be above the endpoint's high end 0.8
   error: data/ib_test/immersive_brewing/workshop_profiles/unknown_target.json: target: unknown brew profile ib_test:no_such_profile
+  error: data/ib_test/immersive_brewing/kettle_outputs/rejected_shulker.json: result.item: rejected privileged, container, or unsafe item minecraft:shulker_box
+  error: data/ib_test/immersive_brewing/kettle_outputs/rejected_spawn_egg.json: result.item: rejected privileged, container, or unsafe item minecraft:zombie_spawn_egg
   warning: data/ib_test/immersive_brewing/reagent_profiles/hide_tie_b.json: selector and priority conflict with ib_test:hide_tie_a; lowest id wins
 Workshop profiles: 27 active (13 preparation, 13 brewing, 1 distillation); reagent and brew profiles without one use the translated fallback
   brewing immersive_brewing:aligning_glints: immersive_brewing:aligning_glints via immersive_brewing:brewing/aligning_glints
@@ -43,57 +47,62 @@ Workshop profiles: 27 active (13 preparation, 13 brewing, 1 distillation); reage
   brewing immersive_brewing:viscous_ichor: immersive_brewing:viscous_ichor ("Viscous Ichor") via immersive_brewing:brewing/viscous_ichor
   brewing immersive_brewing:volatile_spores: immersive_brewing:volatile_spores ("Volatile Spores") via immersive_brewing:brewing/volatile_spores
 
-Infusion recipes: {SUPPORTED=190, EXCLUDED=3, UNSUPPORTED=1}
+Infusion recipes: {SUPPORTED=190, METADATA_ONLY=1, EXCLUDED=3, UNSUPPORTED=1}
+Catalog -6925329610315834330: 0 supported destinations, 0 alternative routes, 0 omitted alternatives; 2 candidate inspections; destination traversal finished
 Catalog -4789070016865693484: 1 supported destinations, 1 alternative routes, 0 omitted alternatives; 4 candidate inspections; destination traversal finished
 Catalog -552741159866926763: 2 supported destinations, 2 alternative routes, 0 omitted alternatives; 6 candidate inspections; destination traversal finished
 Catalog -2159120368523823939: 1 supported destinations, 1 alternative routes, 0 omitted alternatives; 4 candidate inspections; destination traversal finished
-Catalog -6925329610315834330: 0 supported destinations, 0 alternative routes, 0 omitted alternatives; 2 candidate inspections; destination traversal finished
 Catalog -8484857642295362363: 15 supported destinations, 15 alternative routes, 0 omitted alternatives; 32 candidate inspections; search incomplete
-Catalog 2311359824360240262: 120 supported destinations, 164 alternative routes, 24 omitted alternatives; 384 candidate inspections; search incomplete
+Catalog 2311359824360240262: 119 supported destinations, 166 alternative routes, 24 omitted alternatives; 384 candidate inspections; search incomplete
 Catalog -4592848581254162707: 11 supported destinations, 11 alternative routes, 0 omitted alternatives; 32 candidate inspections; search incomplete
-  unsupported ib_test:infusion/wrong_result: plan.immersive_brewing.unsupported.result_differs minecraft:potion{minecraft:potion_contents=>PotionContents[potion=Optional[Reference{ResourceKey[minecraft:potion / minecraft:swiftness]=net.minecraft.world.item.alchemy.Potion@cc1ea83}], customColor=Optional.empty, customEffects=[]]}
+  unsupported ib_test:infusion/wrong_result: plan.immersive_brewing.unsupported.result_differs minecraft:potion{minecraft:potion_contents=>PotionContents[potion=Optional[Reference{ResourceKey[minecraft:potion / minecraft:swiftness]=net.minecraft.world.item.alchemy.Potion@1e7e5906}], customColor=Optional.empty, customEffects=[]]}
+  metadata_only ib_test:infusion/xp_bottle_from_prismarine: plan.immersive_brewing.metadata_only
   excluded immersive_brewing:infusion/lingering_potion/awkward__phantom_membrane: plan.immersive_brewing.excluded.item
   excluded immersive_brewing:infusion/potion/awkward__phantom_membrane: plan.immersive_brewing.excluded.item
   excluded immersive_brewing:infusion/splash_potion/awkward__phantom_membrane: plan.immersive_brewing.excluded.item
 
-Optional potion mods (data under compat/, loaded only with its mod):
-  apothecary: not installed
-  morepotions: not installed
-  potionsmaster: not installed
-  rpg_potions: not installed
-  apotheosis: not installed
-  alexsmobs: not installed
-  alexscaves: not installed
-  irons_spellbooks: not installed
-  brewing_notes: not installed
-  floral_tonics_and_tinctures: not installed
-  ars_nouveau: not installed
-  autumnity: not installed
-  upgrade_aquatic: not installed
-  atmospheric: not installed
-  buzzier_bees: not installed
-  caverns_and_chasms: not installed
-  the_bumblezone: not installed
-  netherdepthsupgrade: not installed
-  l2complements: not installed
-  mythicupgrades: not installed
-  undergarden: not installed
-  eidolon: not installed
-  forbidden_arcanus: not installed
-  malum: not installed
-  sizeshiftingpotions: not installed
-  cyclic: not installed
-  enigmaticlegacy: not installed
-  davespotioneering: not installed
-  miners_delight: not installed
-  deeperdarker: not installed
-  illagerinvasion: not installed
-  rottencreatures: not installed
-  mowziesmobs: not installed
-  parcool: not installed
-  iceandfire: not installed
+Optional potion mods (packaged data under compat/, origin-aware filtering; 37 integrations):
+  enableBuiltInCompat=true, disabledCompatMods=[], packaged entries=1412
+  apothecary: not installed (missing dependency)
+  morepotions: not installed (missing dependency)
+  potionsmaster: not installed (missing dependency)
+  rpg_potions: not installed (missing dependency)
+  apotheosis: not installed (missing dependency)
+  alexsmobs: not installed (missing dependency)
+  alexscaves: not installed (missing dependency)
+  irons_spellbooks: not installed (missing dependency)
+  brewing_notes: not installed (missing dependency)
+  floral_tonics_and_tinctures: not installed (missing dependency)
+  ars_nouveau: not installed (missing dependency)
+  autumnity: not installed (missing dependency)
+  upgrade_aquatic: not installed (missing dependency)
+  atmospheric: not installed (missing dependency)
+  buzzier_bees: not installed (missing dependency)
+  caverns_and_chasms: not installed (missing dependency)
+  the_bumblezone: not installed (missing dependency)
+  netherdepthsupgrade: not installed (missing dependency)
+  l2complements: not installed (missing dependency)
+  mythicupgrades: not installed (missing dependency)
+  undergarden: not installed (missing dependency)
+  eidolon: not installed (missing dependency)
+  forbidden_arcanus: not installed (missing dependency)
+  malum: not installed (missing dependency)
+  sizeshiftingpotions: not installed (missing dependency)
+  cyclic: not installed (missing dependency)
+  enigmaticlegacy: not installed (missing dependency)
+  davespotioneering: not installed (missing dependency)
+  miners_delight: not installed (missing dependency)
+  deeperdarker: not installed (missing dependency)
+  illagerinvasion: not installed (missing dependency)
+  rottencreatures: not installed (missing dependency)
+  mowziesmobs: not installed (missing dependency)
+  parcool: not installed (missing dependency)
+  iceandfire: not installed (missing dependency)
+  gulliver: not installed (missing dependency)
+  shulespotions: not installed (missing dependency)
+Invalid definitions/mappings (5): see error lines above
 
-Discovery: 2898 queries, 281 transformations, 0 not covered by a plan, 3 excluded by data, 0 loose (not offered)
+Discovery (contextual Forge registry queries, distinct from packaged plans): 2898 queries, 281 transformations, 0 not covered by a packaged/authored plan, 3 excluded by data, 0 loose (not offered)
 Unresolved contextual steps: 0; omitted discovery pairs: 0 in enumerated search; arbitrary handlers may remain non-enumerable
 
 Replacement-mode coverage pairs: 120

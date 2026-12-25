@@ -1,5 +1,6 @@
 package com.otectus.immersivebrewing.mixin;
 
+import com.otectus.immersivebrewing.client.workshop.FocusCoordinatorBridge;
 import com.otectus.immersivebrewing.client.workshop.WorkshopCamera;
 import com.otectus.immersivebrewing.workshop.CameraFit;
 import net.minecraft.client.Camera;
@@ -45,6 +46,7 @@ public abstract class CameraMixin {
     @Inject(method = "setup", at = @At("TAIL"))
     private void immersiveBrewing$workshopCamera(BlockGetter level, Entity entity, boolean detachedView, boolean mirrored, float partialTick,
                                                CallbackInfo ci) {
+        if (FocusCoordinatorBridge.hasOtherOwner("immersive_brewing")) return;
         if ((Object) this != Minecraft.getInstance().gameRenderer.getMainCamera() || !WorkshopCamera.active()) return;
         CameraFit.Pose pose = WorkshopCamera.pose(getPosition(), getYRot(), getXRot());
         if (pose == null) return;

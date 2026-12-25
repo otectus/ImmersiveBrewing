@@ -22,6 +22,16 @@ public final class FinishingProcess {
 
     private FinishingProcess(int steps, int[] slots, double settleSeconds) {
         this.steps = Math.max(1, Math.min(KettleProcess.MAX_STEPS, steps));
+        if (slots.length > KettleProcess.MAX_SERVINGS) {
+            throw new IllegalArgumentException("finishing slots " + slots.length);
+        }
+        boolean[] seen = new boolean[KettleProcess.MAX_SERVINGS];
+        for (int s : slots) {
+            if (s < 0 || s >= KettleProcess.MAX_SERVINGS || seen[s]) {
+                throw new IllegalArgumentException("finishing slot " + s);
+            }
+            seen[s] = true;
+        }
         this.slots = slots.clone();
         this.settleSeconds = KettleProcess.finite(settleSeconds, 1, 30);
     }

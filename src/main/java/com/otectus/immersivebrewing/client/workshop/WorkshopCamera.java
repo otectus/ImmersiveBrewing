@@ -170,6 +170,7 @@ public final class WorkshopCamera {
         working = close = from = last = null;
         cut = false;
         solvedWidth = -1;
+        FocusCoordinatorBridge.release(ClientWorkshop.OWNER_ID);
     }
 
     private static void restoreRotation() {
@@ -226,6 +227,15 @@ public final class WorkshopCamera {
         inspectWanted = !inspectWanted;
         phase = inspectWanted ? Phase.INSPECTING : Phase.WORKING;
         lastNanos = Util.getNanos();
+    }
+
+    /** Clears inspect zoom without leaving the station view (e.g. when a practice ends). */
+    public static void clearInspect() {
+        inspectWanted = false;
+        if (phase == Phase.INSPECTING) {
+            phase = Phase.WORKING;
+            lastNanos = Util.getNanos();
+        }
     }
 
     public static boolean inspecting() {

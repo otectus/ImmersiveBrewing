@@ -25,7 +25,7 @@ public class BrewingPaddleItem extends Item {
 
     @Override
     public boolean isEnchantable(ItemStack stack) {
-        return CommonConfig.get(CommonConfig.ENCHANTING_INTEGRATION) && stack.getCount() == 1 && !stack.isEnchanted();
+        return CommonConfig.enchantingEnabled() && stack.getCount() == 1 && !stack.isEnchanted();
     }
 
     @Override
@@ -35,17 +35,17 @@ public class BrewingPaddleItem extends Item {
 
     @Override
     public boolean supportsEnchantment(ItemStack stack, Holder<Enchantment> enchantment) {
-        return CommonConfig.get(CommonConfig.ENCHANTING_INTEGRATION) && allowed(enchantment);
+        return CommonConfig.enchantingEnabled() && allowed(enchantment);
     }
 
     @Override
     public boolean isPrimaryItemFor(ItemStack stack, Holder<Enchantment> enchantment) {
-        return CommonConfig.get(CommonConfig.ENCHANTING_INTEGRATION) && allowed(enchantment);
+        return CommonConfig.enchantingEnabled() && allowed(enchantment);
     }
 
     @Override
     public boolean isBookEnchantable(ItemStack stack, ItemStack book) {
-        if (!CommonConfig.get(CommonConfig.ENCHANTING_INTEGRATION) || !(book.getItem() instanceof EnchantedBookItem)) return false;
+        if (!CommonConfig.enchantingEnabled() || !(book.getItem() instanceof EnchantedBookItem)) return false;
         ItemEnchantments enchantments = EnchantmentHelper.getEnchantmentsForCrafting(book);
         return !enchantments.isEmpty() && enchantments.keySet().stream().allMatch(BrewingPaddleItem::allowed);
     }

@@ -14,18 +14,26 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.Predicate;
 
 /**
  * The active workshop profiles (server side, activated atomically with the rest of the brewing data) and the
  * deterministic translator that builds a physical process from the existing reagent and brew profiles when no workshop
- * profile refines them (handoff 13: an unsupported presentation profile is never an unsupported recipe).
+ * profile refines them (handoff 13, 1.5.0 §4.5).
  *
- * <p>Precedence: an explicit {@code source_profile}/{@code target} match first, then selector layers as for reagent
- * profiles, then priority, then the lowest id. A resolution always names where it came from, for the report command.
+ * <p>Precedence: an explicit {@code source_profile}/{@code target} match (still honoring any non-empty selector on that
+ * preparation profile) first, then selector layers as for reagent profiles, then priority descending, then
+ * lexicographically smallest id ascending with tie reporting.
  */
 public final class WorkshopProfiles {
     /** A resolved physical description and its provenance (a profile id, or a translated legacy profile). */
-    public record Resolved<T>(T value, String source, boolean fallback) {}
+    public record Resolved<T>(T value, String source, boolean fallback, @Nullable ResourceLocation tiedWith) {
+        public Resolved(T value, String source, boolean fallback) {
+            this(value, source, fallback, null);
+        }
+    }
+
+    private static final Comparator<ResourceLocation> BY_ID = Comparator.comparing(ResourceLocation::toString);
 
     private static volatile List<WorkshopProfile> active = List.of();
     private static volatile int generation;
@@ -60,27 +68,55 @@ public final class WorkshopProfiles {
     public static Resolved<WorkshopProfile.Preparation> preparation(Item item, @Nullable ReagentProfile reagent) {
         if (reagent == null || reagent.preparation() == null) return null;
         ResourceLocation itemId = BuiltInRegistries.ITEM.getKey(item);
+        Predicate<ResourceLocation> inTag = tag -> item.builtInRegistryHolder().is(TagKey.create(Registries.ITEM, tag));
+        return preparation(active, itemId, inTag, reagent);
+    }
+
+    /** Pure overload for deterministic unit tests without registry holders. */
+    @Nullable
+    public static Resolved<WorkshopProfile.Preparation> preparation(
+            List<WorkshopProfile> profiles,
+            @Nullable ResourceLocation itemId,
+            Predicate<ResourceLocation> inTag,
+            @Nullable ReagentProfile reagent) {
+        if (reagent == null || reagent.preparation() == null) return null;
         WorkshopProfile best = null;
-        for (WorkshopProfile p : active) {
+        ResourceLocation tiedWith = null;
+        for (WorkshopProfile p : profiles) {
             if (p.kind() != WorkshopProfile.Kind.PREPARATION || p.preparation() == null) continue;
-            if (reagent.id().equals(p.sourceProfile())) {
-                if (best == null || best.sourceProfile() == null || p.priority() > best.priority()) best = p;
+            if (!reagent.id().equals(p.sourceProfile())) continue;
+            // 1.5.0 §4.5: even when source_profile matches, a non-empty selector must also match the item.
+            if (!p.selector().isEmpty() && (itemId == null || !p.selector().matches(itemId, inTag, null))) continue;
+            if (best == null || p.priority() > best.priority()) {
+                best = p;
+                tiedWith = null;
+            } else if (p.priority() == best.priority()) {
+                if (BY_ID.compare(p.id(), best.id()) < 0) {
+                    tiedWith = best.id();
+                    best = p;
+                } else {
+                    tiedWith = p.id();
+                }
             }
         }
         if (best == null && itemId != null) {
             List<WorkshopProfile> candidates = new ArrayList<>();
-            for (WorkshopProfile p : active) {
+            for (WorkshopProfile p : profiles) {
                 if (p.kind() == WorkshopProfile.Kind.PREPARATION && p.preparation() != null && !p.selector().isEmpty()
                         && (p.sourceProfile() == null || p.sourceProfile().equals(reagent.id()))) {
                     candidates.add(p);
                 }
             }
-            ProfileSelector.Choice<WorkshopProfile> choice = ProfileSelector.choose(candidates, WorkshopProfile::id, WorkshopProfile::selector,
-                    WorkshopProfile::priority, itemId, tag -> item.builtInRegistryHolder().is(TagKey.create(Registries.ITEM, tag)), null);
-            if (choice != null) best = choice.value();
+            ProfileSelector.Choice<WorkshopProfile> choice = ProfileSelector.choose(
+                    candidates, WorkshopProfile::id, WorkshopProfile::selector,
+                    WorkshopProfile::priority, itemId, inTag, null);
+            if (choice != null) {
+                best = choice.value();
+                tiedWith = choice.tiedWith();
+            }
         }
-        if (best != null) return new Resolved<>(best.preparation(), best.id().toString(), false);
-        return new Resolved<>(translate(reagent.preparation()), "translated:" + reagent.id(), true);
+        if (best != null) return new Resolved<>(best.preparation(), best.id().toString(), false, tiedWith);
+        return new Resolved<>(translate(reagent.preparation()), "translated:" + reagent.id(), true, null);
     }
 
     @Nullable
@@ -100,11 +136,9 @@ public final class WorkshopProfiles {
                 old.endpointLow(), old.endpointHigh(), Math.max(old.endpointHigh() + 0.01, old.overworkThreshold()));
     }
 
-    /** The mortar setup for a batch of {@code units} of a reagent. */
+    /** The mortar setup for a batch of {@code units} of a reagent (default unassisted). */
     public static MortarProcess.Setup mortarSetup(Resolved<WorkshopProfile.Preparation> prep, int units, int dataGeneration) {
-        WorkshopProfile.Preparation p = prep.value();
-        return new MortarProcess.Setup(p.material(), units, p.endpointLow(), p.endpointHigh(), p.overworkStarts(), p.usefulLow(), p.usefulHigh(),
-                1.0 / p.requiredWork(), p.maxWorkPerTick(), MortarProcess.operations(p.operations()), prep.source(), dataGeneration);
+        return WorkshopTuning.mortarSetup(prep, units, dataGeneration, WorkshopTuning.Assist.NONE);
     }
 
     // ---- brewing ----
@@ -121,21 +155,36 @@ public final class WorkshopProfiles {
     }
 
     public static Resolved<BrewingSpec> brewing(ResourceLocation brewProfile, BrewingDefinitions defs) {
+        return brewing(active, brewProfile, defs);
+    }
+
+    public static Resolved<BrewingSpec> brewing(List<WorkshopProfile> profiles, ResourceLocation brewProfile, BrewingDefinitions defs) {
         WorkshopProfile best = null;
-        for (WorkshopProfile p : active) {
+        ResourceLocation tiedWith = null;
+        for (WorkshopProfile p : profiles) {
             if (p.kind() != WorkshopProfile.Kind.BREWING || p.brewing() == null || !brewProfile.equals(p.target())) continue;
-            if (best == null || p.priority() > best.priority()) best = p;
+            if (best == null || p.priority() > best.priority()) {
+                best = p;
+                tiedWith = null;
+            } else if (p.priority() == best.priority()) {
+                if (BY_ID.compare(p.id(), best.id()) < 0) {
+                    tiedWith = best.id();
+                    best = p;
+                } else {
+                    tiedWith = p.id();
+                }
+            }
         }
-        if (best != null) return new Resolved<>(best.brewing().resolve(defs), best.id().toString(), false);
+        if (best != null) return new Resolved<>(best.brewing().resolve(defs), best.id().toString(), false, tiedWith);
         BrewProfile old = defs.brewProfile(brewProfile);
-        return new Resolved<>(translate(old), "translated:" + old.id(), true);
+        return new Resolved<>(translate(old), "translated:" + old.id(), true, null);
     }
 
     @Nullable
     public static Resolved<BrewingSpec> brewingById(ResourceLocation id, BrewingDefinitions defs) {
         for (WorkshopProfile p : active) {
             if (p.kind() == WorkshopProfile.Kind.BREWING && p.brewing() != null && p.id().equals(id)) {
-                return new Resolved<>(p.brewing().resolve(defs), p.id().toString(), false);
+                return new Resolved<>(p.brewing().resolve(defs), p.id().toString(), false, null);
             }
         }
         return null;
@@ -158,10 +207,6 @@ public final class WorkshopProfiles {
                 Math.min(0.95, high + 0.14), old.inertia(), 9.0, family.defaultRestSeconds());
     }
 
-    /**
-     * The client presentation profile a resolved workshop profile names ({@code presentation}), or null for translated
-     * fallbacks and profiles without one (the client then draws the generic scene for the family).
-     */
     @Nullable
     public static ResourceLocation presentationOf(String source) {
         for (WorkshopProfile p : active) if (p.id().toString().equals(source)) return p.presentation();
@@ -171,14 +216,29 @@ public final class WorkshopProfiles {
     // ---- distillation ----
 
     public static Resolved<WorkshopProfile.Distillation> distillation(ResourceLocation recipe) {
+        return distillation(active, recipe);
+    }
+
+    public static Resolved<WorkshopProfile.Distillation> distillation(List<WorkshopProfile> profiles, ResourceLocation recipe) {
         WorkshopProfile best = null;
-        for (WorkshopProfile p : active) {
+        ResourceLocation tiedWith = null;
+        for (WorkshopProfile p : profiles) {
             if (p.kind() != WorkshopProfile.Kind.DISTILLATION || p.distillation() == null || !recipe.equals(p.target())) continue;
-            if (best == null || p.priority() > best.priority()) best = p;
+            if (best == null || p.priority() > best.priority()) {
+                best = p;
+                tiedWith = null;
+            } else if (p.priority() == best.priority()) {
+                if (BY_ID.compare(p.id(), best.id()) < 0) {
+                    tiedWith = best.id();
+                    best = p;
+                } else {
+                    tiedWith = p.id();
+                }
+            }
         }
-        if (best != null) return new Resolved<>(best.distillation(), best.id().toString(), false);
+        if (best != null) return new Resolved<>(best.distillation(), best.id().toString(), false, tiedWith);
         return new Resolved<>(new WorkshopProfile.Distillation(AlembicProcess.HEADS_END, AlembicProcess.TAILS_START, AlembicProcess.RUN_SECONDS),
-                "default", true);
+                "default", true, null);
     }
 
     @Nullable

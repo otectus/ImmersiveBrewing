@@ -42,11 +42,11 @@ public final class ModConditions {
             CONDITIONS.register("tanning_enabled", () -> TANNING_ENABLED_CODEC);
 
     public static boolean smithingActive() {
-        return ModList.get().isLoaded("immersive_smithing") && CommonConfig.get(CommonConfig.SMITHING_INTEGRATION);
+        return ModList.get().isLoaded("immersive_smithing") && CommonConfig.smithingEnabled();
     }
 
     public static boolean tanningActive() {
-        return ModList.get().isLoaded("immersive_tanning") && CommonConfig.get(CommonConfig.TANNING_INTEGRATION);
+        return ModList.get().isLoaded("immersive_tanning") && CommonConfig.tanningEnabled();
     }
 
     private ModConditions() {}

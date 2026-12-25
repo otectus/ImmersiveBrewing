@@ -18,10 +18,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'art'))
+sys.path.insert(0, str(ROOT / 'tools'))
+import art_ownership  # noqa: E402
 import brewing_poses  # noqa: E402
 import brewing_rigs  # noqa: E402
 
 ASSETS = ROOT / 'src/main/resources/assets/immersive_brewing'
+ASSETS_REL = 'src/main/resources/assets/immersive_brewing'
 
 
 def dump(data):
@@ -36,11 +39,12 @@ def png(image):
 
 def outputs():
     files = {}
-    atlas = png(brewing_rigs.texture())
-    for name, build in brewing_rigs.RIGS.items():
-        files['geo/%s.geo.json' % name] = dump(brewing_rigs.geometry(name, build()))
-        files['animations/%s.animation.json' % name] = dump(brewing_rigs.animations(name))
-        files['textures/rig/%s.png' % name] = atlas
+    if brewing_rigs.RIGS:
+        atlas = png(brewing_rigs.texture())
+        for name, build in brewing_rigs.RIGS.items():
+            files['geo/%s.geo.json' % name] = dump(brewing_rigs.geometry(name, build()))
+            files['animations/%s.animation.json' % name] = dump(brewing_rigs.animations(name))
+            files['textures/rig/%s.png' % name] = atlas
     for name, clip in brewing_poses.all_clips().items():
         files['player_animation/%s.json' % name] = dump(clip)
     return files
@@ -81,6 +85,15 @@ def main():
     mode.add_argument('--check', action='store_true')
     args = parser.parse_args()
     files = outputs()
+    try:
+        art_ownership.assert_no_overlap(
+            (f'{ASSETS_REL}/{rel}' for rel in files),
+            generator_name='tools/generate_rigs.py',
+            root=ROOT,
+        )
+    except art_ownership.OwnershipError as exc:
+        print(f'OWNERSHIP ERROR: {exc}', file=sys.stderr)
+        return 1
     problems = validate(files)
     if problems:
         for p in problems:
@@ -103,19 +116,24 @@ def main():
     if args.write:
         print('wrote %d files' % len(files))
         return 0
-    authored = set()
-    manifest_path = ROOT / 'art/authored_manifest.json'
-    if manifest_path.is_file():
-        manifest = json.loads(manifest_path.read_text(encoding='utf-8'))
-        for entry in manifest.get('rigs', []):
-            rel_geo = (ROOT / entry).relative_to(ASSETS).as_posix()
-            authored.add(rel_geo)
-            if rel_geo.startswith('geo/') and rel_geo.endswith('.geo.json'):
-                rig_name = rel_geo[len('geo/'):-len('.geo.json')]
-                authored.add(f'animations/{rig_name}.animation.json')
+    try:
+        owned = art_ownership.authored_paths(root=ROOT, include_inferred=True, include_protected=False, include_java=False)
+    except art_ownership.OwnershipError as exc:
+        print(f'OWNERSHIP ERROR: {exc}', file=sys.stderr)
+        return 1
+    authored = {
+        p[len(ASSETS_REL) + 1:]
+        for p in owned
+        if p.startswith(ASSETS_REL + '/')
+    }
     expected = set(files) | authored
     for folder in ('geo', 'animations', 'textures/rig', 'player_animation'):
-        for path in (ASSETS / folder).glob('*') if (ASSETS / folder).exists() else []:
+        folder_path = ASSETS / folder
+        if not folder_path.is_dir():
+            continue
+        for path in folder_path.glob('*'):
+            if not path.is_file():
+                continue
             rel = path.relative_to(ASSETS).as_posix()
             if rel not in expected:
                 stale.append(rel + ' (not generated)')

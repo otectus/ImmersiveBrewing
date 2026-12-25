@@ -4,6 +4,10 @@ run/
 run-server/
 run-data/
 run-gametest/
+out/
+bin/
+runs/
+.cache/
 .idea/
 *.iml
 .classpath
@@ -13,3 +17,11 @@ logs/
 *.log
 __pycache__/
 src/generated/resources/.cache/
+
+# Local compatibility dependencies; obtain separately (see README).
+/libs/*.jar
+
+# JVM crash reports and heap dumps.
+hs_err_pid*.log
+replay_pid*.log
+*.hprof

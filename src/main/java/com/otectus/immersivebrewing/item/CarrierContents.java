@@ -2,14 +2,20 @@ package com.otectus.immersivebrewing.item;
 
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
+import com.otectus.immersivebrewing.batch.LedgerCodec;
 import com.otectus.immersivebrewing.potion.BrewingMetadata;
 import com.otectus.immersivebrewing.registry.ModDataComponents;
 import com.otectus.immersivebrewing.registry.ModTags;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.PotionItem;
@@ -24,8 +30,13 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Exact stacks and expedition preferences inside a Batch Carrier, backed by {@link ModDataComponents#CARRIER_CONTENTS}
- * and {@link ModDataComponents#CARRIER_META}.
+ * Exact stacks and expedition preferences inside a Batch Carrier (schema 1, 1.5.0 §3.4), backed by
+ * {@link ModDataComponents#CARRIER_CONTENTS} and {@link ModDataComponents#CARRIER_META}.
+ *
+ * <p>Before mutating any carrier, {@link #inspect(ItemStack)} verifies schema bounds, unique valid slot indices (0..5),
+ * and resolvable item IDs across both typed components and raw {@link DataComponents#CUSTOM_DATA}. Malformed,
+ * duplicate-slot, missing-mod, or future-schema carriers are kept byte-for-byte intact (read-only with an explicit
+ * reason). Resolvable items that later lost their storage tag remain safely withdrawable and are never auto-deleted.
  */
 public final class CarrierContents {
     public static final String KEY = "immersive_brewing_carrier";
@@ -36,6 +47,11 @@ public final class CarrierContents {
     public static final int DEFAULT_LABEL_COLOR = 0x8B5A2B;
     public static final int COLOR_COUNT = 8;
     public static final int EMBLEM_COUNT = 6;
+
+    /** Read-only integrity inspection of a carrier's components and raw custom data before any write. */
+    public record Inspection(boolean writable, @Nullable String reasonKey) {
+        public static final Inspection OK = new Inspection(true, null);
+    }
 
     /** Six-slot contents component with structural equality and defensive copying. */
     public record Slots(List<ItemStack> items) {
@@ -164,20 +180,149 @@ public final class CarrierContents {
                 || stack.is(ModTags.CARRIER_STORABLE) || stack.is(Items.GLASS_BOTTLE);
     }
 
+    /**
+     * Inspects both contents and metadata before any mutation (§3.4): rejects unsupported schemas, invalid or duplicate
+     * slot indices, malformed tag types, and unavailable item IDs so raw data is never silently rewritten.
+     */
+    public static Inspection inspect(ItemStack carrier) {
+        if (carrier.isEmpty() || !(carrier.getItem() instanceof BatchCarrierItem)) {
+            return new Inspection(false, "notice.immersive_brewing.carrier.equip.not_a_carrier");
+        }
+        Meta componentMeta = carrier.get(ModDataComponents.CARRIER_META.get());
+        if (componentMeta != null && (componentMeta.schema() < 1 || componentMeta.schema() > SCHEMA)) {
+            return new Inspection(false, "recovery.immersive_brewing.newer_schema");
+        }
+        CustomData custom = carrier.get(DataComponents.CUSTOM_DATA);
+        if (custom == null) return Inspection.OK;
+
+        CompoundTag root = custom.copyTag();
+        if (root.contains(META_KEY)) {
+            if (!root.contains(META_KEY, Tag.TAG_COMPOUND)) {
+                return new Inspection(false, "recovery.immersive_brewing.state_unreadable");
+            }
+            CompoundTag metaTag = root.getCompound(META_KEY);
+            if (metaTag.contains("schema", Tag.TAG_ANY_NUMERIC)) {
+                int schema = metaTag.getInt("schema");
+                if (schema < 1 || schema > SCHEMA) {
+                    return new Inspection(false, "recovery.immersive_brewing.newer_schema");
+                }
+            }
+        }
+
+        if (root.contains(KEY)) {
+            if (!root.contains(KEY, Tag.TAG_LIST)) {
+                return new Inspection(false, "recovery.immersive_brewing.state_unreadable");
+            }
+            Tag rawList = root.get(KEY);
+            if (rawList instanceof ListTag lt && !lt.isEmpty() && lt.getElementType() != Tag.TAG_COMPOUND) {
+                return new Inspection(false, "recovery.immersive_brewing.state_unreadable");
+            }
+            ListTag list = root.getList(KEY, Tag.TAG_COMPOUND);
+            boolean[] seen = new boolean[SLOTS];
+            for (int i = 0; i < list.size(); i++) {
+                CompoundTag entry = list.getCompound(i);
+                if (!entry.contains("Slot", Tag.TAG_ANY_NUMERIC)) {
+                    return new Inspection(false, "recovery.immersive_brewing.state_unreadable");
+                }
+                int slot = entry.getInt("Slot");
+                if (slot < 0 || slot >= SLOTS || seen[slot]) {
+                    return new Inspection(false, "recovery.immersive_brewing.state_unreadable");
+                }
+                seen[slot] = true;
+                String rawId = entry.getString("id");
+                ResourceLocation itemId = ResourceLocation.tryParse(rawId);
+                if (itemId == null || !BuiltInRegistries.ITEM.containsKey(itemId)) {
+                    return new Inspection(false, "recovery.immersive_brewing.missing_item");
+                }
+                Item resolved = BuiltInRegistries.ITEM.get(itemId);
+                if (resolved == null || resolved == Items.AIR) {
+                    return new Inspection(false, "recovery.immersive_brewing.missing_item");
+                }
+                if (entry.contains("count", Tag.TAG_ANY_NUMERIC) && entry.getInt("count") <= 0) {
+                    return new Inspection(false, "recovery.immersive_brewing.state_unreadable");
+                }
+                if (entry.contains("Count", Tag.TAG_ANY_NUMERIC) && entry.getInt("Count") <= 0) {
+                    return new Inspection(false, "recovery.immersive_brewing.state_unreadable");
+                }
+            }
+        }
+        return Inspection.OK;
+    }
+
+    public static boolean isWritable(ItemStack carrier) {
+        return inspect(carrier).writable();
+    }
+
+    public static boolean sameSlots(List<ItemStack> a, List<ItemStack> b) {
+        if (a.size() != SLOTS || b.size() != SLOTS) return false;
+        for (int i = 0; i < SLOTS; i++) {
+            if (!ItemStack.matches(a.get(i), b.get(i))) return false;
+        }
+        return true;
+    }
+
     public static List<ItemStack> read(ItemStack carrier) {
         if (carrier.isEmpty()) return emptySlots();
         Slots slots = carrier.get(ModDataComponents.CARRIER_CONTENTS.get());
-        return slots == null ? emptySlots() : slots.copyList();
+        if (slots != null) return slots.copyList();
+
+        CustomData custom = carrier.get(DataComponents.CUSTOM_DATA);
+        if (custom == null || !custom.contains(KEY)) return emptySlots();
+        CompoundTag root = custom.copyTag();
+        if (!root.contains(KEY, Tag.TAG_LIST)) return emptySlots();
+        ListTag list = root.getList(KEY, Tag.TAG_COMPOUND);
+        List<ItemStack> out = emptySlots();
+        boolean[] seen = new boolean[SLOTS];
+        for (int i = 0; i < list.size(); i++) {
+            CompoundTag entry = list.getCompound(i);
+            if (!entry.contains("Slot", Tag.TAG_ANY_NUMERIC)) continue;
+            int slot = entry.getInt("Slot");
+            if (slot < 0 || slot >= SLOTS || seen[slot]) continue;
+            seen[slot] = true;
+            out.set(slot, parseLegacyOrCurrentEntry(entry));
+        }
+        return out;
     }
 
-    public static void write(ItemStack carrier, List<ItemStack> contents) {
-        if (carrier.isEmpty()) return;
+    private static ItemStack parseLegacyOrCurrentEntry(CompoundTag entry) {
+        CompoundTag normalized = entry.copy();
+        normalized.remove("Slot");
+        if (!normalized.contains("count", Tag.TAG_ANY_NUMERIC) && normalized.contains("Count", Tag.TAG_ANY_NUMERIC)) {
+            normalized.putInt("count", normalized.getInt("Count"));
+            normalized.remove("Count");
+        }
+        ItemStack parsed = ItemStack.parseOptional(LedgerCodec.defaultRegistries(), normalized);
+        if (!parsed.isEmpty()) return parsed;
+        ResourceLocation id = ResourceLocation.tryParse(entry.getString("id"));
+        if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) return ItemStack.EMPTY;
+        Item item = BuiltInRegistries.ITEM.get(id);
+        if (item == Items.AIR) return ItemStack.EMPTY;
+        int cnt = entry.contains("count", Tag.TAG_ANY_NUMERIC) ? entry.getInt("count")
+                : (entry.contains("Count", Tag.TAG_ANY_NUMERIC) ? entry.getInt("Count") : 0);
+        return cnt <= 0 ? ItemStack.EMPTY : new ItemStack(item, Math.min(cnt, item.getDefaultMaxStackSize()));
+    }
+
+    /** Writes slots only when {@link #isWritable(ItemStack)} holds, returning false without mutating unreadable carriers. */
+    public static boolean tryWrite(ItemStack carrier, List<ItemStack> contents) {
+        if (!isWritable(carrier)) return false;
         boolean allEmpty = contents == null || contents.stream().limit(SLOTS).allMatch(ItemStack::isEmpty);
         if (allEmpty) {
             carrier.remove(ModDataComponents.CARRIER_CONTENTS.get());
         } else {
             carrier.set(ModDataComponents.CARRIER_CONTENTS.get(), new Slots(contents));
         }
+        CustomData custom = carrier.get(DataComponents.CUSTOM_DATA);
+        if (custom != null && custom.contains(KEY)) {
+            CompoundTag cleaned = custom.copyTag();
+            cleaned.remove(KEY);
+            if (cleaned.isEmpty()) carrier.remove(DataComponents.CUSTOM_DATA);
+            else carrier.set(DataComponents.CUSTOM_DATA, CustomData.of(cleaned));
+        }
+        return true;
+    }
+
+    public static void write(ItemStack carrier, List<ItemStack> contents) {
+        tryWrite(carrier, contents);
     }
 
     public static Meta meta(ItemStack carrier) {
@@ -187,17 +332,9 @@ public final class CarrierContents {
         return m;
     }
 
-    /** False means a future schema owns the payload and this version must leave it alone. */
+    /** False means a future schema or unreadable/missing-item contents own the payload and must stay untouched. */
     public static boolean metadataWritable(ItemStack carrier) {
-        if (carrier.isEmpty()) return true;
-        Meta m = carrier.get(ModDataComponents.CARRIER_META.get());
-        if (m != null && m.schema() > SCHEMA) return false;
-        CustomData custom = carrier.get(DataComponents.CUSTOM_DATA);
-        if (custom != null && custom.contains(META_KEY)) {
-            CompoundTag tag = custom.copyTag().getCompound(META_KEY);
-            if (tag.getInt("schema") > SCHEMA) return false;
-        }
-        return true;
+        return isWritable(carrier);
     }
 
     public static boolean writeMeta(ItemStack carrier, Meta meta) {

@@ -78,6 +78,8 @@ public final class PlanIndex {
     private final int dataGeneration;
     private final int configKey;
     private final BrewingDefinitions defs;
+    @Nullable
+    private final com.otectus.immersivebrewing.config.EffectivePolicy policy;
     private final Map<ResourceLocation, Validated> validated = new LinkedHashMap<>();
     private final Map<Long, List<Segment>> byStart = new HashMap<>();
     private final List<RecipeHolder<InfusionRecipe>> generic = new ArrayList<>();
@@ -198,18 +200,35 @@ public final class PlanIndex {
         }
     });
 
-    private PlanIndex(RecipeManager recipes, BrewingDefinitions defs, int configKey) {
+    private PlanIndex(RecipeManager recipes, BrewingDefinitions defs, int configKey,
+                      @Nullable com.otectus.immersivebrewing.config.EffectivePolicy policy) {
         this.recipes = recipes;
         this.defs = defs;
         this.dataGeneration = defs.generation();
         this.generation = EPOCHS.incrementAndGet();
         this.configKey = configKey;
+        this.policy = policy;
     }
 
     private static int configKey() {
         int key = ServerConfig.servingsPerVanillaReagent() * 31 + ServerConfig.get(ServerConfig.MAX_PLAN_STEPS) * 7
                 + (ServerConfig.get(ServerConfig.REPLACE_MODIFIERS) ? 1 : 0) + ServerConfig.maxBatchServings() * 131;
-        return 31 * key + ServerConfig.reagentsConfigKey();
+        key = 31 * key + ServerConfig.reagentsConfigKey();
+        return 31 * key + Long.hashCode(com.otectus.immersivebrewing.config.EffectivePolicy.serverEpoch());
+    }
+
+    /** Builds a candidate index against explicit definitions and policy without publishing it globally. */
+    public static PlanIndex buildCandidate(RecipeManager recipes, BrewingDefinitions defs,
+                                           com.otectus.immersivebrewing.config.EffectivePolicy policy) {
+        PlanIndex index = new PlanIndex(recipes, defs, configKey(), policy);
+        index.build();
+        return index;
+    }
+
+    /** Atomically publishes a preflighted candidate index and its matching replacement coverage. */
+    public static synchronized void activateServer(PlanIndex candidate) {
+        server = candidate;
+        CoverageIndex.activate(candidate.coverage());
     }
 
     public static PlanIndex get(RecipeManager recipes) {
@@ -224,7 +243,7 @@ public final class PlanIndex {
             if (current != null && current.recipes == recipes && current.dataGeneration == defs.generation() && current.configKey == key) {
                 return current;
             }
-            PlanIndex index = new PlanIndex(recipes, defs, key);
+            PlanIndex index = new PlanIndex(recipes, defs, key, null);
             index.build();
             server = index;
             CoverageIndex.activate(index.coverage());
@@ -233,7 +252,7 @@ public final class PlanIndex {
     }
 
     public static PlanIndex forClient(RecipeManager recipes, BrewingDefinitions defs) {
-        PlanIndex index = new PlanIndex(recipes, defs, configKey());
+        PlanIndex index = new PlanIndex(recipes, defs, configKey(), com.otectus.immersivebrewing.config.EffectivePolicy.client());
         index.build();
         return index;
     }
@@ -294,10 +313,19 @@ public final class PlanIndex {
     }
 
     private void validate(ResourceLocation id, InfusionRecipe recipe) {
-        String compatMod = PotionMods.compatModOf(id);
-        if (compatMod != null && !ServerConfig.isCompatEnabled(compatMod)) {
-            report.add(new Entry(id, Status.EXCLUDED, "plan.immersive_brewing.excluded.compat_disabled|" + compatMod, recipe.warnings()));
+        if (policy != null && policy.isInfusionDenied(id)) {
+            String reasonMod = com.otectus.immersivebrewing.data.BrewingDataLoader.serverRecipeDenialReason(id);
+            report.add(new Entry(id, Status.EXCLUDED,
+                    "plan.immersive_brewing.excluded.compat_disabled|" + (reasonMod != null ? reasonMod : "compat"),
+                    recipe.warnings()));
             return;
+        }
+        if (policy == null) {
+            String denial = com.otectus.immersivebrewing.data.BrewingDataLoader.serverRecipeDenialReason(id);
+            if (denial != null) {
+                report.add(new Entry(id, Status.EXCLUDED, "plan.immersive_brewing.excluded.compat_disabled|" + denial, recipe.warnings()));
+                return;
+            }
         }
         if (defs.exclusions().excludesRecipe(id)) {
             report.add(new Entry(id, Status.EXCLUDED, "plan.immersive_brewing.excluded.recipe", recipe.warnings()));
@@ -326,6 +354,10 @@ public final class PlanIndex {
             }
         }
         if (recipe.generic()) {
+            if (recipe.adapter().equals(com.otectus.immersivebrewing.recipe.adapter.DatapackOutputAdapter.ID)) {
+                report.add(new Entry(id, Status.UNSUPPORTED, "plan.immersive_brewing.unsupported.generic_item_output", recipe.warnings()));
+                return;
+            }
             for (PlanStep step : recipe.steps()) {
                 if (reagents(step.reagent()).isEmpty()) {
                     report.add(noReagent(id, recipe, step, ""));
@@ -416,14 +448,22 @@ public final class PlanIndex {
         return PotionContentsService.describe(stack);
     }
 
+    private static final int GENERIC_COVERAGE_BUDGET = 64;
+
     private CoverageIndex coverage() {
-        Set<CoverageIndex.Pair> covered = new HashSet<>();
-        Set<CoverageIndex.Pair> modifiers = new HashSet<>();
+        Map<CoverageIndex.Pair, List<CoverageIndex.StepTarget>> covered = new HashMap<>();
+        Map<CoverageIndex.Pair, List<CoverageIndex.StepTarget>> modifiers = new HashMap<>();
         for (Validated v : validated.values()) {
             for (ValidStep s : v.steps) {
+                if (s.adapter().id().equals(com.otectus.immersivebrewing.recipe.adapter.DatapackOutputAdapter.ID)) {
+                    // Explicit non-potion Kettle outputs never join vanilla brewing-stand replacement coverage (§9).
+                    continue;
+                }
                 CoverageIndex.Pair pair = new CoverageIndex.Pair(PotionContentsService.fingerprint(s.before()), s.reagent());
                 boolean modifier = s.spec().role() == KettleSetup.Role.MODIFIER || s.spec().role() == KettleSetup.Role.CONTAINER;
-                (modifier ? modifiers : covered).add(pair);
+                (modifier ? modifiers : covered)
+                        .computeIfAbsent(pair, k -> new ArrayList<>())
+                        .add(new CoverageIndex.StepTarget(s.after(), s.adapter()));
             }
         }
         List<CoverageIndex.GenericRule> genericRules = new ArrayList<>();
@@ -435,40 +475,73 @@ public final class PlanIndex {
             if (firstReagents.isEmpty()) continue;
             boolean modifier = first.role() == KettleSetup.Role.MODIFIER || first.role() == KettleSetup.Role.CONTAINER;
             genericRules.add(new CoverageIndex.GenericRule(modifier, firstReagents,
-                    (canonicalBottle, firstIngredient) -> genericCovers(recipe, canonicalBottle, firstIngredient)));
+                    (canonicalBottle, liveIngredient, expectedLiveOutput) ->
+                            genericCovers(recipe, canonicalBottle, liveIngredient, expectedLiveOutput)));
         }
         return new CoverageIndex(covered, modifiers, genericRules);
     }
 
-    private boolean genericCovers(InfusionRecipe recipe, ItemStack canonicalBottle, Item firstIngredient) {
-        if (defs.exclusions().excludesItem(canonicalBottle.getItem()) || defs.exclusions().excludesItem(firstIngredient)) return false;
+    private boolean genericCovers(InfusionRecipe recipe, ItemStack canonicalBottle, ItemStack liveIngredient,
+                                  @Nullable ItemStack expectedLiveOutput) {
+        if (defs.exclusions().excludesItem(canonicalBottle.getItem()) || defs.exclusions().excludesItem(liveIngredient.getItem())) {
+            return false;
+        }
         if (!recipe.input().matches(canonicalBottle)) return false;
         BrewingAdapter adapter = AdapterRegistry.get(recipe.adapter(), defs);
         if (adapter == null) return false;
-        ItemStack current = canonicalBottle;
-        Set<Long> seen = new HashSet<>();
-        seen.add(PotionContentsService.fingerprint(current));
         List<PlanStep> steps = recipe.steps();
-        for (int i = 0; i < steps.size(); i++) {
-            PlanStep step = steps.get(i);
-            Item reagent;
-            if (i == 0) {
-                reagent = firstIngredient;
-            } else {
-                List<Item> candidates = reagents(step.reagent());
-                if (candidates.isEmpty()) return false;
-                reagent = candidates.get(0);
-            }
-            BrewingAdapter.Preview preview = adapter.preview(current, new ItemStack(reagent));
-            if (!preview.supported()) return false;
-            ItemStack after = step.role() == KettleSetup.Role.CONTAINER
-                    ? QuickFinishing.preserve(current, new ItemStack(reagent), preview.output())
-                    : preview.output();
-            if (!seen.add(PotionContentsService.fingerprint(after))) return false;
-            current = after;
+        if (steps.isEmpty()) return false;
+
+        PlanStep first = steps.get(0);
+        ItemStack ing0 = liveIngredient.copyWithCount(1);
+        BrewingAdapter.Preview firstPreview = adapter.preview(canonicalBottle, ing0);
+        if (firstPreview == null || !firstPreview.supported() || firstPreview.output().isEmpty()) return false;
+        ItemStack after0 = first.role() == KettleSetup.Role.CONTAINER
+                ? QuickFinishing.preserve(canonicalBottle, ing0, firstPreview.output())
+                : firstPreview.output();
+        if (expectedLiveOutput != null && !expectedLiveOutput.isEmpty()) {
+            boolean matchesLive = PotionContentsService.sameCanonical(after0, expectedLiveOutput)
+                    || (first.role() == KettleSetup.Role.CONTAINER
+                    && com.otectus.immersivebrewing.event.StandBrewEvents.isContainerOnlyConversion(canonicalBottle, expectedLiveOutput)
+                    && after0.getItem() == expectedLiveOutput.getItem()
+                    && java.util.Objects.equals(PotionContentsService.potionKey(after0), PotionContentsService.potionKey(expectedLiveOutput)));
+            if (!matchesLive) return false;
         }
-        if (defs.exclusions().excludesItem(current.getItem())) return false;
-        return recipe.expectedOutput().accepts(current, canonicalBottle);
+
+        Set<Long> seen = new HashSet<>();
+        seen.add(PotionContentsService.fingerprint(canonicalBottle));
+        if (!seen.add(PotionContentsService.fingerprint(after0))) return false;
+
+        // Bounded enumeration across candidate reagents for later tag steps (§3.5); budget miss fails open.
+        int[] budget = { GENERIC_COVERAGE_BUDGET };
+        return genericCoversTail(recipe, adapter, canonicalBottle, after0, 1, seen, budget);
+    }
+
+    private boolean genericCoversTail(InfusionRecipe recipe, BrewingAdapter adapter, ItemStack rootBottle,
+                                      ItemStack current, int stepIndex, Set<Long> seen, int[] budget) {
+        List<PlanStep> steps = recipe.steps();
+        if (stepIndex >= steps.size()) {
+            return !defs.exclusions().excludesItem(current.getItem())
+                    && recipe.expectedOutput().accepts(current, rootBottle);
+        }
+        PlanStep step = steps.get(stepIndex);
+        List<Item> candidates = reagents(step.reagent());
+        for (Item candidate : candidates) {
+            if (budget[0] <= 0) return false;
+            budget[0]--;
+            ItemStack ing = new ItemStack(candidate);
+            BrewingAdapter.Preview preview = adapter.preview(current, ing);
+            if (preview == null || !preview.supported() || preview.output().isEmpty()) continue;
+            ItemStack after = step.role() == KettleSetup.Role.CONTAINER
+                    ? QuickFinishing.preserve(current, ing, preview.output())
+                    : preview.output();
+            long fp = PotionContentsService.fingerprint(after);
+            if (!seen.add(fp)) continue;
+            boolean ok = genericCoversTail(recipe, adapter, rootBottle, after, stepIndex + 1, seen, budget);
+            seen.remove(fp);
+            if (ok) return true;
+        }
+        return false;
     }
 
     public List<BrewPlan> plansFrom(ItemStack input) {

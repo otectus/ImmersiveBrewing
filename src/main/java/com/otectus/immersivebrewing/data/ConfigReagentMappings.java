@@ -1,6 +1,7 @@
 package com.otectus.immersivebrewing.data;
 
 import com.otectus.immersivebrewing.ImmersiveBrewing;
+import com.otectus.immersivebrewing.config.ServerConfig;
 import com.otectus.immersivebrewing.minigame.brewing.KettleSetup;
 import com.otectus.immersivebrewing.minigame.brewing.Signature;
 import com.otectus.immersivebrewing.minigame.preparation.PreparationMode;
@@ -20,7 +21,7 @@ import java.util.function.Predicate;
 
 /**
  * Compiles {@code immersive_brewing-server.toml}'s {@code [reagents].mappings} entries through the same validated data
- * model used by datapacks (1.4.1), producing synthetic {@link ReagentProfile}, {@link BrewProfile}, and
+ * model used by datapacks (1.4.1, 1.5.0 §4.5), producing synthetic {@link ReagentProfile}, {@link BrewProfile}, and
  * {@link WorkshopProfile} entries with exact source diagnostics ({@code serverconfig:reagents.mappings[i]}).
  */
 public final class ConfigReagentMappings {
@@ -31,7 +32,17 @@ public final class ConfigReagentMappings {
             Map<ResourceLocation, BrewProfile> brews,
             List<WorkshopProfile> workshop,
             List<String> errors,
-            List<String> warnings) {}
+            List<String> warnings,
+            boolean structuralFailure) {
+        public Compiled(
+                List<ReagentProfile> reagents,
+                Map<ResourceLocation, BrewProfile> brews,
+                List<WorkshopProfile> workshop,
+                List<String> errors,
+                List<String> warnings) {
+            this(reagents, brews, workshop, errors, warnings, false);
+        }
+    }
 
     public static Compiled compile(
             List<String> rawLines,
@@ -39,6 +50,17 @@ public final class ConfigReagentMappings {
             Map<ResourceLocation, ReactionFamilyDefinition> families,
             List<ReagentProfile> baseReagents,
             List<WorkshopProfile> baseWorkshop) {
+        return compile(rawLines, knownItem, families, baseReagents, baseWorkshop, Map.of(), null);
+    }
+
+    public static Compiled compile(
+            List<String> rawLines,
+            Predicate<ResourceLocation> knownItem,
+            Map<ResourceLocation, ReactionFamilyDefinition> families,
+            List<ReagentProfile> activeReagents,
+            List<WorkshopProfile> activeWorkshop,
+            Map<ResourceLocation, ReagentProfile> disabledReagents,
+            @Nullable Predicate<ResourceLocation> isTagEmpty) {
         List<ReagentProfile> reagents = new ArrayList<>();
         Map<ResourceLocation, BrewProfile> brews = new LinkedHashMap<>();
         List<WorkshopProfile> workshop = new ArrayList<>();
@@ -46,7 +68,13 @@ public final class ConfigReagentMappings {
         List<String> warnings = new ArrayList<>();
 
         if (rawLines == null || rawLines.isEmpty()) {
-            return new Compiled(reagents, brews, workshop, errors, warnings);
+            return new Compiled(reagents, brews, workshop, errors, warnings, false);
+        }
+
+        if (rawLines.size() > ServerConfig.MAX_REAGENT_MAPPINGS) {
+            errors.add("immersive_brewing-server.toml: reagents.mappings has " + rawLines.size()
+                    + " entries (maximum " + ServerConfig.MAX_REAGENT_MAPPINGS + "); rejecting whole mapping set");
+            return new Compiled(reagents, brews, workshop, errors, warnings, true);
         }
 
         for (int index = 0; index < rawLines.size(); index++) {
@@ -54,6 +82,10 @@ public final class ConfigReagentMappings {
             String origin = "immersive_brewing-server.toml: reagents.mappings[" + index + "]";
             if (raw == null || raw.isBlank()) {
                 warnings.add(origin + ": empty entry ignored");
+                continue;
+            }
+            if (raw.length() > ServerConfig.MAX_REAGENT_MAPPING_LENGTH) {
+                errors.add(origin + ": expression exceeds " + ServerConfig.MAX_REAGENT_MAPPING_LENGTH + " characters");
                 continue;
             }
             int eq = raw.indexOf('=');
@@ -65,6 +97,14 @@ public final class ConfigReagentMappings {
             String rhs = raw.substring(eq + 1).trim();
             Selector selector = parseSelector(lhs, knownItem, origin, errors);
             if (selector == null) continue;
+
+            if (isTagEmpty != null && !selector.tags().isEmpty()) {
+                for (ResourceLocation tag : selector.tags()) {
+                    if (isTagEmpty.test(tag)) {
+                        warnings.add(origin + ": item tag '#" + tag + "' currently matches no items (preserved for reload)");
+                    }
+                }
+            }
 
             String[] tokens = rhs.split(",");
             String familyToken = tokens[0].trim();
@@ -80,10 +120,15 @@ public final class ConfigReagentMappings {
             ReactionFamilyDefinition familyDef = families.get(familyId);
 
             String prepSpec = null;
+            boolean hasPrep = false;
             Double coolingOpt = null;
+            boolean hasCooling = false;
             Double sensitivityOpt = null;
+            boolean hasSensitivity = false;
             int priority = DEFAULT_PRIORITY;
+            boolean hasPriority = false;
             boolean override = false;
+            boolean hasOverride = false;
             boolean badOption = false;
 
             for (int t = 1; t < tokens.length; t++) {
@@ -91,37 +136,77 @@ public final class ConfigReagentMappings {
                 if (tok.isEmpty()) continue;
                 int kvEq = tok.indexOf('=');
                 if (kvEq < 0) {
-                    if (prepSpec != null) {
+                    if (hasPrep) {
                         errors.add(origin + ": unexpected extra positional token '" + tok + "'");
                         badOption = true;
                         break;
                     }
                     prepSpec = tok;
+                    hasPrep = true;
                     continue;
                 }
                 String k = tok.substring(0, kvEq).trim().toLowerCase(Locale.ROOT);
                 String v = tok.substring(kvEq + 1).trim();
                 switch (k) {
-                    case "prep", "preparation", "material", "profile" -> prepSpec = v;
+                    case "prep", "preparation", "material", "profile" -> {
+                        if (hasPrep) {
+                            errors.add(origin + ": duplicate preparation option '" + k + "'");
+                            badOption = true;
+                        } else {
+                            prepSpec = v;
+                            hasPrep = true;
+                        }
+                    }
                     case "cooling", "addition_cooling" -> {
-                        Double parsed = parseDouble(v, 0.0, 0.3, origin + ": cooling", errors);
-                        if (parsed == null) badOption = true;
-                        else coolingOpt = parsed;
+                        if (hasCooling) {
+                            errors.add(origin + ": duplicate cooling option '" + k + "'");
+                            badOption = true;
+                        } else {
+                            Double parsed = parseDouble(v, 0.0, 0.3, origin + ": cooling", errors);
+                            if (parsed == null) badOption = true;
+                            else {
+                                coolingOpt = parsed;
+                                hasCooling = true;
+                            }
+                        }
                     }
                     case "sensitivity", "foam_sensitivity" -> {
-                        Double parsed = parseDouble(v, 0.0, 2.0, origin + ": sensitivity", errors);
-                        if (parsed == null) badOption = true;
-                        else sensitivityOpt = parsed;
+                        if (hasSensitivity) {
+                            errors.add(origin + ": duplicate sensitivity option '" + k + "'");
+                            badOption = true;
+                        } else {
+                            Double parsed = parseDouble(v, 0.0, 2.0, origin + ": sensitivity", errors);
+                            if (parsed == null) badOption = true;
+                            else {
+                                sensitivityOpt = parsed;
+                                hasSensitivity = true;
+                            }
+                        }
                     }
                     case "priority" -> {
-                        Integer parsed = parseInt(v, -100000, 100000, origin + ": priority", errors);
-                        if (parsed == null) badOption = true;
-                        else priority = parsed;
+                        if (hasPriority) {
+                            errors.add(origin + ": duplicate priority option");
+                            badOption = true;
+                        } else {
+                            Integer parsed = parseInt(v, -100000, 100000, origin + ": priority", errors);
+                            if (parsed == null) badOption = true;
+                            else {
+                                priority = parsed;
+                                hasPriority = true;
+                            }
+                        }
                     }
                     case "override" -> {
-                        if ("true".equalsIgnoreCase(v)) override = true;
-                        else if ("false".equalsIgnoreCase(v)) override = false;
-                        else {
+                        if (hasOverride) {
+                            errors.add(origin + ": duplicate override option");
+                            badOption = true;
+                        } else if ("true".equalsIgnoreCase(v)) {
+                            override = true;
+                            hasOverride = true;
+                        } else if ("false".equalsIgnoreCase(v)) {
+                            override = false;
+                            hasOverride = true;
+                        } else {
                             errors.add(origin + ": override must be true or false (got '" + v + "')");
                             badOption = true;
                         }
@@ -135,7 +220,7 @@ public final class ConfigReagentMappings {
             }
             if (badOption) continue;
 
-            ResolvedPrep prep = resolvePreparation(prepSpec, baseReagents, baseWorkshop, origin, errors);
+            ResolvedPrep prep = resolvePreparation(prepSpec, activeReagents, activeWorkshop, disabledReagents, origin, errors);
             if (!prep.valid()) continue;
 
             double cooling = coolingOpt != null ? coolingOpt : prep.defaultCooling();
@@ -166,7 +251,7 @@ public final class ConfigReagentMappings {
             reagents.add(profile);
         }
 
-        return new Compiled(reagents, brews, workshop, errors, warnings);
+        return new Compiled(reagents, brews, workshop, errors, warnings, false);
     }
 
     @Nullable
@@ -200,8 +285,9 @@ public final class ConfigReagentMappings {
 
     private static ResolvedPrep resolvePreparation(
             @Nullable String spec,
-            List<ReagentProfile> baseReagents,
-            List<WorkshopProfile> baseWorkshop,
+            List<ReagentProfile> activeReagents,
+            List<WorkshopProfile> activeWorkshop,
+            Map<ResourceLocation, ReagentProfile> disabledReagents,
             String origin,
             List<String> errors) {
         if (spec == null || "none".equalsIgnoreCase(spec)) {
@@ -220,7 +306,7 @@ public final class ConfigReagentMappings {
         ResourceLocation ref = spec.indexOf(':') < 0 ? ImmersiveBrewing.id(spec) : ResourceLocation.tryParse(spec);
         ReagentProfile source = null;
         if (ref != null) {
-            for (ReagentProfile p : baseReagents) {
+            for (ReagentProfile p : activeReagents) {
                 if (p.id().equals(ref)) {
                     source = p;
                     break;
@@ -228,15 +314,27 @@ public final class ConfigReagentMappings {
             }
         }
         if (source == null) {
-            errors.add(origin + ": unknown preparation preset or reagent profile '" + spec + "'");
+            ReagentProfile disabled = ref != null && disabledReagents != null ? disabledReagents.get(ref) : null;
+            if (disabled != null) {
+                String suggestion = disabled.preparation() != null
+                        ? "use material preset '" + disabled.preparation().mode().serialized() + "' or re-enable its built-in compatibility"
+                        : "use 'none' or re-enable its built-in compatibility";
+                errors.add(origin + ": reagent profile '" + ref + "' is disabled by active compatibility switches (" + suggestion + ")");
+            } else {
+                errors.add(origin + ": unknown preparation preset or reagent profile '" + spec
+                        + "' (use crystalline, fibrous, soft, brittle, liquid, none, or an active reagent profile id)");
+            }
             return new ResolvedPrep(false, null, null, 0.06, 1.0);
         }
         WorkshopProfile.Preparation workshopPrep = null;
         if (source.preparation() != null) {
             WorkshopProfile best = null;
-            for (WorkshopProfile w : baseWorkshop) {
-                if (w.kind() == WorkshopProfile.Kind.PREPARATION && ref.equals(w.sourceProfile())
-                        && (best == null || w.priority() > best.priority())) {
+            for (WorkshopProfile w : activeWorkshop) {
+                if (w.kind() != WorkshopProfile.Kind.PREPARATION || !ref.equals(w.sourceProfile()) || w.preparation() == null) {
+                    continue;
+                }
+                if (best == null || w.priority() > best.priority()
+                        || (w.priority() == best.priority() && w.id().toString().compareTo(best.id().toString()) < 0)) {
                     best = w;
                 }
             }

@@ -3,6 +3,8 @@
     "apparatus_common": "immersive_brewing:block/apparatus_common",
     "station_kettle": "immersive_brewing:block/station_kettle",
     "station_alembic": "immersive_brewing:block/station_alembic",
+    "station_mortar": "immersive_brewing:block/station_mortar",
+    "station_rack": "immersive_brewing:block/station_rack",
     "ember_bed": "immersive_brewing:block/ember_bed",
     "brew_still": "immersive_brewing:block/brew_still",
     "brew_flow": "immersive_brewing:block/brew_flow",
@@ -12,6 +14,9 @@
     "apparatus_neutral": "immersive_brewing:block/apparatus_neutral",
     "apparatus_steel": "immersive_brewing:block/apparatus_steel",
     "apparatus_wood": "immersive_brewing:block/apparatus_wood",
+    "mortar_stone": "immersive_brewing:block/mortar_stone",
+    "mortar_pestle": "immersive_brewing:block/mortar_pestle",
+    "alembic_glass": "immersive_brewing:block/alembic_glass",
     "fx_bubble": "immersive_brewing:block/fx_bubble",
     "fx_ripple": "immersive_brewing:block/fx_ripple",
     "fx_foam": "immersive_brewing:block/fx_foam",
@@ -34,13 +39,7 @@
       ],
       "faces": {
         "north": {
-          "texture": "#apparatus_common",
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
+          "texture": "#apparatus_common"
         }
       }
     },
@@ -57,13 +56,7 @@
       ],
       "faces": {
         "north": {
-          "texture": "#station_kettle",
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
+          "texture": "#station_kettle"
         }
       }
     },
@@ -80,13 +73,7 @@
       ],
       "faces": {
         "north": {
-          "texture": "#station_alembic",
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
+          "texture": "#station_alembic"
         }
       }
     },
@@ -103,13 +90,7 @@
       ],
       "faces": {
         "north": {
-          "texture": "#ember_bed",
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
+          "texture": "#station_mortar"
         }
       }
     },
@@ -126,13 +107,7 @@
       ],
       "faces": {
         "north": {
-          "texture": "#brew_still",
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
+          "texture": "#station_rack"
         }
       }
     },
@@ -149,13 +124,7 @@
       ],
       "faces": {
         "north": {
-          "texture": "#brew_flow",
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
+          "texture": "#ember_bed"
         }
       }
     },
@@ -172,13 +141,7 @@
       ],
       "faces": {
         "north": {
-          "texture": "#fx_shadow",
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
+          "texture": "#brew_still"
         }
       }
     },
@@ -195,13 +158,7 @@
       ],
       "faces": {
         "north": {
-          "texture": "#apparatus_ceramic",
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
+          "texture": "#brew_flow"
         }
       }
     },
@@ -218,13 +175,7 @@
       ],
       "faces": {
         "north": {
-          "texture": "#apparatus_paper",
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
+          "texture": "#fx_shadow"
         }
       }
     },
@@ -241,13 +192,7 @@
       ],
       "faces": {
         "north": {
-          "texture": "#apparatus_neutral",
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
+          "texture": "#apparatus_ceramic"
         }
       }
     },
@@ -264,13 +209,7 @@
       ],
       "faces": {
         "north": {
-          "texture": "#apparatus_steel",
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
+          "texture": "#apparatus_paper"
         }
       }
     },
@@ -287,13 +226,7 @@
       ],
       "faces": {
         "north": {
-          "texture": "#apparatus_wood",
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
+          "texture": "#apparatus_neutral"
         }
       }
     },
@@ -310,13 +243,7 @@
       ],
       "faces": {
         "north": {
-          "texture": "#fx_bubble",
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
+          "texture": "#apparatus_steel"
         }
       }
     },
@@ -333,13 +260,7 @@
       ],
       "faces": {
         "north": {
-          "texture": "#fx_ripple",
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
+          "texture": "#apparatus_wood"
         }
       }
     },
@@ -356,13 +277,7 @@
       ],
       "faces": {
         "north": {
-          "texture": "#fx_foam",
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
+          "texture": "#mortar_stone"
         }
       }
     },
@@ -379,13 +294,7 @@
       ],
       "faces": {
         "north": {
-          "texture": "#fx_flame",
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
+          "texture": "#mortar_pestle"
         }
       }
     },
@@ -402,13 +311,7 @@
       ],
       "faces": {
         "north": {
-          "texture": "#fx_shard",
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
+          "texture": "#alembic_glass"
         }
       }
     },
@@ -425,13 +328,7 @@
       ],
       "faces": {
         "north": {
-          "texture": "#fx_flake",
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
+          "texture": "#fx_bubble"
         }
       }
     },
@@ -448,13 +345,92 @@
       ],
       "faces": {
         "north": {
-          "texture": "#fx_spark",
-          "uv": [
-            0,
-            0,
-            16,
-            16
-          ]
+          "texture": "#fx_ripple"
+        }
+      }
+    },
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        0
+      ],
+      "faces": {
+        "north": {
+          "texture": "#fx_foam"
+        }
+      }
+    },
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        0
+      ],
+      "faces": {
+        "north": {
+          "texture": "#fx_flame"
+        }
+      }
+    },
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        0
+      ],
+      "faces": {
+        "north": {
+          "texture": "#fx_shard"
+        }
+      }
+    },
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        0
+      ],
+      "faces": {
+        "north": {
+          "texture": "#fx_flake"
+        }
+      }
+    },
+    {
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        16,
+        0
+      ],
+      "faces": {
+        "north": {
+          "texture": "#fx_spark"
         }
       }
     }

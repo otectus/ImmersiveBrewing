@@ -63,15 +63,7 @@ public class ApothecaryRackMenu extends AbstractContainerMenu {
             return ghost.isEmpty() ? rack.setFilter(slot, ItemStack.EMPTY)
                     : CarrierContents.accepts(ghost) && rack.setFilter(slot, ghost);
         }
-        if (id == PACK_BUTTON) {
-            for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
-                ItemStack carrier = player.getInventory().getItem(i);
-                if (carrier.getItem() instanceof BatchCarrierItem) {
-                    rack.exchangeWithCarrier(player, carrier);
-                    return true;
-                }
-            }
-        }
+        // Protocol 10 (§3.6): reject legacy PACK_BUTTON (10); menu transfers go through RackTransferC2S preview/commit.
         return false;
     }
 

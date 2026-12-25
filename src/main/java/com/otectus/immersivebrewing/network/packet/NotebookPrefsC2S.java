@@ -2,6 +2,8 @@ package com.otectus.immersivebrewing.network.packet;
 
 import com.otectus.immersivebrewing.ImmersiveBrewing;
 import com.otectus.immersivebrewing.guide.PlayerGuide;
+import com.otectus.immersivebrewing.network.DisplayStacks;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -9,8 +11,12 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-/** Bounded Notebook preferences and journal actions. Recipe selections remain hints and are re-resolved by the server. */
-public record NotebookPrefsC2S(Action action, String key, ItemStack display, int value) implements CustomPacketPayload {
+/**
+ * Bounded Notebook preferences, journal and practice requests (Protocol 10 §3.6). Carries an optional nonnegative
+ * request ID and bounded assist offsets (time 0..50, band 0..25 hundredths above 1.00).
+ */
+public record NotebookPrefsC2S(Action action, String key, ItemStack display, int value, int request,
+                               int assistTimeHundredths, int assistBandHundredths) implements CustomPacketPayload {
     public static final CustomPacketPayload.Type<NotebookPrefsC2S> TYPE =
             new CustomPacketPayload.Type<>(ImmersiveBrewing.id("notebook_prefs_c2s"));
     public static final StreamCodec<RegistryFriendlyByteBuf, NotebookPrefsC2S> STREAM_CODEC =
@@ -23,21 +29,53 @@ public record NotebookPrefsC2S(Action action, String key, ItemStack display, int
         PRACTICE_KIND
     }
 
+    public NotebookPrefsC2S {
+        if (key == null || key.length() > PlayerGuide.MAX_KEY) throw new IllegalArgumentException("notebook key bounds");
+        if (request < 0) throw new IllegalArgumentException("notebook request < 0");
+        if (assistTimeHundredths < 0 || assistTimeHundredths > WorkshopIntentC2S.MAX_ASSIST_TIME
+                || assistBandHundredths < 0 || assistBandHundredths > WorkshopIntentC2S.MAX_ASSIST_BAND) {
+            throw new IllegalArgumentException("notebook assist bounds");
+        }
+        display = DisplayStacks.boundDisplayStack(display);
+    }
+
+    public NotebookPrefsC2S(Action action, String key, ItemStack display, int value) {
+        this(action, key, display, value, 0, 0, 0);
+    }
+
     @Override
     public Type<? extends CustomPacketPayload> type() {
         return TYPE;
     }
 
-    public void encode(RegistryFriendlyByteBuf buf) {
-        buf.writeEnum(action);
-        buf.writeUtf(key, PlayerGuide.MAX_KEY);
-        ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, display);
-        buf.writeVarInt(value);
+    public double requestedAssistTime() {
+        return 1.0 + assistTimeHundredths / 100.0;
     }
 
-    public static NotebookPrefsC2S decode(RegistryFriendlyByteBuf buf) {
-        return new NotebookPrefsC2S(buf.readEnum(Action.class), buf.readUtf(PlayerGuide.MAX_KEY),
-                ItemStack.OPTIONAL_STREAM_CODEC.decode(buf), buf.readVarInt());
+    public double requestedAssistBand() {
+        return 1.0 + assistBandHundredths / 100.0;
+    }
+
+    public void encode(FriendlyByteBuf buf) {
+        buf.writeEnum(action);
+        buf.writeUtf(key, PlayerGuide.MAX_KEY);
+        DisplayStacks.writeDisplay(buf, display);
+        buf.writeVarInt(value);
+        buf.writeVarInt(request);
+        buf.writeByte(assistTimeHundredths);
+        buf.writeByte(assistBandHundredths);
+    }
+
+    public static NotebookPrefsC2S decode(FriendlyByteBuf buf) {
+        Action action = buf.readEnum(Action.class);
+        String key = buf.readUtf(PlayerGuide.MAX_KEY);
+        int start = buf.readerIndex();
+        ItemStack display = DisplayStacks.readDisplay(buf);
+        if (buf.readerIndex() - start > DisplayStacks.MAX_STACK_BYTES) {
+            throw new IllegalArgumentException("notebook display stack exceeds 4 KiB");
+        }
+        return new NotebookPrefsC2S(action, key, display, buf.readVarInt(), buf.readVarInt(),
+                buf.readUnsignedByte(), buf.readUnsignedByte());
     }
 
     public void handle(IPayloadContext ctx) {

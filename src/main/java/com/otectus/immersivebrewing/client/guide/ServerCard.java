@@ -41,35 +41,44 @@ public class ServerCard extends NotebookCard {
 
     @Override
     protected void draw(GuiGraphics g, IComponentRenderContext context, float partialTick, int mouseX, int mouseY) {
-        boolean live = ServerConfig.SPEC.isLoaded();
+        boolean polReady = com.otectus.immersivebrewing.config.EffectivePolicy.clientReady();
+        var pol = polReady ? com.otectus.immersivebrewing.config.EffectivePolicy.client() : null;
+        boolean live = polReady || ServerConfig.SPEC.isLoaded();
         String t = topic == null ? "" : topic;
         int top;
         switch (t) {
             case "alembic" -> {
                 top = header(g, context, Component.translatable("book.immersive_brewing.card.alembic"), y);
-                top = line(g, context, Component.translatable("book.immersive_brewing.card.alembic.allowed", yesNo(ServerConfig.get(ServerConfig.ALLOW_PURIFICATION))), top);
-                top = line(g, context, Component.translatable("book.immersive_brewing.card.alembic.cap", ServerConfig.get(ServerConfig.PURIFICATION_QUALITY_CAP)), top);
-                top = line(g, context, Component.translatable("book.immersive_brewing.card.alembic.times", ServerConfig.get(ServerConfig.MAX_PURIFICATIONS_PER_LINEAGE)), top);
-                top = line(g, context, Component.translatable("book.immersive_brewing.card.alembic.reclaim", yesNo(ServerConfig.get(ServerConfig.ALLOW_RECLAMATION))), top);
+                top = line(g, context, Component.translatable("book.immersive_brewing.card.alembic.allowed",
+                        yesNo(pol != null ? pol.allowPurification() : ServerConfig.get(ServerConfig.ALLOW_PURIFICATION))), top);
+                top = line(g, context, Component.translatable("book.immersive_brewing.card.alembic.cap",
+                        pol != null ? pol.purificationQualityCap() : ServerConfig.get(ServerConfig.PURIFICATION_QUALITY_CAP)), top);
+                top = line(g, context, Component.translatable("book.immersive_brewing.card.alembic.times",
+                        pol != null ? pol.maxPurificationsPerLineage() : ServerConfig.get(ServerConfig.MAX_PURIFICATIONS_PER_LINEAGE)), top);
+                top = line(g, context, Component.translatable("book.immersive_brewing.card.alembic.reclaim",
+                        yesNo(pol != null ? pol.allowReclamation() : ServerConfig.get(ServerConfig.ALLOW_RECLAMATION))), top);
             }
             case "attendance" -> {
                 top = header(g, context, Component.translatable("book.immersive_brewing.card.attendance"), y);
                 top = line(g, context, Component.translatable("book.immersive_brewing.card.attendance.range",
-                        String.format(Locale.ROOT, "%.0f", ServerConfig.get(ServerConfig.PARTICIPANT_RANGE))), top);
+                        String.format(Locale.ROOT, "%.0f", pol != null ? pol.participantRange() : ServerConfig.get(ServerConfig.PARTICIPANT_RANGE))), top);
                 top = line(g, context, Component.translatable("book.immersive_brewing.card.attendance.station",
-                        String.format(Locale.ROOT, "%.0f", ServerConfig.get(ServerConfig.MAX_STATION_DISTANCE))), top);
+                        String.format(Locale.ROOT, "%.0f", pol != null ? pol.maxStationDistance() : ServerConfig.get(ServerConfig.MAX_STATION_DISTANCE))), top);
             }
             case "mode" -> {
                 top = header(g, context, Component.translatable("book.immersive_brewing.card.mode"), y);
-                top = line(g, context, Component.translatable("notebook.immersive_brewing.mode." + ServerConfig.brewingMode().name().toLowerCase(Locale.ROOT)), top);
-                top = line(g, context, Component.translatable("book.immersive_brewing.card.mode.modifiers", yesNo(ServerConfig.get(ServerConfig.REPLACE_MODIFIERS))), top);
+                var mode = pol != null ? pol.brewingMode() : ServerConfig.brewingMode();
+                top = line(g, context, Component.translatable("notebook.immersive_brewing.mode." + mode.name().toLowerCase(Locale.ROOT)), top);
+                top = line(g, context, Component.translatable("book.immersive_brewing.card.mode.modifiers",
+                        yesNo(pol != null ? pol.replaceModifiers() : ServerConfig.get(ServerConfig.REPLACE_MODIFIERS))), top);
             }
             case "quality" -> {
                 top = header(g, context, Component.translatable("book.immersive_brewing.card.quality"), y);
                 top = line(g, context, Component.translatable("book.immersive_brewing.card.quality.duration",
-                        String.format(Locale.ROOT, "%.2f", ServerConfig.get(ServerConfig.QUALITY_DURATION_MIN)),
-                        String.format(Locale.ROOT, "%.2f", ServerConfig.get(ServerConfig.QUALITY_DURATION_MAX))), top);
-                top = line(g, context, Component.translatable("book.immersive_brewing.card.quality.drink", yesNo(ServerConfig.get(ServerConfig.QUALITY_AFFECTS_DRINK_TIME))), top);
+                        String.format(Locale.ROOT, "%.2f", pol != null ? pol.qualityDurationMin() : ServerConfig.get(ServerConfig.QUALITY_DURATION_MIN)),
+                        String.format(Locale.ROOT, "%.2f", pol != null ? pol.qualityDurationMax() : ServerConfig.get(ServerConfig.QUALITY_DURATION_MAX))), top);
+                top = line(g, context, Component.translatable("book.immersive_brewing.card.quality.drink",
+                        yesNo(pol != null ? pol.qualityAffectsDrinkTime() : ServerConfig.get(ServerConfig.QUALITY_AFFECTS_DRINK_TIME))), top);
             }
             default -> {
                 top = header(g, context, Component.translatable("book.immersive_brewing.card.mods"), y);

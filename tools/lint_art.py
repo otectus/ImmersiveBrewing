@@ -25,6 +25,9 @@ from pathlib import Path
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+import art_ownership  # noqa: E402
+
 ASSETS = ROOT / "src/main/resources/assets/immersive_brewing"
 RENDER_DIR = ROOT / "src/main/java/com/otectus/immersivebrewing/client/render"
 BREWING_RIGS_JAVA = ROOT / "src/main/java/com/otectus/immersivebrewing/client/presentation/geo/BrewingRigs.java"
@@ -67,6 +70,7 @@ MODEL_BUDGETS = {
     "brewers_kettle.json": 48,
     "brewers_kettle_lit.json": 48,
     "apothecary_mortar.json": 24,
+    "apothecary_mortar_item.json": 24,
     "apothecary_rack.json": 28,
 }
 GLASS_BODY_RGB = (0xCF, 0xE6, 0xE6)
@@ -197,6 +201,7 @@ def check_block_model(path: Path, assets_root: Path = ASSETS) -> list[str]:
                 findings.append(f"[texture-ref] {rel(path)} element[{idx}].{fname}: missing PNG for {ref}")
                 continue
             if "uv" not in face:
+                findings.append(f"[uv-missing] {rel(path)} element[{idx}].{fname}: missing explicit uv bounds")
                 continue
             u0, v0, u1, v1 = face["uv"]
             tw, th = tsize
@@ -255,7 +260,11 @@ def check_alembic_combined_budget(models_dir: Path) -> list[str]:
     return []
 
 
-def check_rig_contracts(assets_root: Path = ASSETS, brewing_rigs_java: Path = BREWING_RIGS_JAVA) -> list[str]:
+def check_rig_contracts(
+    assets_root: Path = ASSETS,
+    brewing_rigs_java: Path = BREWING_RIGS_JAVA,
+    only_rigs: set[str] | None = None,
+) -> list[str]:
     findings: list[str] = []
     text = brewing_rigs_java.read_text()
     bone_map = {
@@ -273,6 +282,8 @@ def check_rig_contracts(assets_root: Path = ASSETS, brewing_rigs_java: Path = BR
         "RACK": "apothecary_rack",
     }
     for const, rig_name in bone_map.items():
+        if only_rigs is not None and rig_name not in only_rigs:
+            continue
         m = re.search(rf'{const}\s*=\s*\{{([^}}]+)\}}', text)
         if not m:
             findings.append(f"[rig-contract] {const} not found in BrewingRigs.java")
@@ -289,6 +300,8 @@ def check_rig_contracts(assets_root: Path = ASSETS, brewing_rigs_java: Path = BR
 
     clip_cache: dict[str, set[str]] = {}
     for rig_name in rig_const_to_file.values():
+        if only_rigs is not None and rig_name not in only_rigs:
+            continue
         anim_path = assets_root / "animations" / f"{rig_name}.animation.json"
         if anim_path.is_file():
             clip_cache[rig_name] = set(json.loads(anim_path.read_text()).get("animations", {}).keys())
@@ -298,6 +311,8 @@ def check_rig_contracts(assets_root: Path = ASSETS, brewing_rigs_java: Path = BR
 
     for m in re.finditer(r'(KETTLE|MORTAR_TOOLS|MORTAR_STATION|ALEMBIC|RACK)\.animations\(\),\s*"([a-z0-9_]+)"', text):
         rig_name = rig_const_to_file[m.group(1)]
+        if only_rigs is not None and rig_name not in only_rigs:
+            continue
         clip = m.group(2)
         if clip.endswith("_"):
             for i in range(6):
@@ -380,26 +395,42 @@ def rel(p: Path) -> str:
 
 def run_lint(only_authored: bool = False) -> list[str]:
     findings: list[str] = []
+    try:
+        manifest = art_ownership.load_manifest(MANIFEST_PATH, root=ROOT)
+    except art_ownership.OwnershipError as exc:
+        findings.append(f"[manifest] {exc}")
+        manifest = {}
+
     if only_authored:
-        manifest = json.loads(MANIFEST_PATH.read_text())
+        authored_rigs: set[str] = set()
+        authored_models: set[str] = set()
+        authored_tex_paths: list[Path] = []
         for t in manifest.get("textures", []):
             p = ROOT / t
             if not p.is_file():
                 findings.append(f"[missing] {t}")
             else:
                 findings.extend(check_texture_palette(p))
+                authored_tex_paths.append(p)
         for m in manifest.get("models", []):
             p = ROOT / m
+            authored_models.add(p.name)
             if not p.is_file():
                 findings.append(f"[missing] {m}")
             else:
                 findings.extend(check_block_model(p))
         for r in manifest.get("rigs", []):
             p = ROOT / r
+            if p.name.endswith(".geo.json"):
+                authored_rigs.add(p.name[:-len(".geo.json")])
             if not p.is_file():
                 findings.append(f"[missing] {r}")
             else:
                 findings.extend(check_geo_model(p))
+        for a in manifest.get("animations", []):
+            p = ROOT / a
+            if not p.is_file():
+                findings.append(f"[missing] {a}")
         for pj in manifest.get("particles", []):
             p = ROOT / pj
             if not p.is_file():
@@ -412,6 +443,18 @@ def run_lint(only_authored: bool = False) -> list[str]:
                 findings.append(f"[missing] {jf}")
             else:
                 findings.extend(check_no_hex_literals(p))
+        for prot in manifest.get("protected", []):
+            if not (ROOT / prot).is_file():
+                findings.append(f"[missing] {prot}")
+        # Cross-file checks also apply in authored mode for applicable assets (§5.3 item 5).
+        if "alembic.json" in authored_models or "alembic_glass.json" in authored_models:
+            findings.extend(check_alembic_combined_budget(ASSETS / "models/block"))
+        if authored_rigs:
+            findings.extend(check_rig_contracts(only_rigs=authored_rigs))
+        refs = collect_referenced_textures()
+        for p in authored_tex_paths:
+            if p.parent.name in ("block", "item", "rig") and p not in refs and not p.stem.startswith("fx_") and not p.stem.startswith("motif_"):
+                findings.append(f"[orphan-texture] {rel(p)} is not referenced by models, particles, or Java")
         return findings
 
     # Full repo lint

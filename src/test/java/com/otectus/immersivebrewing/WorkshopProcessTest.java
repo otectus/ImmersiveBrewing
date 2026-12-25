@@ -6,11 +6,16 @@ import com.otectus.immersivebrewing.workshop.Effort;
 import com.otectus.immersivebrewing.workshop.KettleProcess;
 import com.otectus.immersivebrewing.workshop.MortarProcess;
 import com.otectus.immersivebrewing.workshop.ReactionFamily;
+import com.otectus.immersivebrewing.workshop.ReactionFamilyDefinition;
 import com.otectus.immersivebrewing.workshop.ToolTrack;
 import com.otectus.immersivebrewing.workshop.WorkshopParts;
+import com.otectus.immersivebrewing.workshop.WorkshopProfile;
+import com.otectus.immersivebrewing.workshop.WorkshopProfiles;
+import com.otectus.immersivebrewing.workshop.WorkshopTuning;
 import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -281,5 +286,125 @@ class WorkshopProcessTest {
         assertTrue(p.untouched(), "an unclamped, unlit still made progress");
         assertFalse(p.finished());
         assertEquals(0, p.thermal(), 1e-9);
+    }
+
+    // ---- Phase 3: WorkshopTuning differential checks (§4.4, §9.3) ----
+
+    @Test
+    void workshopTuningKettleBudgetBandsAndRestLossMatchSpec() {
+        // Nonfinite assist inputs are rejected; disabled assisted controls return 1.0/1.0.
+        assertEquals(WorkshopTuning.Assist.NONE, WorkshopTuning.clampAssist(false, 1.5, 1.25, 1.5, 1.25));
+        assertEquals(WorkshopTuning.Assist.NONE, WorkshopTuning.clampAssist(true, Double.NaN, Double.POSITIVE_INFINITY, 1.5, 1.25));
+        var approved = WorkshopTuning.clampAssist(true, 2.0, 2.0, 1.5, 1.25);
+        assertEquals(1.5, approved.time(), 1e-9);
+        assertEquals(1.25, approved.band(), 1e-9);
+
+        // 8-step recipe under 20s reaction budget hits the 3s floor -> 24 nominal seconds before help.
+        var spec = new WorkshopProfiles.BrewingSpec(
+                ReactionFamilyDefinition.GENERIC, 0.45, 0.65, 0.30, 0.80, 1.0, 12.0, 4.0);
+        double[] cooling = new double[8], kick = new double[8];
+        java.util.Arrays.fill(cooling, 0.05);
+        java.util.Arrays.fill(kick, 0.15);
+        var budgetParams = new WorkshopTuning.KettleParams(true, 20, 1.0, 1.5, 1.2, 0.16, 0.30, 0.5);
+        var budgetSetup = WorkshopTuning.kettleSetup(spec, cooling, kick, "test:eight", 1, budgetParams, WorkshopTuning.Assist.NONE);
+        assertEquals(3.0, budgetSetup.stepSeconds(), 1e-9, "3s floor wins for 20s / 8 steps");
+        assertEquals(24, WorkshopTuning.nominalKettleSeconds(budgetSetup), "UI reports 24 nominal seconds");
+        assertEquals(6.0, budgetSetup.restSeconds(), 1e-9, "rest scaled by 1.5x");
+        // Band scaled by 1.2 around midpoint 0.55: half 0.10*1.2 = 0.12 -> [0.43, 0.67].
+        assertEquals(0.43, budgetSetup.idealLow(), 1e-9);
+        assertEquals(0.67, budgetSetup.idealHigh(), 1e-9);
+        assertEquals(0.25, budgetSetup.workLow(), 1e-9);
+        assertEquals(0.85, budgetSetup.workHigh(), 1e-9);
+
+        // Approved time stretches the capped step after budget: 3.0 * 1.5 = 4.5s.
+        var assistedSetup = WorkshopTuning.kettleSetup(spec, cooling, kick, "test:eight", 1, budgetParams, approved);
+        assertEquals(4.5, assistedSetup.stepSeconds(), 1e-9);
+
+        // Rest decay differential check (§9.3): starting near 0.80 rest progress, 20 disturbed ticks leave
+        // max(0, 0.80 - restLossPerSecond) for 0.0 -> 0.80, 0.5 -> 0.30, 1.0 -> 0.0.
+        for (double[] pair : new double[][] {{0.0, 0.80}, {0.5, 0.30}, {1.0, 0.0}}) {
+            double loss = pair[0];
+            double expectedRest = pair[1];
+            var restParams = new WorkshopTuning.KettleParams(false, 90, 1.0, 1.0, 1.0, 0.12, 0.25, loss);
+            var s1 = WorkshopTuning.kettleSetup(spec, new double[] {0.05}, new double[] {0.05}, "test:rest", 1,
+                    new WorkshopTuning.KettleParams(false, 90, 1.0, 1.0, 1.0, 0.12, 0.25, loss), WorkshopTuning.Assist.NONE);
+            // Use 5s restSeconds so 4.0s calm = exact 0.80 rest progress.
+            var exactSetup = new KettleProcess.Setup(ReactionFamilyDefinition.GENERIC, 0.45, 0.65, 0.30, 0.80, 1.0,
+                    3.0, 5.0, new double[] {0.05}, new double[] {0.05}, "test:rest", 1, 0.12, 0.25, loss);
+            KettleProcess kp = KettleProcess.begin(exactSetup, new int[] {0}, null);
+            kp.pour(0);
+            kp.setBurner(4);
+            for (int t = 0; t < 120; t++) kp.tick(0, 0);
+            kp.dose(0);
+            for (int t = 0; t < 400 && kp.stage() == KettleProcess.Stage.REACTING; t++) kp.tick(0.5, 0.6);
+            assertEquals(KettleProcess.Stage.RESTING, kp.stage());
+            kp.setBurner(0);
+            // Calm down completely first, then accumulate rest to 0.80.
+            for (int t = 0; t < 200 && kp.restProgress() < 0.80 - 1e-6; t++) kp.tick(0, 0);
+            double beforeDisturb = kp.restProgress();
+            assertEquals(0.80, beforeDisturb, 0.015, "reached ~0.80 rest");
+            // Disturb for 20 ticks (1 second) via burner = 8.
+            kp.setBurner(8);
+            for (int t = 0; t < 20; t++) kp.tick(0, 0);
+            assertEquals(Math.max(0.0, beforeDisturb - loss), kp.restProgress(), 0.02, "rest decay for loss=" + loss);
+        }
+    }
+
+    @Test
+    void workshopTuningMortarScalingAndPenaltyMultiplierMatchSpec() {
+        var prep = new WorkshopProfiles.Resolved<>(
+                new WorkshopProfile.Preparation(PreparationMode.CRYSTALLINE, List.of("press", "grind", "fold"),
+                        1.0, 0.05, 0.40, 0.80, 0.62, 0.78, 0.82),
+                "test:prep", false);
+        var halfWork = WorkshopTuning.mortarSetup(prep, 1, 1, new WorkshopTuning.MortarParams(2.0, 1.0), new WorkshopTuning.Assist(1.25, 1.2));
+        // workScale = 1.0 / (2.0 * 1.25) = 0.40; useful [0.40, 0.80] around 0.60 * 1.2 -> [0.36, 0.84].
+        assertEquals(0.40, halfWork.workScale(), 1e-9);
+        assertEquals(0.36, halfWork.usefulLow(), 1e-9);
+        assertEquals(0.84, halfWork.usefulHigh(), 1e-9);
+
+        // Penalty multiplier 0 removes the three restraint penalty terms only; 2.0 doubles them clamped [0,1].
+        var noPen = WorkshopTuning.mortarSetup(prep, 1, 1, new WorkshopTuning.MortarParams(1.0, 0.0), WorkshopTuning.Assist.NONE);
+        var dblPen = WorkshopTuning.mortarSetup(prep, 1, 1, new WorkshopTuning.MortarParams(1.0, 2.0), WorkshopTuning.Assist.NONE);
+        MortarProcess m0 = MortarProcess.begin(noPen, null);
+        MortarProcess m2 = MortarProcess.begin(dblPen, null);
+        for (int t = 0; t < 220; t++) {
+            m0.grind(2.0, 0, 0, Effort.FIRM.value);
+            m2.grind(2.0, 0, 0, Effort.FIRM.value);
+            m0.tick();
+            m2.tick();
+        }
+        assertEquals(1.0, m0.evaluate().restraint(), 1e-9, "zero penalty removes restraint losses");
+        assertTrue(m2.evaluate().restraint() < 0.8, "2x penalty reduces restraint: " + m2.evaluate().restraint());
+    }
+
+    @Test
+    void workshopTuningAlembicTimeTransitionImpurityYieldAndReclaimMatchSpec() {
+        var prof = new WorkshopProfiles.Resolved<>(new WorkshopProfile.Distillation(0.20, 0.78, 27.0), "test:still", false);
+        var halfTime = WorkshopTuning.alembicSetup(1, 3, 2, 70, 50, 250, prof,
+                new WorkshopTuning.AlembicParams(0.5, 0.05, 2.0, 1, 0.5), new WorkshopTuning.Assist(1.0, 1.25));
+        assertEquals(13.5, halfTime.runSeconds(), 1e-9);
+        assertEquals(1, halfTime.yield(), "maxYieldPerGroup=1 caps 3->2 to 3->1");
+        assertEquals(0.05, halfTime.transitionWidth(), 1e-9);
+        assertEquals(2.0, halfTime.impurityPenalty(), 1e-9);
+        assertEquals(0.575, halfTime.thermalLow(), 1e-9);
+        assertEquals(0.825, halfTime.thermalHigh(), 1e-9);
+        assertEquals(-0.10, halfTime.coolantLow(), 1e-9);
+        assertEquals(0.40, halfTime.coolantHigh(), 1e-9);
+
+        assertEquals(2, WorkshopTuning.effectiveYield(2, 3, 5), "ceiling 5 never increases recipe yield");
+        assertEquals(1, WorkshopTuning.effectiveYield(3, 2, 5), "groupSize - 1 ceiling enforced");
+        assertEquals(100, WorkshopTuning.reclaimTicks(200, 0.5));
+        assertEquals(400, WorkshopTuning.reclaimTicks(200, 2.0));
+        assertEquals(20, WorkshopTuning.reclaimTicks(20, 0.5));
+        assertEquals(1200, WorkshopTuning.reclaimTicks(1000, 2.0));
+
+        // Transition width applies identically in heartShare and condensate.
+        AlembicProcess ap = AlembicProcess.begin(halfTime, null);
+        // headsEnd=0.20, tr=0.05 -> [0.15, 0.25] is CLEARING (0.5 share), [0.25, 0.73] is CLEAR (1.0).
+        assertEquals(0.0, ap.heartShare(0.10, 0.14), 1e-9);
+        assertEquals(0.5, ap.heartShare(0.16, 0.20), 1e-9);
+        assertEquals(1.0, ap.heartShare(0.30, 0.40), 1e-9);
+        assertEquals(0.5, ap.heartShare(0.74, 0.80), 1e-9);
+        assertEquals(0.0, ap.heartShare(0.84, 0.90), 1e-9);
     }
 }

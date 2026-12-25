@@ -90,7 +90,7 @@ final class BrewingCategory implements IRecipeCategory<InfusionRecipe> {
             PlanStep step = recipe.steps().get(i);
             builder.addSlot(RecipeIngredientRole.INPUT, 28 + i % 4 * 24, 14 + i / 4 * 30 + (recipe.steps().size() <= 4 ? 15 : 0))
                     .addIngredients(step.reagent()).setStandardSlotBackground()
-                    .addTooltipCallback((slot, tooltip) -> tooltip.add(Component.translatable("phase.immersive_brewing." + step.phase().serialized())));
+                    .addRichTooltipCallback((slot, tooltip) -> tooltip.add(Component.translatable("phase.immersive_brewing." + step.phase().serialized())));
         }
         List<ItemStack> outputs = new ArrayList<>();
         for (ItemStack i : inputs) outputs.add(recipe.expectedOutput().stack(PotionContentsService.potionHolder(i).orElse(null)));
@@ -107,14 +107,20 @@ final class BrewingCategory implements IRecipeCategory<InfusionRecipe> {
                     4 + i / 4 * 30 + (recipe.steps().size() <= 4 ? 15 : 0), 0xFF555555, false);
         }
         JeiDraw.arrow(g, Math.min(130, 36 + Math.min(4, recipe.steps().size()) * 24), 32);
-        int y = 68 + Ui.wrapped(g, Component.translatable("jei.immersive_brewing.brewing.fuel", recipe.steps().size(), recipe.maxServings()),
+        int maxServings = com.otectus.immersivebrewing.config.EffectivePolicy.clientReady()
+                ? Math.min(recipe.maxServings(), com.otectus.immersivebrewing.config.EffectivePolicy.client().maxBatchServings())
+                : recipe.maxServings();
+        int y = 68 + Ui.wrapped(g, Component.translatable("jei.immersive_brewing.brewing.fuel", recipe.steps().size(), maxServings),
                 2, 66, WIDTH - 4, 0xFF404040);
         ResourceLocation id = recipeIds.get(recipe);
         PlanIndex.Status status = id == null ? PlanIndex.Status.SUPPORTED : statuses.getOrDefault(id, PlanIndex.Status.SUPPORTED);
         ItemStack example = recipe.expectedOutput().stack(PotionContentsService.potionHolder(recipe.input().stack(null)).orElse(null));
+        boolean customItemOutput = com.otectus.immersivebrewing.recipe.adapter.DatapackOutputAdapter.ID.equals(recipe.adapter())
+                && !PotionContentsService.effectsSupported(example);
         boolean scales = PotionContentsService.durationCanScale(example,
                 com.otectus.immersivebrewing.data.BrewingDefinitions.client());
         Component quality = Component.translatable(recipe.generic() ? "jei.immersive_brewing.brewing.container"
+                : customItemOutput ? "jei.immersive_brewing.brewing.item_output"
                 : status == PlanIndex.Status.METADATA_ONLY || !scales ? "jei.immersive_brewing.brewing.recorded" : "jei.immersive_brewing.brewing.quality");
         Ui.wrapped(g, quality, 2, y, WIDTH - 4, 0xFF404040);
     }
