@@ -1,5 +1,5 @@
 Immersive Brewing coverage report
-Generated 2026-12-21T02:42:56.390418309Z
+Generated 2026-12-25T13:48:44.107330135Z
 Mode: COEXIST
 Tipped-arrow override active: true
 
@@ -15,13 +15,13 @@ Loaded mods:
   patchouli 1.20.1-85-FORGE
   playeranimator 1.0.2-rc1+1.20
   ponder 1.0.91
-  potionsmaster 0.6.0
-  rpg_potions 1.1.3
 
 Adapters:
   immersive_brewing:forge_registry v1 priority 0
+  immersive_brewing:datapack_output v1 priority -100
 
-Brewing data generation 19: 83 reagent profiles, 14 brew profiles, 5 effect policies, 13 reaction families
+Brewing data generation 19: 51 reagent profiles, 14 brew profiles, 3 effect policies, 13 reaction families, 1 kettle outputs
+  kettle output ib_test:xp_bottle_from_prismarine: minecraft:potion -> minecraft:experience_bottle (neutral, remainder 2x immersive_brewing:spent_alchemical_salt)
   reaction family immersive_brewing:arcane_resonance: preset aligning_glints, posture -1, name "Arcane Resonance"
   reaction family immersive_brewing:crystalline_bloom: preset dense_sediment, posture 1, name "Crystalline Bloom"
   reaction family immersive_brewing:viscous_ichor: preset magma_streaks, posture 1, name "Viscous Ichor"
@@ -29,6 +29,8 @@ Brewing data generation 19: 83 reagent profiles, 14 brew profiles, 5 effect poli
   error: reagent_profiles ib_test:inverted_endpoint: endpoint: low 0.9 is above high 0.2
   error: workshop_profiles ib_test:bad_overwork: work.overwork_starts: must be above the endpoint's high end 0.8
   error: data/ib_test/immersive_brewing/workshop_profiles/unknown_target.json: target: unknown brew profile ib_test:no_such_profile
+  error: data/ib_test/immersive_brewing/kettle_outputs/rejected_shulker.json: result.item: rejected privileged, container, or unsafe item minecraft:shulker_box
+  error: data/ib_test/immersive_brewing/kettle_outputs/rejected_spawn_egg.json: result.item: rejected privileged, container, or unsafe item minecraft:zombie_spawn_egg
   warning: data/ib_test/immersive_brewing/reagent_profiles/hide_tie_b.json: selector and priority conflict with ib_test:hide_tie_a; lowest id wins
 Workshop profiles: 27 active (13 preparation, 13 brewing, 1 distillation); reagent and brew profiles without one use the translated fallback
   brewing immersive_brewing:aligning_glints: immersive_brewing:aligning_glints via immersive_brewing:brewing/aligning_glints
@@ -46,26 +48,27 @@ Workshop profiles: 27 active (13 preparation, 13 brewing, 1 distillation); reage
   brewing immersive_brewing:viscous_ichor: immersive_brewing:viscous_ichor ("Viscous Ichor") via immersive_brewing:brewing/viscous_ichor
   brewing immersive_brewing:volatile_spores: immersive_brewing:volatile_spores ("Volatile Spores") via immersive_brewing:brewing/volatile_spores
 
-Infusion recipes: {SUPPORTED=351, EXCLUDED=3, UNSUPPORTED=2}
+Infusion recipes: {SUPPORTED=319, METADATA_ONLY=1, EXCLUDED=3, UNSUPPORTED=2}
 Catalog 6386325222618244596: 1 supported destinations, 1 alternative routes, 0 omitted alternatives; 4 candidate inspections; destination traversal finished
 Catalog -5023987108493716149: 2 supported destinations, 2 alternative routes, 0 omitted alternatives; 6 candidate inspections; destination traversal finished
 Catalog 5961289013216347459: 1 supported destinations, 1 alternative routes, 0 omitted alternatives; 4 candidate inspections; destination traversal finished
 Catalog -6925329610315834330: 0 supported destinations, 0 alternative routes, 0 omitted alternatives; 2 candidate inspections; destination traversal finished
 Catalog 6499666021994606061: 15 supported destinations, 15 alternative routes, 0 omitted alternatives; 32 candidate inspections; search incomplete
-Catalog -899099453173701786: 475 supported destinations, 731 alternative routes, 12 omitted alternatives; 1536 candidate inspections; search incomplete
+Catalog -899099453173701786: 359 supported destinations, 396 alternative routes, 12 omitted alternatives; 800 candidate inspections; search incomplete
 Catalog -7068640016886469643: 11 supported destinations, 11 alternative routes, 0 omitted alternatives; 32 candidate inspections; search incomplete
   unsupported ib_test:infusion/wrong_result: plan.immersive_brewing.unsupported.result_differs minecraft:potion{Potion:"minecraft:swiftness"}
+  metadata_only ib_test:infusion/xp_bottle_from_prismarine: plan.immersive_brewing.metadata_only
   unsupported immersive_brewing:compat/apothecary/potion/awkward__magma_block: plan.immersive_brewing.unsupported.result_differs minecraft:potion{Potion:"morepotions:fire_potion"}
   excluded immersive_brewing:infusion/lingering_potion/awkward__phantom_membrane: plan.immersive_brewing.excluded.item
   excluded immersive_brewing:infusion/potion/awkward__phantom_membrane: plan.immersive_brewing.excluded.item
   excluded immersive_brewing:infusion/splash_potion/awkward__phantom_membrane: plan.immersive_brewing.excluded.item
 
-Optional potion mods (packaged data under compat/, origin-aware filtering; 35 integrations):
-  enableBuiltInCompat=true, disabledCompatMods=[], packaged entries=1368
+Optional potion mods (packaged data under compat/, origin-aware filtering; 37 integrations):
+  enableBuiltInCompat=true, disabledCompatMods=[], packaged entries=1412
   apothecary 1.5.2: installed, plans {SUPPORTED=84, UNSUPPORTED=1}, 23 reagent profiles, effect policy active, shared-dependency skipped=6
   morepotions 1.0.4: installed, plans {SUPPORTED=69}, 9 reagent profiles, effect policy active
-  potionsmaster 0.6.0: installed, plans {SUPPORTED=24}, 24 reagent profiles, effect policy active
-  rpg_potions 1.1.3: installed, plans {SUPPORTED=8}, 8 reagent profiles, effect policy active
+  potionsmaster: not installed (missing dependency)
+  rpg_potions: not installed (missing dependency)
   apotheosis: not installed (missing dependency)
   alexsmobs: not installed (missing dependency)
   alexscaves: not installed (missing dependency)
@@ -97,9 +100,11 @@ Optional potion mods (packaged data under compat/, origin-aware filtering; 35 in
   mowziesmobs: not installed (missing dependency)
   parcool: not installed (missing dependency)
   iceandfire: not installed (missing dependency)
-Invalid definitions/mappings (3): see error lines above
+  gulliver: not installed (missing dependency)
+  shulespotions: not installed (missing dependency)
+Invalid definitions/mappings (5): see error lines above
 
-Discovery (contextual Forge registry queries, distinct from packaged plans): 4096 queries (budget reached), 623 transformations, 0 not covered by a packaged/authored plan, 1 excluded by data, 392 loose (not offered)
+Discovery (contextual Forge registry queries, distinct from packaged plans): 4096 queries (budget reached), 233 transformations, 0 not covered by a packaged/authored plan, 1 excluded by data, 0 loose (not offered)
 Unresolved contextual steps: 0; omitted discovery pairs: unknown (budget reached); arbitrary handlers may remain non-enumerable
 
-Replacement-mode coverage pairs: 187
+Replacement-mode coverage pairs: 155

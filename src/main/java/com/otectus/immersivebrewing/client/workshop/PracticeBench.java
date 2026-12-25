@@ -1,12 +1,20 @@
 package com.otectus.immersivebrewing.client.workshop;
 
+import com.otectus.immersivebrewing.ImmersiveBrewing;
 import com.otectus.immersivebrewing.blockentity.BrewersKettleBlockEntity;
 import com.otectus.immersivebrewing.blockentity.StationBlockEntity;
 import com.otectus.immersivebrewing.client.ClientPacketHandler;
 import com.otectus.immersivebrewing.client.StationNotices;
+import com.otectus.immersivebrewing.client.particle.StationParticles;
+import com.otectus.immersivebrewing.client.presentation.KettleSurface;
+import com.otectus.immersivebrewing.client.presentation.ToolMotion;
+import com.otectus.immersivebrewing.client.render.MortarRenderer;
 import com.otectus.immersivebrewing.client.sound.BrewingSounds;
 import com.otectus.immersivebrewing.client.sound.StationSoundManager;
 import com.otectus.immersivebrewing.config.ClientConfig;
+import com.otectus.immersivebrewing.data.BrewingDefinitions;
+import com.otectus.immersivebrewing.network.DisplayStacks;
+import com.otectus.immersivebrewing.network.packet.OpenPracticeS2C;
 import com.otectus.immersivebrewing.potion.Grade;
 import com.otectus.immersivebrewing.potion.QualityMath;
 import com.otectus.immersivebrewing.registry.ModSounds;
@@ -35,6 +43,7 @@ import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -51,12 +60,21 @@ public final class PracticeBench {
     public static final int PENDING_TIMEOUT_TICKS = 600;
     private static final UUID PRACTICE_JOB = new UUID(0x7072616374696365L, 1);
 
+    /** Validated immutable setup decoded from a server {@link OpenPracticeS2C} payload before simulation begins. */
+    public record ValidatedSetup(
+            SessionKind sessionKind,
+            @Nullable KettleProcess.Setup kettle,
+            int kettleServings,
+            @Nullable MortarProcess.Setup mortar,
+            @Nullable AlembicProcess.Setup alembic) {}
+
     @Nullable
     private static SessionKind pendingKind;
     @Nullable
     private static CompoundTag pending;
     private static int pendingTicks;
     private static long pendingEpoch;
+    private static int pendingRequest;
     @Nullable
     private static ResourceKey<Level> pendingDimension;
 
@@ -80,8 +98,12 @@ public final class PracticeBench {
     private final SessionKind sessionKind;
     private final CompoundTag practice;
     private final long syncEpoch;
+    private final int requestId;
     @Nullable
     private final ResourceKey<Level> dimension;
+    private final WeakReference<StationBlockEntity> stationRef;
+    @Nullable
+    private final UUID stationIncarnation;
     @Nullable
     private KettleProcess kettle;
     @Nullable
@@ -103,14 +125,18 @@ public final class PracticeBench {
     private final UUID self;
 
     private PracticeBench(BlockPos pos, WorkshopKind kind, SessionKind sessionKind, CompoundTag practice, UUID self,
-                          long syncEpoch, @Nullable ResourceKey<Level> dimension) {
+                          long syncEpoch, int requestId, @Nullable ResourceKey<Level> dimension,
+                          StationBlockEntity station) {
         this.pos = pos.immutable();
         this.kind = kind;
         this.sessionKind = sessionKind;
         this.practice = practice.copy();
         this.self = self;
         this.syncEpoch = syncEpoch;
+        this.requestId = requestId;
         this.dimension = dimension;
+        this.stationRef = new WeakReference<>(station);
+        this.stationIncarnation = station.incarnation();
         this.track = kind == WorkshopKind.KETTLE ? new ToolTrack(WorkshopParts.KETTLE_HX, WorkshopParts.KETTLE_HZ)
                 : new ToolTrack(WorkshopParts.MORTAR_R, WorkshopParts.MORTAR_R);
     }
@@ -123,12 +149,24 @@ public final class PracticeBench {
 
     /** A practice setup arrived: start now if the working view is open at an idle station of that kind, else wait for one. */
     public static void request(SessionKind kind, CompoundTag practice) {
+        request(kind, practice, ClientPacketHandler.committedSyncEpoch(), 0);
+    }
+
+    public static void request(SessionKind kind, CompoundTag practice, long syncEpoch, int requestId) {
         var mc = Minecraft.getInstance();
+        try {
+            validatePayload(kind, practice);
+        } catch (RuntimeException e) {
+            logSetupFailure(kind, practice, syncEpoch, requestId, "request", ClientWorkshop.focus(), e);
+            StationNotices.show(Component.translatable("notice.immersive_brewing.practice_unavailable"), true);
+            return;
+        }
         pendingKind = kind;
         pending = practice.copy();
         pendingTicks = 0;
-        pendingEpoch = ClientPacketHandler.committedSyncEpoch();
-        pendingDimension = mc.level == null ? null : mc.level.dimension();
+        pendingEpoch = syncEpoch;
+        pendingRequest = requestId;
+        pendingDimension = mc == null || mc.level == null ? null : mc.level.dimension();
         retryTicksLeft = 0;
         if (!tryStart()) {
             StationNotices.show(Component.translatable("practice.immersive_brewing.workshop.waiting", stationName(kind))
@@ -141,13 +179,12 @@ public final class PracticeBench {
         var mc = Minecraft.getInstance();
         BlockPos at = ClientWorkshop.focus();
         WorkshopKind k = ClientWorkshop.kind();
-        if (pending == null || pendingKind == null || at == null || k == null || mc.level == null || mc.player == null) return false;
+        if (mc == null || pending == null || pendingKind == null || at == null || k == null || mc.level == null || mc.player == null) return false;
         if (pendingDimension != null && !pendingDimension.equals(mc.level.dimension())) {
             cancelPending(null);
             return false;
         }
-        long liveEpoch = ClientPacketHandler.committedSyncEpoch();
-        if (pendingEpoch > 0 && liveEpoch > 0 && liveEpoch != pendingEpoch) {
+        if (!ClientPacketHandler.isPracticeSyncReady(pendingEpoch)) {
             cancelPending(Component.translatable("practice.immersive_brewing.workshop.interrupted"));
             return false;
         }
@@ -155,17 +192,23 @@ public final class PracticeBench {
             StationNotices.show(at, Component.translatable("practice.immersive_brewing.workshop.waiting", stationName(pendingKind)), false);
             return false;
         }
-        if (!(mc.level.getBlockEntity(at) instanceof StationBlockEntity station) || station.workshopView().contains("state")) {
+        if (!(mc.level.getBlockEntity(at) instanceof StationBlockEntity station) || station.isRemoved() || station.workshopView().contains("state")) {
             StationNotices.show(at, Component.translatable("practice.immersive_brewing.workshop.busy"), true);
             return false;
         }
-        PracticeBench bench = new PracticeBench(at, k, pendingKind, pending, mc.player.getUUID(), liveEpoch, mc.level.dimension());
+        long liveEpoch = ClientPacketHandler.committedSyncEpoch();
+        long boundEpoch = pendingEpoch > 0 ? pendingEpoch : liveEpoch;
+        PracticeBench bench = new PracticeBench(at, k, pendingKind, pending, mc.player.getUUID(), boundEpoch, pendingRequest,
+                mc.level.dimension(), station);
         if (!bench.build(station)) return false;
+        WorkshopScreen.cancelActiveLocalGesture();
         ClientWorkshop.resetHand();
+        cleanStationVisuals(at);
         active = bench;
         pending = null;
         pendingKind = null;
         pendingTicks = 0;
+        pendingRequest = 0;
         retryTicksLeft = 0;
         StationNotices.show(at, Component.translatable("practice.immersive_brewing.workshop.started"), false);
         return true;
@@ -182,16 +225,26 @@ public final class PracticeBench {
     }
 
     public static void cancelPending(@Nullable Component reason) {
+        ClientPacketHandler.cancelPendingPracticeRequest();
         if (pending == null && pendingKind == null) return;
         pending = null;
         pendingKind = null;
         pendingTicks = 0;
+        pendingEpoch = 0L;
+        pendingRequest = 0;
         pendingDimension = null;
         if (reason != null) StationNotices.show(reason, false);
     }
 
     public static boolean canRetry(BlockPos pos) {
-        return active == null && retryTicksLeft > 0 && lastPractice != null && lastKind != null && lastPos != null && lastPos.equals(pos);
+        if (active != null || retryTicksLeft <= 0 || lastPractice == null || lastKind == null || lastPos == null || !lastPos.equals(pos)) {
+            return false;
+        }
+        var mc = Minecraft.getInstance();
+        if (mc != null && mc.level != null && lastDimension != null && !lastDimension.equals(mc.level.dimension())) {
+            return false;
+        }
+        return ClientPacketHandler.isPracticeSyncReady(lastEpoch);
     }
 
     @Nullable
@@ -204,9 +257,20 @@ public final class PracticeBench {
         if (!canRetry(pos)) return false;
         SessionKind k = lastKind;
         CompoundTag p = lastPractice;
+        long epoch = lastEpoch;
         retryTicksLeft = 0;
-        request(k, p);
+        request(k, p, epoch, 0);
         return active(pos);
+    }
+
+    /** Immediate client removal hook invoked when a station block entity is removed or replaced at its coordinates. */
+    public static void stationRemoved(StationBlockEntity station) {
+        PracticeBench current = active;
+        if (current == null || station == null) return;
+        StationBlockEntity bound = current.stationRef.get();
+        if (bound == station || current.pos.equals(station.getBlockPos())) {
+            stop(Component.translatable("practice.immersive_brewing.workshop.interrupted"));
+        }
     }
 
     static WorkshopKind kindOf(SessionKind kind) {
@@ -225,7 +289,7 @@ public final class PracticeBench {
         return active != null;
     }
 
-    /** Ends the practice cleanly: clears synthetic hands, camera inspect, transfers and sound; nothing is kept. */
+    /** Ends the practice cleanly: clears synthetic hands, active drags, camera inspect, transfers and surfaces; nothing is kept. */
     public static void stop(@Nullable Component reason) {
         stop(reason, false);
     }
@@ -234,8 +298,9 @@ public final class PracticeBench {
         if (active == null) return;
         PracticeBench finished = active;
         active = null;
+        WorkshopScreen.cancelActiveLocalGesture();
         ClientWorkshop.resetHand();
-        WorkshopTransfers.abandonLocal();
+        cleanStationVisuals(finished.pos);
         WorkshopCamera.clearInspect();
         if (completed) {
             lastKind = finished.sessionKind;
@@ -249,49 +314,191 @@ public final class PracticeBench {
     }
 
     public static void clear() {
+        ClientPacketHandler.cancelPendingPracticeRequest();
         if (active != null) {
+            PracticeBench prev = active;
             active = null;
-            WorkshopTransfers.abandonLocal();
+            WorkshopScreen.cancelActiveLocalGesture();
+            ClientWorkshop.resetHand();
+            cleanStationVisuals(prev.pos);
             WorkshopCamera.clearInspect();
         }
         pending = null;
         pendingKind = null;
         pendingTicks = 0;
+        pendingEpoch = 0L;
+        pendingRequest = 0;
         pendingDimension = null;
         lastKind = null;
         lastPractice = null;
         lastPos = null;
+        lastEpoch = 0L;
         lastDimension = null;
         retryTicksLeft = 0;
+    }
+
+    private static void cleanStationVisuals(BlockPos pos) {
+        WorkshopTransfers.abandonLocal();
+        WorkshopTransfers.remove(pos);
+        KettleSurface.remove(pos);
+        ToolMotion.remove(pos);
+        MortarRenderer.remove(pos);
+        StationParticles.remove(pos.asLong());
     }
 
     /** The practice snapshot drawn instead of the station's own state, for this player only. */
     @Nullable
     public static CompoundTag snapshotAt(BlockPos pos) {
-        return active(pos) ? active.snapshot() : null;
+        PracticeBench bench = active;
+        return bench != null && bench.pos.equals(pos) ? bench.snapshot() : null;
+    }
+
+    /**
+     * Strictly validates a practice payload's byte budget, schema, counts, step dimensions, and finite physical bounds
+     * before constructing any local simulation (§4.3).
+     */
+    public static ValidatedSetup validatePayload(SessionKind sessionKind, CompoundTag practice) {
+        if (sessionKind == null || practice == null) {
+            throw new IllegalArgumentException("missing practice payload");
+        }
+        int bytes = DisplayStacks.measuredNbtSize(practice);
+        if (bytes > OpenPracticeS2C.MAX_BYTES) {
+            throw new IllegalArgumentException("practice payload exceeds " + OpenPracticeS2C.MAX_BYTES + " bytes: " + bytes);
+        }
+        if (!practice.contains("setup", Tag.TAG_COMPOUND)) {
+            throw new IllegalArgumentException("missing setup compound");
+        }
+        CompoundTag setupTag = practice.getCompound("setup");
+        return switch (sessionKind) {
+            case BREWING -> {
+                if (!practice.contains("servings", Tag.TAG_ANY_NUMERIC)) {
+                    throw new IllegalArgumentException("missing kettle servings");
+                }
+                int servings = practice.getInt("servings");
+                if (servings < 1 || servings > KettleProcess.MAX_SERVINGS) {
+                    throw new IllegalArgumentException("invalid kettle servings: " + servings);
+                }
+                requireFiniteRequired(setupTag, "idealLow", "idealHigh", "workLow", "workHigh", "inertia", "stepSeconds", "restSeconds");
+                requireFiniteOptional(setupTag, "settleCirculationMax", "settleTroubleMax", "restLossPerSecond");
+                if (!setupTag.contains("cooling", Tag.TAG_LIST) || !setupTag.contains("kick", Tag.TAG_LIST)) {
+                    throw new IllegalArgumentException("missing kettle cooling/kick lists");
+                }
+                ListTag cooling = setupTag.getList("cooling", Tag.TAG_DOUBLE);
+                ListTag kick = setupTag.getList("kick", Tag.TAG_DOUBLE);
+                if (cooling.isEmpty() || cooling.size() > KettleProcess.MAX_STEPS || cooling.size() != kick.size()) {
+                    throw new IllegalArgumentException("invalid kettle step counts: cooling=" + cooling.size() + ", kick=" + kick.size());
+                }
+                for (int i = 0; i < cooling.size(); i++) {
+                    if (!Double.isFinite(cooling.getDouble(i)) || !Double.isFinite(kick.getDouble(i))) {
+                        throw new IllegalArgumentException("non-finite kettle step value at " + i);
+                    }
+                }
+                if (practice.contains("doseItems")) {
+                    if (!practice.contains("doseItems", Tag.TAG_LIST)) throw new IllegalArgumentException("invalid doseItems tag");
+                    ListTag doses = practice.getList("doseItems", Tag.TAG_STRING);
+                    if (doses.size() != cooling.size()) {
+                        throw new IllegalArgumentException("doseItems count " + doses.size() + " != steps " + cooling.size());
+                    }
+                }
+                if (practice.contains("stageColors")) {
+                    if (!practice.contains("stageColors", Tag.TAG_INT_ARRAY)) throw new IllegalArgumentException("invalid stageColors tag");
+                    int[] colors = practice.getIntArray("stageColors");
+                    if (colors.length != cooling.size() + 1) {
+                        throw new IllegalArgumentException("stageColors count " + colors.length + " != steps+1 " + (cooling.size() + 1));
+                    }
+                }
+                KettleProcess.Setup parsed = KettleProcess.Setup.load(setupTag,
+                        id -> BrewingDefinitions.client().reactionFamilies().get(id));
+                yield new ValidatedSetup(sessionKind, parsed, servings, null, null);
+            }
+            case PREPARATION -> {
+                if (!setupTag.contains("mode", Tag.TAG_STRING) || !setupTag.contains("units", Tag.TAG_ANY_NUMERIC)) {
+                    throw new IllegalArgumentException("missing mortar mode/units");
+                }
+                int units = setupTag.getInt("units");
+                if (units < 1 || units > MortarProcess.MAX_UNITS) {
+                    throw new IllegalArgumentException("invalid mortar units: " + units);
+                }
+                requireFiniteRequired(setupTag, "endpointLow", "endpointHigh", "overworkStart", "usefulLow", "usefulHigh", "workScale");
+                requireFiniteOptional(setupTag, "maxWorkPerTick", "penaltyMultiplier");
+                if (setupTag.contains("operations", Tag.TAG_ANY_NUMERIC)
+                        && (setupTag.getInt("operations") & MortarProcess.OP_ALL) == 0) {
+                    throw new IllegalArgumentException("empty mortar operations mask");
+                }
+                MortarProcess.Setup parsed = MortarProcess.Setup.load(setupTag);
+                yield new ValidatedSetup(sessionKind, null, 0, parsed, null);
+            }
+            case DISTILLATION -> {
+                if (!setupTag.contains("groups", Tag.TAG_ANY_NUMERIC)
+                        || !setupTag.contains("groupSize", Tag.TAG_ANY_NUMERIC)
+                        || !setupTag.contains("yield", Tag.TAG_ANY_NUMERIC)
+                        || !setupTag.contains("cap", Tag.TAG_ANY_NUMERIC)
+                        || !setupTag.contains("qualityIn", Tag.TAG_ANY_NUMERIC)) {
+                    throw new IllegalArgumentException("missing alembic setup fields");
+                }
+                int groups = setupTag.getInt("groups");
+                int groupSize = setupTag.getInt("groupSize");
+                int recipeYield = setupTag.getInt("yield");
+                int cap = setupTag.getInt("cap");
+                int qualityIn = setupTag.getInt("qualityIn");
+                if (groups < 1 || groups > 2 || groupSize < 1 || groupSize > 6
+                        || recipeYield < 1 || recipeYield > groupSize
+                        || cap < 0 || cap > 100 || qualityIn < 0 || qualityIn > 100) {
+                    throw new IllegalArgumentException("invalid alembic counts: groups=" + groups
+                            + ", groupSize=" + groupSize + ", yield=" + recipeYield + ", cap=" + cap + ", qualityIn=" + qualityIn);
+                }
+                requireFiniteOptional(setupTag, "headsEnd", "tailsStart", "runSeconds", "transitionWidth",
+                        "impurityPenalty", "thermalLow", "thermalHigh", "coolantLow", "coolantHigh");
+                double heads = setupTag.contains("headsEnd", Tag.TAG_ANY_NUMERIC) ? setupTag.getDouble("headsEnd") : AlembicProcess.HEADS_END;
+                double tails = setupTag.contains("tailsStart", Tag.TAG_ANY_NUMERIC) ? setupTag.getDouble("tailsStart") : AlembicProcess.TAILS_START;
+                if (heads < 0.0 || tails > 1.0 || heads >= tails) {
+                    throw new IllegalArgumentException("invalid alembic fraction bounds: [" + heads + ", " + tails + "]");
+                }
+                AlembicProcess.Setup parsed = AlembicProcess.Setup.load(setupTag);
+                yield new ValidatedSetup(sessionKind, null, 0, null, parsed);
+            }
+        };
+    }
+
+    private static void requireFiniteRequired(CompoundTag tag, String... keys) {
+        for (String key : keys) {
+            if (!tag.contains(key, Tag.TAG_ANY_NUMERIC) || !Double.isFinite(tag.getDouble(key))) {
+                throw new IllegalArgumentException("missing or non-finite numeric field '" + key + "'");
+            }
+        }
+    }
+
+    private static void requireFiniteOptional(CompoundTag tag, String... keys) {
+        for (String key : keys) {
+            if (tag.contains(key)) {
+                if (!tag.contains(key, Tag.TAG_ANY_NUMERIC) || !Double.isFinite(tag.getDouble(key))) {
+                    throw new IllegalArgumentException("invalid or non-finite optional field '" + key + "'");
+                }
+            }
+        }
     }
 
     private boolean build(StationBlockEntity station) {
         try {
-            CompoundTag setup = practice.getCompound("setup");
+            ValidatedSetup validated = validatePayload(sessionKind, practice);
             switch (kind) {
                 case KETTLE -> {
                     List<Integer> free = new ArrayList<>();
                     for (int i = 0; i < BrewersKettleBlockEntity.RACK_SIZE; i++) {
                         if (station.inventory().getStackInSlot(BrewersKettleBlockEntity.RACK + i).isEmpty()) free.add(i);
                     }
-                    int servings = Math.min(practice.getInt("servings"), free.size());
+                    int servings = Math.min(validated.kettleServings(), free.size());
                     if (servings < 1) {
                         StationNotices.show(pos, Component.translatable("practice.immersive_brewing.workshop.rack_full"), true);
                         return false;
                     }
                     int[] slots = new int[servings];
                     for (int i = 0; i < servings; i++) slots[i] = free.get(i);
-                    kettle = KettleProcess.begin(KettleProcess.Setup.load(setup), slots, self);
+                    kettle = KettleProcess.begin(validated.kettle(), slots, self);
                 }
-                case MORTAR -> mortar = MortarProcess.begin(MortarProcess.Setup.load(setup), self);
+                case MORTAR -> mortar = MortarProcess.begin(validated.mortar(), self);
                 case ALEMBIC -> {
-                    alembic = AlembicProcess.begin(AlembicProcess.Setup.load(setup), self);
+                    alembic = AlembicProcess.begin(validated.alembic(), self);
                     alembic.setClamped(false);
                 }
                 case RACK -> {
@@ -300,9 +507,57 @@ public final class PracticeBench {
             }
             return true;
         } catch (RuntimeException e) {
+            logFailure("build", e);
             StationNotices.show(Component.translatable("notice.immersive_brewing.practice_unavailable"), true);
             return false;
         }
+    }
+
+    /** Verifies this active practice remains bound to the exact idle station, dimension, focus, and sync epoch. */
+    private boolean ensureLiveValid() {
+        var mc = Minecraft.getInstance();
+        if (mc == null || mc.level == null) {
+            clear();
+            return false;
+        }
+        if (dimension != null && !dimension.equals(mc.level.dimension())) {
+            stop(null);
+            return false;
+        }
+        if (!pos.equals(ClientWorkshop.focus())) {
+            stop(null);
+            return false;
+        }
+        if (!ClientPacketHandler.isPracticeSyncReady(syncEpoch)) {
+            stop(Component.translatable("practice.immersive_brewing.workshop.interrupted"));
+            return false;
+        }
+        if (!(mc.level.getBlockEntity(pos) instanceof StationBlockEntity live) || live.isRemoved()) {
+            stop(Component.translatable("practice.immersive_brewing.workshop.interrupted"));
+            return false;
+        }
+        StationBlockEntity bound = stationRef.get();
+        if (bound == null || live != bound || (stationIncarnation != null && !stationIncarnation.equals(live.incarnation()))) {
+            stop(Component.translatable("practice.immersive_brewing.workshop.interrupted"));
+            return false;
+        }
+        if (live.workshopView().contains("state")) {
+            stop(Component.translatable("practice.immersive_brewing.workshop.interrupted"));
+            return false;
+        }
+        return true;
+    }
+
+    private void logFailure(String phase, RuntimeException error) {
+        logSetupFailure(sessionKind, practice, syncEpoch, requestId, phase, pos, error);
+    }
+
+    private static void logSetupFailure(@Nullable SessionKind kind, @Nullable CompoundTag payload, long epoch, int req,
+                                        String phase, @Nullable BlockPos pos, RuntimeException error) {
+        String source = payload != null && payload.contains("source", Tag.TAG_STRING) ? payload.getString("source") : "<unspecified>";
+        ImmersiveBrewing.LOGGER.warn(
+                "Immersive Brewing: practice failure (kind={}, source={}, epoch={}, request={}, phase={}, pos={}, error={}: {})",
+                kind, source, epoch, req, phase, pos, error.getClass().getSimpleName(), error.getMessage());
     }
 
     // ---- actions (the same rules the stations apply) ----
@@ -316,21 +571,34 @@ public final class PracticeBench {
      */
     @Nullable
     static Outcome act(int part, WorkshopAction action, int argument, double x, double z, boolean contact, boolean deep, Effort chosen, boolean batch) {
-        if (active == null || !active.pos.equals(ClientWorkshop.focus())) return null;
+        PracticeBench bench = active;
+        if (bench == null || !bench.pos.equals(ClientWorkshop.focus())) return null;
         if (action == WorkshopAction.LEAVE || action == WorkshopAction.SWITCH_STATION || action == WorkshopAction.FOCUS) {
             if (action != WorkshopAction.FOCUS) stop(null);
             return null;
         }
+        if (!bench.ensureLiveValid()) {
+            Component interrupted = Component.translatable("practice.immersive_brewing.workshop.interrupted");
+            return new Outcome(false, interrupted);
+        }
         if (action == WorkshopAction.DRAWER || action == WorkshopAction.BOOK || action == WorkshopAction.SETUP_PAGE) {
             Component why = Component.translatable("practice.immersive_brewing.workshop.no_real");
-            StationNotices.show(active.pos, why, true);
+            StationNotices.show(bench.pos, why, true);
             return new Outcome(false, why);
         }
-        active.effort = chosen;
-        active.deep = deep;
-        Component refusal = active.apply(part, action, argument, x, z, contact, batch);
-        if (refusal != null && action != WorkshopAction.SAMPLE) StationNotices.show(active.pos, refusal, true);
-        if (active != null) active.revision++;
+        bench.effort = chosen;
+        bench.deep = deep;
+        Component refusal;
+        try {
+            refusal = bench.apply(part, action, argument, x, z, contact, batch);
+        } catch (RuntimeException e) {
+            bench.logFailure("act:" + action, e);
+            Component unavailable = Component.translatable("notice.immersive_brewing.practice_unavailable");
+            stop(unavailable);
+            return new Outcome(false, unavailable);
+        }
+        if (refusal != null && action != WorkshopAction.SAMPLE) StationNotices.show(bench.pos, refusal, true);
+        if (active == bench) bench.revision++;
         return new Outcome(refusal == null, refusal);
     }
 
@@ -496,18 +764,17 @@ public final class PracticeBench {
 
     public static void tick() {
         var mc = Minecraft.getInstance();
-        if (mc.level == null) {
+        if (mc == null || mc.level == null) {
             clear();
             return;
         }
         if (mc.isPaused()) return;
-        long liveEpoch = ClientPacketHandler.committedSyncEpoch();
 
         // Expire pending request after 600 unpaused client ticks or dimension/epoch invalidation (§6.3).
         if (pending != null && pendingKind != null) {
             if (pendingDimension != null && !pendingDimension.equals(mc.level.dimension())) {
                 cancelPending(null);
-            } else if (pendingEpoch > 0 && liveEpoch > 0 && liveEpoch != pendingEpoch) {
+            } else if (!ClientPacketHandler.isPracticeSyncReady(pendingEpoch)) {
                 cancelPending(Component.translatable("practice.immersive_brewing.workshop.interrupted"));
             } else if (++pendingTicks >= PENDING_TIMEOUT_TICKS) {
                 cancelPending(Component.translatable("practice.immersive_brewing.workshop.expired"));
@@ -517,36 +784,22 @@ public final class PracticeBench {
         // Tick down retry summary window; invalidate if dimension or sync epoch changed.
         if (retryTicksLeft > 0) {
             if ((lastDimension != null && !lastDimension.equals(mc.level.dimension()))
-                    || (lastEpoch > 0 && liveEpoch > 0 && liveEpoch != lastEpoch)) {
+                    || !ClientPacketHandler.isPracticeSyncReady(lastEpoch)) {
                 retryTicksLeft = 0;
             } else {
                 retryTicksLeft--;
             }
         }
 
-        if (active == null) return;
-        if (active.dimension != null && !active.dimension.equals(mc.level.dimension())) {
-            stop(null);
-            return;
+        PracticeBench bench = active;
+        if (bench == null) return;
+        if (!bench.ensureLiveValid()) return;
+        try {
+            bench.step();
+        } catch (RuntimeException e) {
+            bench.logFailure("step", e);
+            stop(Component.translatable("notice.immersive_brewing.practice_unavailable"));
         }
-        if (active.syncEpoch > 0 && liveEpoch > 0 && liveEpoch != active.syncEpoch) {
-            stop(Component.translatable("practice.immersive_brewing.workshop.interrupted"));
-            return;
-        }
-        if (!active.pos.equals(ClientWorkshop.focus())) {
-            stop(null);
-            return;
-        }
-        if (!(mc.level.getBlockEntity(active.pos) instanceof StationBlockEntity station) || station.isRemoved()) {
-            stop(Component.translatable("practice.immersive_brewing.workshop.interrupted"));
-            return;
-        }
-        if (station.workshopView().contains("state")) {
-            // Another player started a real batch on this station while we were practising (§6.3).
-            stop(Component.translatable("practice.immersive_brewing.workshop.interrupted"));
-            return;
-        }
-        active.step();
     }
 
     private void step() {
@@ -623,7 +876,8 @@ public final class PracticeBench {
     }
 
     private void sound(SoundEvent sound, BrewingSounds.Layer layer) {
-        var level = Minecraft.getInstance().level;
+        var mc = Minecraft.getInstance();
+        var level = mc == null ? null : mc.level;
         float vol = BrewingSounds.gain(layer) * 0.55F;
         if (level != null && vol > 0.001F) {
             level.playLocalSound(pos.getX() + 0.5, pos.getY() + 0.7, pos.getZ() + 0.5, sound, SoundSource.BLOCKS,
@@ -688,7 +942,7 @@ public final class PracticeBench {
                 mortar.writeSnapshot(m);
                 t.put("mortar", m);
                 t.put("reagent", practice.getCompound("reagent").copy());
-                t.putInt("units", 1);
+                t.putInt("units", Math.max(1, mortar.setup().units()));
                 t.putBoolean("preparable", true);
             }
             case ALEMBIC -> {
@@ -697,7 +951,7 @@ public final class PracticeBench {
                 alembic.writeSnapshot(a);
                 t.put("alembic", a);
                 t.put("charge", practice.getCompound("input").copy());
-                t.putInt("chargeCount", 3);
+                t.putInt("chargeCount", Math.max(1, alembic.setup().groups() * alembic.setup().groupSize()));
                 t.putInt("coolantMb", 1000);
                 t.putInt("coolantCapacity", 1000);
                 t.putInt("coolantNeed", 250);

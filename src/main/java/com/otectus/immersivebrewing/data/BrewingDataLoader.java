@@ -117,6 +117,7 @@ public final class BrewingDataLoader extends SimplePreparableReloadListener<Brew
             Exclusions exclusions,
             List<WorkshopProfile> workshop,
             Map<ResourceLocation, ReactionFamilyDefinition> families,
+            List<KettleOutputDefinition.RawSpec> kettleOutputs,
             Provenance provenance,
             List<String> errors,
             List<String> warnings) {
@@ -127,9 +128,22 @@ public final class BrewingDataLoader extends SimplePreparableReloadListener<Brew
                 Exclusions exclusions,
                 List<WorkshopProfile> workshop,
                 Map<ResourceLocation, ReactionFamilyDefinition> families,
+                Provenance provenance,
                 List<String> errors,
                 List<String> warnings) {
-            this(reagents, brews, policies, exclusions, workshop, families, Provenance.EMPTY, errors, warnings);
+            this(reagents, brews, policies, exclusions, workshop, families, List.of(), provenance, errors, warnings);
+        }
+
+        public Candidate(
+                List<ReagentProfile> reagents,
+                Map<ResourceLocation, BrewProfile> brews,
+                List<EffectPolicyDefinition> policies,
+                Exclusions exclusions,
+                List<WorkshopProfile> workshop,
+                Map<ResourceLocation, ReactionFamilyDefinition> families,
+                List<String> errors,
+                List<String> warnings) {
+            this(reagents, brews, policies, exclusions, workshop, families, List.of(), Provenance.EMPTY, errors, warnings);
         }
     }
 
@@ -140,6 +154,7 @@ public final class BrewingDataLoader extends SimplePreparableReloadListener<Brew
             Exclusions exclusions,
             List<WorkshopProfile> workshop,
             Map<ResourceLocation, ReactionFamilyDefinition> families,
+            List<KettleOutputDefinition> kettleOutputs,
             Provenance provenance,
             List<String> errors,
             List<String> warnings) {}
@@ -205,6 +220,7 @@ public final class BrewingDataLoader extends SimplePreparableReloadListener<Brew
         Exclusions[] exclusions = {Exclusions.NONE};
         Map<ResourceLocation, ReactionFamilyDefinition> families = new LinkedHashMap<>(ReactionFamilyDefinition.builtIns());
         List<WorkshopProfile> workshop = new ArrayList<>();
+        List<KettleOutputDefinition.RawSpec> kettleOutputs = new ArrayList<>();
 
         Map<PotionMods.Kind, Set<ResourceLocation>> packaged = new EnumMap<>(PotionMods.Kind.class);
         Map<PotionMods.Kind, Set<ResourceLocation>> overridden = new EnumMap<>(PotionMods.Kind.class);
@@ -225,6 +241,8 @@ public final class BrewingDataLoader extends SimplePreparableReloadListener<Brew
                 (id, json, w) -> exclusions[0] = exclusions[0].merge(Exclusions.parse(json, w)));
         read(manager, "workshop_profiles", PotionMods.Kind.WORKSHOP_PROFILES, errors, warnings, conditions, packaged, overridden,
                 (id, json, w) -> workshop.add(WorkshopProfile.parse(id, json, w)));
+        read(manager, "kettle_outputs", null, errors, warnings, conditions, packaged, overridden,
+                (id, json, w) -> kettleOutputs.add(KettleOutputDefinition.parseRaw(id, json, w)));
 
         // Capture winning resource-pack provenance for every known shipped compat recipe.
         scanRecipeProvenance(manager, packaged.get(PotionMods.Kind.RECIPES), overridden.get(PotionMods.Kind.RECIPES));
@@ -236,7 +254,7 @@ public final class BrewingDataLoader extends SimplePreparableReloadListener<Brew
             frozenOverridden.put(k, Set.copyOf(overridden.get(k)));
         }
         Provenance prov = new Provenance(Collections.unmodifiableMap(frozenPackaged), Collections.unmodifiableMap(frozenOverridden));
-        return new Candidate(reagents, brews, policies, exclusions[0], workshop, families, prov, errors, warnings);
+        return new Candidate(reagents, brews, policies, exclusions[0], workshop, families, kettleOutputs, prov, errors, warnings);
     }
 
     private static void scanRecipeProvenance(
@@ -475,6 +493,16 @@ public final class BrewingDataLoader extends SimplePreparableReloadListener<Brew
             }
         }
 
+        List<KettleOutputDefinition> kettleOutputs = new ArrayList<>();
+        for (KettleOutputDefinition.RawSpec raw : candidate.kettleOutputs()) {
+            KettleOutputDefinition resolved = KettleOutputDefinition.resolve(raw, errors);
+            if (resolved != null) {
+                resolved.checkRuntimeWarnings(warnings);
+                kettleOutputs.add(resolved);
+            }
+        }
+        KettleOutputs.detectConflicts(kettleOutputs, warnings);
+
         boolean initial = previous.generation() == 0;
         if (!errors.isEmpty() && !initial) {
             lastReport = new Report(previous.generation(), List.copyOf(errors), List.copyOf(warnings), true);
@@ -492,6 +520,7 @@ public final class BrewingDataLoader extends SimplePreparableReloadListener<Brew
                 candidate.exclusions(),
                 List.copyOf(workshop),
                 Collections.unmodifiableMap(new LinkedHashMap<>(candidate.families())),
+                List.copyOf(kettleOutputs),
                 candidate.provenance(),
                 List.copyOf(errors),
                 List.copyOf(warnings));
@@ -711,6 +740,9 @@ public final class BrewingDataLoader extends SimplePreparableReloadListener<Brew
         if (effectiveWorkshop.size() > MAX_DEFINITIONS) {
             structuralErrors.add("workshop_profiles effective total (" + effectiveWorkshop.size() + ") exceeds " + MAX_DEFINITIONS);
         }
+        if (base.kettleOutputs().size() > MAX_DEFINITIONS) {
+            structuralErrors.add("kettle_outputs effective total (" + base.kettleOutputs().size() + ") exceeds " + MAX_DEFINITIONS);
+        }
         if (deniedRecipes.size() > EffectivePolicy.MAX_DENIED_RECIPES) {
             structuralErrors.add("denied compat recipes (" + deniedRecipes.size() + ") exceeds " + EffectivePolicy.MAX_DENIED_RECIPES);
         }
@@ -755,7 +787,10 @@ public final class BrewingDataLoader extends SimplePreparableReloadListener<Brew
         BrewingDefinitions candidateDefs;
         PlanIndex candidateIndex = null;
         SyncCodec.SyncBundle candidateBundle;
+        List<KettleOutputDefinition> previousKettleOutputs = KettleOutputs.all();
+        int previousKettleOutputsGen = KettleOutputs.generation();
         try {
+            KettleOutputs.activate(candidateGen, base.kettleOutputs());
             candidatePolicy = EffectivePolicy.fromServerConfig(deniedRecipes);
             candidateDefs = new BrewingDefinitions(
                     candidateGen, effectiveReagents, effectiveBrews, effectivePolicies, base.exclusions(), effectiveFamilies);
@@ -771,6 +806,7 @@ public final class BrewingDataLoader extends SimplePreparableReloadListener<Brew
                         candidateEpoch, candidatePolicy, candidateDefs, 0, List.of(), false);
             }
         } catch (RuntimeException e) {
+            KettleOutputs.activate(previousKettleOutputsGen, previousKettleOutputs);
             allErrors.add("preflight serialization failed: " + e.getMessage());
             lastReport = new Report(BrewingDefinitions.server().generation(), List.copyOf(allErrors), List.copyOf(allWarnings), hasCommittedEffective);
             ImmersiveBrewing.LOGGER.error("Immersive Brewing: candidate dataset failed wire preflight; keeping prior state active", e);
@@ -780,6 +816,7 @@ public final class BrewingDataLoader extends SimplePreparableReloadListener<Brew
         // 5. Atomic publication on the server thread.
         BrewingDefinitions.activateServer(candidateDefs);
         WorkshopProfiles.activate(candidateGen, effectiveWorkshop);
+        KettleOutputs.activate(candidateGen, base.kettleOutputs());
         EffectivePolicy.activateServer(candidateEpoch, candidatePolicy);
         if (candidateIndex != null) {
             PlanIndex.activateServer(candidateIndex);

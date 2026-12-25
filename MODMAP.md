@@ -43,11 +43,11 @@ com.otectus.immersivebrewing.client.render           9 files
 com.otectus.immersivebrewing.client.screen           18 files
 com.otectus.immersivebrewing.client.sound            2 files
 com.otectus.immersivebrewing.client.tutorial         1 file
-com.otectus.immersivebrewing.client.workshop         10 files
+com.otectus.immersivebrewing.client.workshop         11 files
 com.otectus.immersivebrewing.command                 1 file
 com.otectus.immersivebrewing.compat.jade             1 file
 com.otectus.immersivebrewing.config                  5 files
-com.otectus.immersivebrewing.data                    10 files
+com.otectus.immersivebrewing.data                    12 files
 com.otectus.immersivebrewing.event                   6 files
 com.otectus.immersivebrewing.guide                   2 files
 com.otectus.immersivebrewing.integration             1 file
@@ -66,7 +66,7 @@ com.otectus.immersivebrewing.network                 3 files
 com.otectus.immersivebrewing.network.packet          36 files
 com.otectus.immersivebrewing.potion                  6 files
 com.otectus.immersivebrewing.recipe                  16 files
-com.otectus.immersivebrewing.recipe.adapter          3 files
+com.otectus.immersivebrewing.recipe.adapter          4 files
 com.otectus.immersivebrewing.registry                10 files
 com.otectus.immersivebrewing.session                 5 files
 com.otectus.immersivebrewing.workshop                22 files
@@ -202,16 +202,17 @@ Run `check_mod.py` for a full consistency check (missing models, lang keys, text
 
 
 
+
 ## Current focus
 
 1.5.0 (Protocol `10`, `ModNetwork.VERSION = "10"`, 36 packets IDs `0..35`) is a major reliability, configurability, presentation, and UX update (`CHANGELOG.md`):
 - **Transactions, persistence & exact recovery:** `blockentity/OutputPlacement` and `batch/LedgerValidation` guard Kettle finishing, Mortar packaging, and Alembic purification/reclamation with atomic destination checks, pending-output recovery (`no_room`/`output_blocked`, never floor drops), and bounded `blockingSlot` diagnostics. Versioned physical payloads (`KettleProcess` v3, `MortarProcess` v2, `AlembicProcess` v2, `FinishingProcess` v1) preserve all 1.0–1.4.4 worlds and unknown newer schemas.
 - **Wire safety & strict contexts:** `network/DisplayStacks` (exact `item + full NBT` keys, count-1 icons with VarInt totals, `omittedKinds`/`omittedUnits` past 32 rows, 4 KiB display shortening), `RequestDefinitionsC2S`, `RackTransferC2S`, `RackPreviewS2C`, dimension-prefixed `StationVisualS2C` carrying monotonic `stateRevision`, and strict `menuId` + `focusEpoch` + `incarnation` + `stateRevision` enforcement across station, planner, batch, and rack packets.
-- **Expanded 109-key config & `EffectivePolicy` v1:** 54 server (`[workshop].*`, `[alembic].*`, `[reagents].rejectInvalidReload`), 4 common (`integrations.curios`), and 51 client (`display.{planLayout,inspectionMode,liquidMotion,steamDensity,readyGlint,practiceTips,practiceSummarySeconds}`, `sound.{loopVolume,warningVolume}`) keys, all defaulting to 1.4.4 behavior. `workshop/WorkshopTuning` applies live tuning identically to production stations and Practice; `data/BuiltInCompatOwnership` (`1,368` ownership records across `35` modules, including 7 dual-owner `apothecary` + `irons_spellbooks` files) scopes `[reagents]` toggles cleanly without affecting user datapacks.
+- **Expanded 109-key config, `EffectivePolicy` v1 & pack-authored Kettle item outputs:** 54 server (`[workshop].*`, `[alembic].*`, `[reagents].rejectInvalidReload`), 4 common (`integrations.curios`), and 51 client (`display.{planLayout,inspectionMode,liquidMotion,steamDensity,readyGlint,practiceTips,practiceSummarySeconds}`, `sound.{loopVolume,warningVolume}`) keys, all defaulting to 1.4.4 behavior. `workshop/WorkshopTuning` applies live tuning identically to production stations and Practice; `immersive_brewing-compat.json` (`1,412` ownership records across `37` modules, including 7 dual-owner `apothecary` + `irons_spellbooks` files, `gulliver`, and `shulespotions`) scopes `[reagents]` toggles cleanly without affecting user datapacks. `data/KettleOutputDefinition` + `data/KettleOutputs` + `recipe/adapter/DatapackOutputAdapter` (`immersive_brewing:datapack_output`) allow opt-in deterministic non-potion Kettle item outputs (`quality_mode: "neutral"` or `"metadata_only"`, pooled `remainder` `1..4`, default-denied privileged/container items, excluded from `REPLACE_COVERED` stand coverage).
 - **Storage, Curios & Stand coverage:** Preview-before-commit Rack transfers with shelf mismatch diagnostics and live reservation checks, duplicate/nested-carrier guards, safe 24-bit color splits, strict `integrations.curios` restart toggle, and live-registry `recipe/CoverageIndex` + `BrewingStandBlockEntityMixin` + `PotionBrewEvent.Pre` stand coverage.
 - **Authored art, strict lint & unified effects:** Authored 128×64 sheets, models, and GeckoLib rigs for Mortar (`station_mortar.png`) and Rack (`station_rack.png`), 8 authored 16×16 item sprites, `kettle.settle` and `mortar.scrape` sounds (20 total sound events), `client/presentation/BrewingPalette` (zero raw hex literals in renderers), `StationParticles.claim` budgets, `tools/art_ownership.py`, `tools/verify_brewing_assets.py`, `0`-finding full `lint_art.py`, and exact JAR byte parity in `tools/check_release.py`.
-- **Responsive UI, guidance, Practice & JEI:** Pure `client/screen/PlanLayout` (`AUTO`/`COMPACT`/`WIDE`, bottom-first, scrollable short settings, `<180×120` resize notice), rebuilt `AlembicScreen` (single-revision `refreshActions`, narrow `<312 px` compare page masking slots), `BatchCarrierScreen` label-embedded advance toggle + narrated mismatch counts, `ApothecaryRackScreen` conflict/destination cues + translucent filter ghosts, `StationSummary` + ordered rest blockers (`rest_heat` → `rest_motion` → `rest_trouble`), `StationInspection` (`AUTO`/`ALWAYS`/`OFF` auto-suppressing for Jade/TOP/WTHIT), 20-tick notice coalescing, hardened `PracticeBench` (600-tick pending timeout, interruption cleanup, tips, retry, productive parity), and coalesced JEI integration with `addRichTooltipCallback`.
-- **Tests & coverage:** 220 unit tests (`PlanLayoutTest`, `ProtocolTenCodecTest`, `WorkshopTuningTest`, `BuiltInCompatOwnershipTest`, `GuidedPracticeTest`, `CloseUpWorkshopTest`, etc.), 222 GameTests (32 active kettles + 8 observers median `73 µs` / p95 `843 µs`), 1,809 keys across all 5 maintained locales (`en_us`, `es_es`, `pt_br`, `ru_ru`, `zh_cn`), and full 14-variant client smoke matrix.
+- **Responsive UI, guidance, Practice, Mixin composability & JEI:** Pure `client/screen/PlanLayout` (`AUTO`/`COMPACT`/`WIDE`, bottom-first, scrollable short settings, `<180×120` resize notice), rebuilt `AlembicScreen` (single-revision `refreshActions`, narrow `<312 px` compare page masking slots), `BatchCarrierScreen` label-embedded advance toggle + narrated mismatch counts, `ApothecaryRackScreen` conflict/destination cues + translucent filter ghosts, `StationSummary` + ordered rest blockers (`rest_heat` → `rest_motion` → `rest_trouble`), `StationInspection` (`AUTO`/`ALWAYS`/`OFF` auto-suppressing for Jade/TOP/WTHIT), 20-tick notice coalescing, `client/workshop/FocusCoordinatorBridge` sister-mod camera/HUD ownership, composable `@ModifyVariable` `ItemInHandRendererMixin` (compatible with Gulliver Unbound's eat-speed `@Redirect`), hardened `PracticeBench` (`PracticeCorrelator` epoch/request correlation, strict `validatePayload`, `SEAL`/`CANCEL`/`FINISH` `act` NPE fix, mid-gesture interruption dual-routing prevention, 600-tick pending timeout, tips, retry, productive parity), and coalesced JEI integration with `addRichTooltipCallback`.
+- **Tests & coverage:** 227 unit tests (`PlanLayoutTest`, `ProtocolTenCodecTest`, `EffectivePolicyTest`, `KettleOutputDefinitionTest`, `GuidedPracticeTest`, `CloseUpWorkshopTest`, etc.), 224 GameTests (`32` active kettles + `8` observers median `246 µs` / mean `924 µs` / p95 `3,126 µs`), 1,813 keys across all 5 maintained locales (`en_us`, `es_es`, `pt_br`, `ru_ru`, `zh_cn`), live Gulliver Unbound `1.7.1` + Shule's Potions `0.5.1` + 4 sister mods + 4 primary potion mods runtime verification, and client smoke walkthroughs.
 
 1.4.4 / 1.4.3 / 1.4.2 (Protocol `9`) fix releases (`CHANGELOG.md`):
 - 1.4.4: eliminated coplanar face Z-fighting across station block models (`alembic`, `apothecary_mortar`, `apothecary_mortar_item`, `apothecary_rack`, `brewers_kettle`, `brewers_kettle_lit`).

@@ -23,6 +23,7 @@ public final class AdapterRegistry {
 
     static {
         register(new ForgeRegistryAdapter());
+        register(new DatapackOutputAdapter());
     }
 
     public static synchronized boolean register(BrewingAdapter adapter) {

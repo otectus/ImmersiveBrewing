@@ -929,6 +929,11 @@ CYCLIC_MIXES = [
 
 DAVES_MIXES = [('minecraft:invisibility', GLOWSTONE, 'davespotioneering:strong_invisibility')]
 
+GULLIVER_MIXES = (
+    nsp('gulliver', AWKWARD, 'minecraft:red_mushroom', 'tiny')
+    + nsp('gulliver', AWKWARD, 'minecraft:brown_mushroom', 'huge')
+)
+
 EXTENDED_COMPAT = {
     'apotheosis': (CONTAINERS, APOTHEOSIS_MIXES, {
         'resistance': 'crystalline_bloom', 'sundering': 'dark_whorls', 'absorption': 'delicate_shimmer',
@@ -1018,6 +1023,7 @@ EXTENDED_COMPAT = {
     }),
     'enigmaticlegacy': ([], [], {'recall': 'arcane_resonance', 'twisted': 'viscous_ichor'}),
     'davespotioneering': (['potion'], DAVES_MIXES, {'invisibility': 'aligning_glints', 'milk': 'light_foam'}),
+    'gulliver': (CONTAINERS, GULLIVER_MIXES, {'tiny': 'volatile_spores', 'huge': 'volatile_spores'}),
 }
 
 # Custom non-PotionItem, conditional, or container-conversion routes that go beyond uniform (Potion, Item -> Potion)
@@ -1138,9 +1144,9 @@ EXTENDED_REAGENTS = {
     'minecraft:ender_pearl': (('brewing_notes',), 'crystalline', 'arcane_resonance', 0.06, 95, None),
     'minecraft:chorus_fruit': (('brewing_notes', 'cyclic'), 'soft', 'arcane_resonance', 0.06, 95, None),
     'minecraft:white_wool': (('brewing_notes',), 'fibrous', 'light_foam', 0.05, 95, None),
-    'minecraft:red_mushroom': (('brewing_notes', 'sizeshiftingpotions'), 'soft', 'volatile_spores', 0.05, 95, None),
-    # Size Shifting Potions (useNetherFungus=false default)
-    'minecraft:brown_mushroom': (('sizeshiftingpotions',), 'soft', 'volatile_spores', 0.05, 95, None),
+    'minecraft:red_mushroom': (('brewing_notes', 'sizeshiftingpotions', 'gulliver'), 'soft', 'volatile_spores', 0.05, 95, None),
+    # Size Shifting Potions (useNetherFungus=false default) & Gulliver Unbound
+    'minecraft:brown_mushroom': (('sizeshiftingpotions', 'gulliver'), 'soft', 'volatile_spores', 0.05, 95, None),
     # Floral Tonics & Tinctures
     'floral_tonics_and_tinctures:four_leaf_clover': (('floral_tonics_and_tinctures',), 'fibrous', 'volatile_spores', 0.05, 100, None),
     'minecraft:sculk': (('floral_tonics_and_tinctures',), 'soft', 'dark_whorls', 0.06, 95, None),
@@ -1231,6 +1237,27 @@ EXTENDED_REAGENTS = {
     'minecraft:snowball': (('cyclic',), None, 'floating_motes', 0.10, 95, None),
     'minecraft:ice': (('cyclic',), None, 'crystalline_bloom', 0.12, 95, None),
     'minecraft:pointed_dripstone': (('cyclic',), 'brittle', 'crystalline_bloom', 0.07, 95, None),
+    # Shule's Potions (Stage A reagent preparation & reaction profiles; native Potion Cauldron alchemy stays untouched)
+    'shulespotions:mandrake_seed': (('shulespotions',), 'fibrous', 'volatile_spores', 0.06, 100, None),
+    'shulespotions:allay_essence': (('shulespotions',), 'crystalline', 'arcane_resonance', 0.05, 100, None),
+    'shulespotions:bat_ear': (('shulespotions',), 'soft', 'dark_whorls', 0.06, 100, None),
+    'shulespotions:dolphin_fin': (('shulespotions',), 'soft', 'suspended_bubbles', 0.07, 100, None),
+    'shulespotions:fermented_carrot': (('shulespotions',), 'soft', 'dark_whorls', 0.07, 100, None),
+    'shulespotions:ghast_heart': (('shulespotions',), 'soft', 'viscous_ichor', 0.08, 100, None),
+    'shulespotions:relic_of_instability': (('shulespotions',), 'brittle', 'arcane_resonance', 0.08, 100, None),
+    'shulespotions:emerald_dust': (('shulespotions',), 'crystalline', 'crystalline_bloom', 0.05, 100, None),
+    'shulespotions:iron_dust': (('shulespotions',), 'crystalline', 'dense_sediment', 0.06, 100, None),
+    'shulespotions:amethyst_dust': (('shulespotions',), 'crystalline', 'arcane_resonance', 0.05, 100, None),
+    'shulespotions:gold_dust': (('shulespotions',), 'crystalline', 'aligning_glints', 0.05, 100, None),
+    'shulespotions:copper_dust': (('shulespotions',), 'crystalline', 'magma_streaks', 0.05, 100, None),
+    'shulespotions:diamond_dust': (('shulespotions',), 'crystalline', 'crystalline_bloom', 0.05, 100, None),
+    'shulespotions:crushed_totem': (('shulespotions',), 'brittle', 'delicate_shimmer', 0.07, 100, None),
+    'shulespotions:crushed_eye': (('shulespotions',), 'soft', 'arcane_resonance', 0.06, 100, None),
+    'shulespotions:netherite_dust': (('shulespotions',), 'crystalline', 'magma_streaks', 0.07, 100, None),
+    'shulespotions:fragmented_ender_pearl': (('shulespotions',), 'brittle', 'arcane_resonance', 0.06, 100, None),
+    'shulespotions:onyx': (('shulespotions',), 'crystalline', 'dark_whorls', 0.07, 100, None),
+    'shulespotions:bastion_fragment': (('shulespotions',), 'brittle', 'magma_streaks', 0.07, 100, None),
+    'shulespotions:nitro_spores': (('shulespotions',), 'soft', 'volatile_spores', 0.05, 100, None),
 }
 
 # Verified finite non-instant effects for 1.4.1 integrations (duration scales within [0.80, 1.20]).
@@ -1289,6 +1316,15 @@ EXTENDED_EFFECTS = {
         'cyclic:attack_range', 'cyclic:antigravity', 'cyclic:flight',
     ]),
     'davespotioneering': ('metadata_only', ['davespotioneering:milk']),
+    'gulliver': ('duration', ['gulliver:tiny', 'gulliver:huge']),
+    'shulespotions': ('duration', [
+        'shulespotions:butter_fingers', 'shulespotions:craft_master', 'shulespotions:ender_disruption',
+        'shulespotions:explosive_sneeze', 'shulespotions:fertilizer', 'shulespotions:fly',
+        'shulespotions:frost_walk', 'shulespotions:high_gravity', 'shulespotions:infested',
+        'shulespotions:leech', 'shulespotions:low_gravity', 'shulespotions:nether_corruption',
+        'shulespotions:oozing', 'shulespotions:orbital_gravity', 'shulespotions:shadow_manipulation',
+        'shulespotions:stone_crusher',
+    ]),
 }
 
 EXTENDED_ALEMBIC_SKIP = {'malum', 'forbidden_arcanus', 'enigmaticlegacy'}
@@ -1478,6 +1514,7 @@ CARRIER_STORABLE_OPTIONAL = [
     'hexalia:brew_of_homestead', 'hexalia:brew_of_siphon', 'hexalia:brew_of_slimewalker',
     'hexalia:brew_of_spikeskin',
     'elixirum:elixir',
+    'shulespotions:small_potion_bottle', 'shulespotions:throwable_potion_bottle',
 ]
 
 TAGS = {
@@ -1919,7 +1956,7 @@ def compat_ownership_manifest(compat):
         'undergarden', 'eidolon', 'forbidden_arcanus', 'malum',
         'sizeshiftingpotions', 'cyclic', 'enigmaticlegacy', 'davespotioneering',
         'miners_delight', 'deeperdarker', 'illagerinvasion', 'rottencreatures',
-        'mowziesmobs', 'parcool', 'iceandfire',
+        'mowziesmobs', 'parcool', 'iceandfire', 'gulliver', 'shulespotions',
     ]
     ordered_known = []
     for m in ['apothecary', 'morepotions', 'potionsmaster', 'rpg_potions'] + extra_known + known_mods:

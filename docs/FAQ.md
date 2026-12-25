@@ -28,7 +28,7 @@ Only **effect reagents** with a preparation profile can be ground in the Mortar.
 - **Exact `Q = 50`:** A score of `50` matches vanilla exactly (`1.00×` duration, `32` ticks drinking).
 - **Unscaled effects:** Amplifiers, **Instant Health / Instant Damage**, **infinite durations**, **foreign `CustomPotionEffects`**, and **mixed bundles** like **Potion of the Turtle Master** keep their exact native durations (`metadata-only` for effects; drinking speed still scales).
 - **Modifiers / vanilla stands:** Adding Redstone or Glowstone caps quality at the input potion's quality. Re-brewing a graded potion on a **vanilla Brewing Stand** resets quality to `50` unless only the container changed.
-- **Modded potions:** Potions from other mods scale only if an **Effect Policy** covers their effects (built-in conditional packs cover **`31+`** potion and magic mods—including Apothecary, Apotheosis, Alex's Mobs, Alex's Caves, Ars Nouveau, More Potions, PotionsMaster, RPG Potions, Brewing Refined, Floral Tonics, Iron's Spellbooks, Cyclic, Eidolon, Undergarden, Abnormals, L2 Complements, Mythic Upgrades, and more) or if the mod implements [`IEffectQualityHandler`](API.md#ieffectqualityhandler).
+- **Modded potions:** Potions from other mods scale only if an **Effect Policy** covers their effects (built-in conditional packs cover **`37`** potion and magic modules—including Apothecary, Apotheosis, Alex's Mobs, Alex's Caves, Ars Nouveau, More Potions, PotionsMaster, RPG Potions, Gulliver Unbound, Shule's Potions, Brewing Refined, Floral Tonics, Iron's Spellbooks, Cyclic, Eidolon, Undergarden, Abnormals, L2 Complements, Mythic Upgrades, and more) or if the mod implements [`IEffectQualityHandler`](API.md#ieffectqualityhandler).
 
 ### Why can't I purify my potions in the Alembic?
 Check the Alembic's mode preview before pouring:
@@ -74,6 +74,14 @@ A job is held when a required mod, adapter version, or datapack recipe/legacy cu
 
 ### Why did EMI not update recipes after `/reload`?
 Immersive Brewing provides a native **JEI** plugin that coalesces recipe, tag, policy, and catalog updates into a single refresh. No native EMI plugin is shipped; if you run EMI's JEI compatibility bridge and recipes look stale after a live `/reload`, reconnect or trigger EMI's own recipe reload.
+
+### Can pack makers configure stations to output ordinary items other than potions?
+Yes, in two explicit datapack ways (see [Pack Author Guide](PACK_AUTHORS.md#1b-pack-authored-non-potion-kettle-item-outputs-kettle_outputs--immersive_brewingdatapack_output)):
+- **Brewer's Kettle (`kettle_outputs` + `immersive_brewing:datapack_output`):** Pair a `data/<ns>/immersive_brewing/kettle_outputs/<name>.json` rule (`result`, optional `remainder` `1..4`, `batch`, and `quality_mode: "neutral"` or `"metadata_only"`) with an `immersive_brewing:infusion` recipe naming `"adapter": "immersive_brewing:datapack_output"`. Each serving slot transforms `1` input bottle into `1` deterministic item output (stackable with vanilla items when `quality_mode = "neutral"`), while privileged/container items and arbitrary NBT/components remain default-denied and vanilla Brewing Stands stay unaffected.
+- **Alembic Reclamation (`immersive_brewing:reclamation`):** Reclamation recipes accept any safe registry item and count (`1..4`) in `result`.
+
+### How does Immersive Brewing work with Shule's Potions or other cauldron-alchemy mods?
+Mods with their own stateful fluid cauldrons (such as **Shule's Potions** on Forge `1.20.1`, Hexerei, Reliquary, or Botania's Botanical Brewery) keep their native cauldron/brewery mechanics untouched (`REPLACE_COVERED` never disables them). For **Shule's Potions `0.5.1`**, Immersive Brewing ships conditional Mortar/Kettle reagent profiles for 20 Shule ingredients, duration-scaling effect policies for 16 finite Shule effects (leaving instant and internal status markers unscaled), and `#immersive_brewing:carrier_storable` support for single-dose `250 mB` `small_potion_bottle` and `throwable_potion_bottle` items (multi-dose `500`/`750 mB` bottles and `potion_barrel` stay excluded so partial-dose ownership cannot be lost).
 
 ### Why didn't my inspection panel show up (or why did two overlays appear)?
 Under `display.inspectionMode = AUTO` (default), Immersive Brewing hides its built-in inspection panel whenever **`jade`**, **`theoneprobe`**, or **`wthit`** is installed. If you disabled that external overlay inside its own settings, set `display.inspectionMode = "ALWAYS"` (with `display.inspectionHints = true`). Set `"OFF"` to hide the built-in panel completely.

@@ -48,14 +48,18 @@ public final class ClientSetup {
         // While working at a station the hands belong to the apparatus: no first-person hand or held item over it, and no
         // vanilla block outline competing with the part outline.
         MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.client.event.RenderHandEvent event) -> {
+            if (com.otectus.immersivebrewing.client.workshop.FocusCoordinatorBridge.hasOtherOwner(
+                    com.otectus.immersivebrewing.client.workshop.ClientWorkshop.OWNER_ID)) return;
             if (Minecraft.getInstance().screen instanceof com.otectus.immersivebrewing.client.workshop.WorkshopScreen
                     || com.otectus.immersivebrewing.client.workshop.WorkshopCamera.overriding()) event.setCanceled(true);
         });
         MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.client.event.RenderHighlightEvent.Block event) -> {
+            if (com.otectus.immersivebrewing.client.workshop.FocusCoordinatorBridge.hasOtherOwner(
+                    com.otectus.immersivebrewing.client.workshop.ClientWorkshop.OWNER_ID)) return;
             if (Minecraft.getInstance().screen instanceof com.otectus.immersivebrewing.client.workshop.WorkshopScreen) event.setCanceled(true);
         });
         MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.client.event.ClientPlayerNetworkEvent.Clone event) ->
-                com.otectus.immersivebrewing.client.workshop.WorkshopCamera.reset());
+                com.otectus.immersivebrewing.client.workshop.ClientWorkshop.clear());
         MinecraftForge.EVENT_BUS.addListener(com.otectus.immersivebrewing.client.workshop.ClientWorkshop::renderOutlines);
         MinecraftForge.EVENT_BUS.addListener(com.otectus.immersivebrewing.client.workshop.WorkshopScreen::onOverlay);
         modBus.addListener((RegisterGuiOverlaysEvent event) -> StationNotices.register(event));
@@ -63,9 +67,7 @@ public final class ClientSetup {
         MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.event.level.LevelEvent.Unload event) -> {
             if (event.getLevel().isClientSide()) {
                 // A dimension change or disconnect: nothing may stay framed, held or in flight.
-                com.otectus.immersivebrewing.client.workshop.WorkshopCamera.reset();
-                com.otectus.immersivebrewing.client.workshop.WorkshopTransfers.clear();
-                com.otectus.immersivebrewing.client.workshop.WorkshopProjector.clear();
+                com.otectus.immersivebrewing.client.workshop.ClientWorkshop.clear();
                 clearPresentation();
             }
         });
@@ -129,6 +131,7 @@ public final class ClientSetup {
                 com.otectus.immersivebrewing.client.particle.StationParticles.tick(station);
             };
             com.otectus.immersivebrewing.blockentity.StationBlockEntity.clientRemoved = station -> {
+                com.otectus.immersivebrewing.client.workshop.PracticeBench.stationRemoved(station);
                 com.otectus.immersivebrewing.client.presentation.StationVisualCache.remove(station.getLevel().dimension().location().toString(), station.getBlockPos().asLong());
                 com.otectus.immersivebrewing.client.sound.StationSoundManager.remove(station.getBlockPos());
                 com.otectus.immersivebrewing.client.particle.StationParticles.remove(station.getBlockPos().asLong());

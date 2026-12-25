@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "input": {
+    "item": "minecraft:potion",
+    "potion": "minecraft:awkward",
+    "match": "canonical"
+  },
+  "reagent": {
+    "item": "minecraft:prismarine_crystals"
+  },
+  "result": {
+    "item": "minecraft:zombie_spawn_egg"
+  }
+}

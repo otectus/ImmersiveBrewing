@@ -71,13 +71,13 @@ public final class StationNotices {
         HISTORY.addLast(text);
         while (HISTORY.size() > 20) HISTORY.removeFirst();
         if (!ClientConfig.get(ClientConfig.STATION_NOTICES)) {
-            mc.gui.setOverlayMessage(text, false);
+            if (mc != null && mc.gui != null) mc.gui.setOverlayMessage(text, false);
         } else {
             NOTICES.removeIf(n -> n.text().getString().equals(plain));
             NOTICES.addLast(new Notice(text, failure, now, keyPos));
             while (NOTICES.size() > MAX_NOTICES) NOTICES.removeFirst();
         }
-        mc.getNarrator().sayNow(text);
+        if (mc != null) mc.getNarrator().sayNow(text);
     }
 
     public static void clear() {
@@ -100,6 +100,7 @@ public final class StationNotices {
     /** Keyboard path used by station screens: the narrator receives full text, never the two-line overlay truncation. */
     public static void narrateHistory() {
         Minecraft mc = Minecraft.getInstance();
+        if (mc == null) return;
         List<Component> all = history();
         if (all.isEmpty()) {
             mc.getNarrator().sayNow(Component.translatable("notice.immersive_brewing.history_empty"));

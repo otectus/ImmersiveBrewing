@@ -56,8 +56,10 @@ public final class Keys {
     public static final KeyMapping RECEIVER = key("receiver", GLFW.GLFW_KEY_R, Game.ALEMBIC);
     public static final KeyMapping HELP = key("help", GLFW.GLFW_KEY_H, Game.ANY);
 
-    public static final KeyMapping EQUIP_CARRIER = new KeyMapping("key.immersive_brewing.equip_carrier", net.minecraftforge.client.settings.KeyConflictContext.IN_GAME,
-            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_V, CATEGORY);
+    public static final KeyMapping EQUIP_CARRIER = new KeyMapping("key.immersive_brewing.equip_carrier",
+            net.minecraftforge.client.settings.KeyConflictContext.IN_GAME,
+            net.minecraftforge.client.settings.KeyModifier.ALT,
+            InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_E, CATEGORY);
     public static final KeyMapping NOTICE_HISTORY = new KeyMapping("key.immersive_brewing.notice_history", net.minecraftforge.client.settings.KeyConflictContext.IN_GAME,
             InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_F8, CATEGORY);
 

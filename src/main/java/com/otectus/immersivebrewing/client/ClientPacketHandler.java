@@ -280,7 +280,55 @@ public final class ClientPacketHandler {
         }
     }
 
+    /**
+     * Correlates {@link OpenPracticeS2C} replies against client-issued request IDs and the committed sync pair
+     * (§4.3). Rejects replies while policy/definitions/catalog sync is incomplete or blocked, requires exact epoch
+     * match, consumes each requested reply at most once, ignores late replies after cancellation or superseding
+     * requests, and permits operator commands ({@code request == 0}) only when sync is committed and current.
+     */
+    public static final class PracticeCorrelator {
+        private int nextRequestId;
+        private int expectedRequest;
+
+        public int issueRequest() {
+            nextRequestId = nextRequestId >= Integer.MAX_VALUE - 1 ? 1 : nextRequestId + 1;
+            expectedRequest = nextRequestId;
+            return expectedRequest;
+        }
+
+        public int expectedRequest() {
+            return expectedRequest;
+        }
+
+        public void clearExpected() {
+            expectedRequest = 0;
+        }
+
+        public void reset() {
+            expectedRequest = 0;
+        }
+
+        public boolean accept(OpenPracticeS2C msg, SyncAssembler assembler) {
+            if (msg == null || assembler == null) return false;
+            if (assembler.hasPending() || assembler.syncBlocked()) return false;
+            long committed = assembler.committedEpoch();
+            if (msg.syncEpoch() != committed && (msg.syncEpoch() > 0L || committed > 0L)) {
+                return false;
+            }
+            if (msg.request() > 0) {
+                if (expectedRequest <= 0 || msg.request() != expectedRequest) {
+                    return false;
+                }
+                expectedRequest = 0;
+                return true;
+            }
+            expectedRequest = 0;
+            return true;
+        }
+    }
+
     private static final SyncAssembler ASSEMBLER = new SyncAssembler();
+    private static final PracticeCorrelator PRACTICE_CORRELATOR = new PracticeCorrelator();
     private static final PlanListS2C.FragmentAssembler PLAN_ASSEMBLER = new PlanListS2C.FragmentAssembler();
     private static int clientRequestSeq;
     public static volatile Runnable syncCommitted = () -> {};
@@ -381,6 +429,7 @@ public final class ClientPacketHandler {
 
     public static void resetDefinitions() {
         ASSEMBLER.reset();
+        PRACTICE_CORRELATOR.reset();
         PLAN_ASSEMBLER.reset();
         EffectivePolicy.resetClient();
         BrewingDefinitions.resetClientQuiet();
@@ -432,22 +481,42 @@ public final class ClientPacketHandler {
         ClientGuide.set(msg.guide());
     }
 
-    /** A practice setup from the server: run it locally at an idle station of its kind (handoff 10). */
-    public static void practice(OpenPracticeS2C msg) {
-        if (msg.syncEpoch() > 0 && ASSEMBLER.committedEpoch() > 0 && msg.syncEpoch() < ASSEMBLER.committedEpoch()) return;
-        com.otectus.immersivebrewing.client.workshop.PracticeBench.request(msg.kind(), msg.practice());
+    public static boolean isPracticeSyncReady(long expectedEpoch) {
+        if (ASSEMBLER.hasPending() || ASSEMBLER.syncBlocked()) return false;
+        long committed = ASSEMBLER.committedEpoch();
+        return expectedEpoch == committed || (expectedEpoch == 0L && committed == 0L);
     }
 
-    /** Asks the server for the default practice setup of a station kind (Notebook buttons). */
-    public static void practice(SessionKind kind) {
+    public static void cancelPendingPracticeRequest() {
+        PRACTICE_CORRELATOR.clearExpected();
+    }
+
+    public static void requestPractice(com.otectus.immersivebrewing.network.packet.NotebookPrefsC2S.Action action,
+                                       String key, ItemStack display, int value) {
+        if (ASSEMBLER.hasPending() || ASSEMBLER.syncBlocked()) {
+            StationNotices.show(Component.translatable("notice.immersive_brewing.practice_unavailable"), true);
+            return;
+        }
         boolean assist = com.otectus.immersivebrewing.config.ClientConfig.get(com.otectus.immersivebrewing.config.ClientConfig.REQUEST_ASSIST);
         int timeOff = assist ? (int) Math.round(Math.max(0.0, Math.min(0.50,
                 com.otectus.immersivebrewing.config.ClientConfig.get(com.otectus.immersivebrewing.config.ClientConfig.ASSIST_TIME) - 1.0)) * 100.0) : 0;
         int bandOff = assist ? (int) Math.round(Math.max(0.0, Math.min(0.25,
                 com.otectus.immersivebrewing.config.ClientConfig.get(com.otectus.immersivebrewing.config.ClientConfig.ASSIST_BAND) - 1.0)) * 100.0) : 0;
+        int reqId = PRACTICE_CORRELATOR.issueRequest();
         ModNetwork.sendToServer(new com.otectus.immersivebrewing.network.packet.NotebookPrefsC2S(
-                com.otectus.immersivebrewing.network.packet.NotebookPrefsC2S.Action.PRACTICE_KIND, "", ItemStack.EMPTY,
-                kind.ordinal(), nextClientRequestId(), timeOff, bandOff));
+                action, key, display, value, reqId, timeOff, bandOff));
+    }
+
+    /** A practice setup from the server: run it locally at an idle station of its kind (handoff 10). */
+    public static void practice(OpenPracticeS2C msg) {
+        if (!PRACTICE_CORRELATOR.accept(msg, ASSEMBLER)) return;
+        com.otectus.immersivebrewing.client.workshop.PracticeBench.request(msg.kind(), msg.practice(), msg.syncEpoch(), msg.request());
+    }
+
+    /** Asks the server for the default practice setup of a station kind (Notebook buttons). */
+    public static void practice(SessionKind kind) {
+        requestPractice(com.otectus.immersivebrewing.network.packet.NotebookPrefsC2S.Action.PRACTICE_KIND,
+                "", ItemStack.EMPTY, kind.ordinal());
     }
 
     /** The guided lessons now replay the first-use demonstrations in a kettle practice. */

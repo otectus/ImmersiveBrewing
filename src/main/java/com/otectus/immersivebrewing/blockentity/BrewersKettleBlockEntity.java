@@ -192,10 +192,44 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
         return stack.getItem() instanceof PotionItem || BrewingRecipeRegistry.isValidInput(stack.copyWithCount(1));
     }
 
+    private static volatile net.minecraft.world.item.crafting.RecipeManager cachedCustomManager;
+    private static volatile int cachedCustomInfusionCount = -1;
+    private static volatile Set<Item> cachedCustomBottleItems = Set.of();
+    private static volatile Set<Item> cachedCustomReagentItems = Set.of();
+
+    private static void refreshCustomInfusionItems(@Nullable net.minecraft.world.level.Level level) {
+        if (level == null) return;
+        var rm = level.getRecipeManager();
+        var list = rm.getAllRecipesFor(com.otectus.immersivebrewing.registry.ModRecipeTypes.INFUSION.get());
+        if (rm == cachedCustomManager && list.size() == cachedCustomInfusionCount) return;
+        Set<Item> inputs = new HashSet<>();
+        Set<Item> reagents = new HashSet<>();
+        for (var r : list) {
+            if (!com.otectus.immersivebrewing.recipe.adapter.DatapackOutputAdapter.ID.equals(r.adapter())) continue;
+            if (r.input().item() != Items.AIR) inputs.add(r.input().item());
+            for (var st : r.steps()) {
+                for (ItemStack candidate : st.reagent().getItems()) {
+                    if (!candidate.isEmpty()) reagents.add(candidate.getItem());
+                }
+            }
+        }
+        cachedCustomBottleItems = Set.copyOf(inputs);
+        cachedCustomReagentItems = Set.copyOf(reagents);
+        cachedCustomInfusionCount = list.size();
+        cachedCustomManager = rm;
+    }
+
+    public static boolean isBottle(@Nullable net.minecraft.world.level.Level level, ItemStack stack) {
+        if (isBottle(stack)) return true;
+        if (stack.isEmpty() || stack.is(ModTags.CARRIER_EXCLUDED) || level == null) return false;
+        refreshCustomInfusionItems(level);
+        return cachedCustomBottleItems.contains(stack.getItem());
+    }
+
     @Override
     protected boolean canPlace(int slot, ItemStack stack) {
         if (stack.is(ModTags.CARRIER_EXCLUDED)) return false;
-        if (isRack(slot)) return ledger == null && isBottle(stack);
+        if (isRack(slot)) return ledger == null && isBottle(level, stack);
         if (isTray(slot)) return ledger == null && !(stack.getItem() instanceof PotionItem) && !stack.is(ModTags.BREWING_PADDLES);
         if (slot == FUEL) return stack.is(ModTags.BURNER_FUEL);
         if (slot == PADDLE) return stack.is(ModTags.BREWING_PADDLES) && !paddleInUse();
@@ -431,9 +465,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
             }
         }
         Selection selection = select(plan, servings, true);
-        List<ItemStack> remainders = selection == null
-                ? owedRemainders(plan.costs(servings).stream().map(cost -> new ItemStack(cost.item(), cost.count())).toList())
-                : owedRemainders(selectionStacks(selection));
+        List<ItemStack> remainders = planRemainders(plan, servings, selection);
         // Aggregated item totals can look sufficient when an indivisible multi-group kit overcovers an earlier
         // same-item step. The reservation pass is authoritative, so never advertise or start that plan as ready.
         if (missing == null && selection == null) missing = Component.translatable("plan.immersive_brewing.missing.kit_steps");
@@ -526,6 +558,20 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
         List<ItemStack> stacks = new ArrayList<>();
         for (List<SlotStack> step : selection.perStep()) for (SlotStack selected : step) stacks.add(selected.stack());
         return stacks;
+    }
+
+    static List<ItemStack> planRemainders(BrewPlan plan, int servings, @Nullable Selection selection) {
+        List<ItemStack> returns = new ArrayList<>(selection == null
+                ? owedRemainders(plan.costs(servings).stream().map(cost -> new ItemStack(cost.item(), cost.count())).toList())
+                : owedRemainders(selectionStacks(selection)));
+        for (BrewPlan.Step step : plan.steps()) {
+            ItemStack extra = com.otectus.immersivebrewing.recipe.adapter.DatapackOutputAdapter
+                    .extraRemainderForStep(step.adapter(), step.before(), step.reagent());
+            if (!extra.isEmpty()) {
+                BrewPlan.mergeRemainder(returns, extra, step.batch().applications(servings) * extra.getCount());
+            }
+        }
+        return returns;
     }
 
     /** Exact containers owed by consumed raw reagents or prepared kits, split into legal stack sizes. */
@@ -664,7 +710,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
         Selection selection = select(plan, rack.servings(), false);
         if (selection == null) return WorkshopResult.refuse("notice.immersive_brewing.plan_invalid");
         OutputPlacement.Plan returnPlan = OutputPlacement.planPooled(this, BYPRODUCT, BYPRODUCT_SIZE,
-                owedRemainders(selectionStacks(selection)), false, "plan.immersive_brewing.missing.byproduct_room");
+                planRemainders(plan, rack.servings(), selection), false, "plan.immersive_brewing.missing.byproduct_room");
         if (!returnPlan.ok()) return WorkshopResult.refuse("plan.immersive_brewing.missing.byproduct_room");
         BrewingDefinitions defs = BrewingDefinitions.server();
         com.otectus.immersivebrewing.workshop.WorkshopTuning.Assist approved =
@@ -707,7 +753,17 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
             st.putInt("units", taken.size());
             st.putBoolean("effect", step.spec().createsEffect());
             st.putBoolean("container", step.spec().role() == KettleSetup.Role.CONTAINER);
-            st.putInt("applications", step.batch().applications(bottles.size()));
+            int apps = step.batch().applications(bottles.size());
+            st.putInt("applications", apps);
+            if (com.otectus.immersivebrewing.recipe.adapter.DatapackOutputAdapter
+                    .isNeutralQualityStep(step.adapter(), step.before(), step.reagent())) {
+                st.putBoolean("neutralQuality", true);
+            }
+            ItemStack extraRem = com.otectus.immersivebrewing.recipe.adapter.DatapackOutputAdapter
+                    .extraRemainderForStep(step.adapter(), step.before(), step.reagent());
+            if (!extraRem.isEmpty()) {
+                st.put("extraRemainder", LedgerCodec.saveStack(extraRem));
+            }
             stepTags.add(st);
         }
         snapshot.put("steps", stepTags);
@@ -1218,11 +1274,12 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
         if (pre.quality() < meta.quality()) meta = meta.withScores(meta.extraction(), meta.control(), pre.quality());
 
         // ---- the transition: outputs into the rack, remainders to the shelf, ledger closed ----
+        boolean writeMetadata = shouldWriteBrewingMetadata(steps);
         JobLedger l = ledger;
         ledger = null;
         for (int i = 0; i < outputs.size() && i < RACK_SIZE; i++) {
             ItemStack out = outputs.get(i);
-            BrewingMetadata.write(out, meta);
+            if (writeMetadata) BrewingMetadata.write(out, meta);
             putDirect(RACK + i, out);
             finished[RACK + i] = true;
         }
@@ -1378,10 +1435,26 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
         // Finishing grants no brewing score, milestone, XP, or replayable completion event.
     }
 
+    private static boolean shouldWriteBrewingMetadata(ListTag steps) {
+        return steps.isEmpty() || !steps.getCompound(steps.size() - 1).getBoolean("neutralQuality");
+    }
+
     private static List<ItemStack> ledgerRemainders(JobLedger ledger) {
         List<ItemStack> consumed = new ArrayList<>();
         for (SlotStack reserved : ledger.reserved()) consumed.add(reserved.stack());
-        return owedRemainders(consumed);
+        List<ItemStack> returns = new ArrayList<>(owedRemainders(consumed));
+        ListTag steps = ledger.snapshot().getList("steps", Tag.TAG_COMPOUND);
+        for (int i = 0; i < steps.size(); i++) {
+            CompoundTag st = steps.getCompound(i);
+            if (st.contains("extraRemainder", Tag.TAG_COMPOUND)) {
+                ItemStack extra = LedgerCodec.loadStack(st.getCompound("extraRemainder"));
+                int apps = Math.max(1, st.getInt("applications"));
+                if (!extra.isEmpty()) {
+                    BrewPlan.mergeRemainder(returns, extra, apps * extra.getCount());
+                }
+            }
+        }
+        return returns;
     }
 
     /** Labels the batch just finished in the rack (all finished bottles of the last lineage). */
@@ -1854,9 +1927,10 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
         if (pre.quality() < meta.quality()) meta = meta.withScores(meta.extraction(), meta.control(), pre.quality());
 
         // ---- the transition: the servings become their finished stacks, still owned by the batch until bottled ----
+        boolean writeMetadata = shouldWriteBrewingMetadata(steps);
         for (int i = 0; i < outputs.size(); i++) {
             ItemStack out = outputs.get(i);
-            BrewingMetadata.write(out, meta);
+            if (writeMetadata) BrewingMetadata.write(out, meta);
             l.inputs().set(i, out);
         }
         l.reserved().clear(); // consumed by the reaction; their containers are paid below, exactly once
@@ -2073,7 +2147,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
     @Override
     protected InteractionResult directInsert(Player player, InteractionHand hand, ItemStack held, @Nullable WorkshopPart part, int limit) {
         boolean client = level == null || level.isClientSide;
-        if (isBottle(held) && !held.is(ModTags.CARRIER_EXCLUDED)) {
+        if (isBottle(level, held) && !held.is(ModTags.CARRIER_EXCLUDED)) {
             if (client) return InteractionResult.SUCCESS;
             if (ledger != null) {
                 notice(player, Component.translatable("workshop.immersive_brewing.kettle.rack_reserved"), true);
@@ -2122,7 +2196,7 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
             markWorkshopDirty(true);
             return InteractionResult.CONSUME;
         }
-        if (isIngredient(held)) {
+        if (isIngredient(level, held)) {
             if (client) return InteractionResult.SUCCESS;
             if (ledger != null) {
                 notice(player, Component.translatable("workshop.immersive_brewing.kettle.tray_reserved"), true);
@@ -2162,6 +2236,14 @@ public class BrewersKettleBlockEntity extends StationBlockEntity {
         if (KitData.read(stack).isPresent()) return true;
         if (BrewingRecipeRegistry.isValidIngredient(stack.copyWithCount(1))) return true;
         return BrewingDefinitions.server().reagentProfile(stack.getItem(), null, null) != null;
+    }
+
+    public static boolean isIngredient(@Nullable net.minecraft.world.level.Level level, ItemStack stack) {
+        if (isIngredient(stack)) return true;
+        if (stack.isEmpty() || stack.getItem() instanceof PotionItem || stack.is(ModTags.BREWING_PADDLES)
+                || stack.is(ModTags.CARRIER_EXCLUDED) || level == null) return false;
+        refreshCustomInfusionItems(level);
+        return cachedCustomReagentItems.contains(stack.getItem());
     }
 
     @Override

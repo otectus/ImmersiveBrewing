@@ -712,6 +712,48 @@ public final class ClientSmokeTest {
         add("practice_leave", ticks(5), () -> {
             if (mc.screen != null) mc.screen.onClose();
         });
+        // GitHub #1 exact live client regression: SEAL / CANCEL ends active Kettle practice via PracticeBench.act without NPE.
+        add("practice_seal_request", ticks(5), () -> com.otectus.immersivebrewing.client.ClientPacketHandler.practice(SessionKind.BREWING));
+        add("practice_seal_open", ticks(10), () -> use(mc, kettlePos()));
+        add("practice_seal_running", () -> com.otectus.immersivebrewing.client.workshop.PracticeBench.active(kettlePos()), () -> {
+            ClientWorkshop.send(WorkshopParts.K_LID, com.otectus.immersivebrewing.workshop.WorkshopAction.SEAL, 0, false);
+            checks.put("practice_seal_ends_cleanly", !com.otectus.immersivebrewing.client.workshop.PracticeBench.any());
+        });
+        add("practice_seal_leave", ticks(5), () -> {
+            if (mc.screen != null) mc.screen.onClose();
+        });
+        // Mortar practice complete lifecycle (FINISH ends active Mortar practice cleanly without touching real Mortar).
+        add("practice_mortar_request", ticks(5), () -> com.otectus.immersivebrewing.client.ClientPacketHandler.practice(SessionKind.PREPARATION));
+        add("practice_mortar_open", ticks(10), () -> use(mc, mortarPos()));
+        add("practice_mortar_running", () -> com.otectus.immersivebrewing.client.workshop.PracticeBench.active(mortarPos()), () -> {
+            checks.put("practice_starts_at_idle_mortar", true);
+            WORKSHOP.enable();
+        });
+        add("practice_mortar_done", () -> !com.otectus.immersivebrewing.client.workshop.PracticeBench.any(), () -> {
+            WORKSHOP.disable();
+            checks.put("practice_mortar_finished", true);
+        });
+        add("practice_mortar_leave", ticks(5), () -> {
+            if (mc.screen != null) mc.screen.onClose();
+        });
+        // Alembic practice complete lifecycle (purification simulation runs locally without draining coolant or real bottles).
+        add("practice_alembic_request", ticks(5), () -> com.otectus.immersivebrewing.client.ClientPacketHandler.practice(SessionKind.DISTILLATION));
+        add("practice_alembic_open", ticks(10), () -> use(mc, alembicPos()));
+        add("practice_alembic_running", () -> com.otectus.immersivebrewing.client.workshop.PracticeBench.active(alembicPos()), () -> {
+            checks.put("practice_starts_at_idle_alembic", true);
+            WORKSHOP.enable();
+        });
+        add("practice_alembic_done", () -> !com.otectus.immersivebrewing.client.workshop.PracticeBench.any(), () -> {
+            WORKSHOP.disable();
+            server(mc, (level, player) -> {
+                checks.put("practice_all_three_stations_change_nothing", ownership(level, player).equals(PRACTICE_BEFORE.get()));
+                checks.put("practice_alembic_preserves_coolant",
+                        ((AlembicBlockEntity) level.getBlockEntity(alembicPos())).coolantMb() == 750);
+            });
+        });
+        add("practice_alembic_leave", ticks(5), () -> {
+            if (mc.screen != null) mc.screen.onClose();
+        });
 
         // ---- Migration only: a batch saved by 1.1 finishes through its original interface ----
         BlockPos legacyPos = base.offset(-4, 0, 0);

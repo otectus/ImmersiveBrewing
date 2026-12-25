@@ -79,7 +79,7 @@
       "nav_title": "Compatibility",
       "section": "pack-makers",
       "order": 7,
-      "summary": "Protocol 10 sync, library parity, Curios & sister mods, 35 built-in potion-mod modules with origin-aware toggles, stand modes, and mixins."
+      "summary": "Protocol 10 sync, library parity, Curios & sister mods, 37 built-in potion-mod modules with origin-aware toggles, stand modes, and mixins."
     },
     {
       "file": "PACK_AUTHORS.md",

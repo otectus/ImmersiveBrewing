@@ -52,8 +52,16 @@ public final class CoverageReport {
         BrewingDataLoader.Report data = BrewingDataLoader.lastReport();
         out.add("Brewing data generation " + defs.generation() + ": " + defs.reagentProfiles().size() + " reagent profiles, "
                 + defs.brewProfiles().size() + " brew profiles, " + defs.effectPolicies().size() + " effect policies, "
-                + defs.reactionFamilies().size() + " reaction families"
+                + defs.reactionFamilies().size() + " reaction families, "
+                + com.otectus.immersivebrewing.data.KettleOutputs.all().size() + " kettle outputs"
                 + (data.keptPrevious() ? " (the last reload was invalid; previous generation kept)" : ""));
+        for (var ko : com.otectus.immersivebrewing.data.KettleOutputs.all()) {
+            out.add("  kettle output " + ko.id() + ": " + ForgeRegistries.ITEMS.getKey(ko.input().item())
+                    + " -> " + ForgeRegistries.ITEMS.getKey(ko.resultItem())
+                    + " (" + ko.qualityMode().name().toLowerCase(java.util.Locale.ROOT)
+                    + (ko.remainderItem() != null ? ", remainder " + ko.remainderCount() + "x " + ForgeRegistries.ITEMS.getKey(ko.remainderItem()) : "")
+                    + ")");
+        }
         for (var entry : defs.reactionFamilies().entrySet()) {
             var fam = entry.getValue();
             if (!fam.isUnmodifiedBuiltIn()) {
@@ -87,7 +95,8 @@ public final class CoverageReport {
             if (out.size() > MAX_LINES) break;
         }
         out.add("");
-        out.add("Optional potion mods (packaged data under compat/, origin-aware filtering; 35 integrations):");
+        out.add("Optional potion mods (packaged data under compat/, origin-aware filtering; "
+                + PotionMods.ALL_IDS.size() + " integrations):");
         out.add("  enableBuiltInCompat=" + ServerConfig.enableBuiltInCompat()
                 + ", disabledCompatMods=" + ServerConfig.disabledCompatMods()
                 + ", packaged entries=" + PotionMods.totalPackagedCount());

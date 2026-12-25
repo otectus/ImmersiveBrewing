@@ -115,7 +115,7 @@ Every configuration key below declares its exact **Apply** code matching the 1.5
 | Key | Default | Allowed | Apply | Effect |
 | --- | --- | --- | --- | --- |
 | `reagents.mappings` | `[]` | `0–2,048` entries (`<= 512` chars each) | `D` | Ordered mapping expressions feeding `ProfileSelector`: `"<item_or_#tag> = <family>[, <material_or_profile>][, cooling=<0..0.3>][, sensitivity=<0..2.0>][, priority=<int>][, override=<true\|false>]"`. Defines Mortar prep and Kettle reaction feel only—never invents recipes. |
-| `reagents.enableBuiltInCompat` | `true` | boolean | `D` | Enables packaged compat data (`1,368` ownership records across `35` modules) while preserving explicit user packs and storage tags. |
+| `reagents.enableBuiltInCompat` | `true` | boolean | `D` | Enables packaged compat data (`1,412` ownership records across `37` modules) while preserving explicit user packs and storage tags. |
 | `reagents.disabledCompatMods` | `[]` | `0–256` mod IDs (`<= 64` chars each) | `D` | Normalized owner/dependency IDs suppressed for packaged compat (disabling either owner suppresses shared dual-mod files). Unknown valid mod IDs stay inert. |
 | `reagents.rejectInvalidReload` | `true` | boolean | `O` | Keeps the prior effective mapping dataset on invalid live mapping edits and logs indexed errors (`false` admits valid lines while rejecting oversized structural input). |
 

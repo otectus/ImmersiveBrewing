@@ -93,9 +93,15 @@ public final class VanillaCoverageGameTests {
                     ItemStack state = input.copy();
                     for (BrewPlan.Step step : plan.steps()) {
                         if (!PotionContentsService.sameCanonical(step.before(), state)) failures.add(name + ": step input " + describe(step.before()));
-                        ItemStack next = net.minecraftforge.fml.ModList.get().isLoaded("mythicupgrades")
-                                ? RegistryQuery.query(state.copyWithCount(1), new ItemStack(step.reagent())).output()
-                                : BrewingRecipeRegistry.getOutput(state.copy(), new ItemStack(step.reagent()));
+                        ItemStack next;
+                        if (com.otectus.immersivebrewing.recipe.adapter.DatapackOutputAdapter.ID.equals(step.adapter())) {
+                            var adapter = com.otectus.immersivebrewing.recipe.adapter.AdapterRegistry.get(step.adapter(), BrewingDefinitions.server());
+                            next = adapter == null ? ItemStack.EMPTY : adapter.preview(state.copyWithCount(1), new ItemStack(step.reagent())).output();
+                        } else {
+                            next = net.minecraftforge.fml.ModList.get().isLoaded("mythicupgrades")
+                                    ? RegistryQuery.query(state.copyWithCount(1), new ItemStack(step.reagent())).output()
+                                    : BrewingRecipeRegistry.getOutput(state.copy(), new ItemStack(step.reagent()));
+                        }
                         if (next.isEmpty() || !PotionContentsService.sameCanonical(next, step.after()) || !sameEffects(next, step.after())) {
                             failures.add(name + ": " + ForgeRegistries.ITEMS.getKey(step.reagent()) + " gives " + (next.isEmpty() ? "nothing" : describe(next))
                                     + ", plan says " + describe(step.after()));
@@ -112,10 +118,16 @@ public final class VanillaCoverageGameTests {
                         Map<Item, Integer> expected = new HashMap<>();
                         Map<Item, Integer> expectedRem = new HashMap<>();
                         for (BrewPlan.Step step : plan.steps()) {
-                            expected.merge(step.reagent(), applications, Integer::sum);
+                            int stepApps = step.batch().applications(n);
+                            expected.merge(step.reagent(), stepApps * step.batch().reagentsPerApplication(), Integer::sum);
                             ItemStack rStack = new ItemStack(step.reagent());
                             if (rStack.hasCraftingRemainingItem() && !rStack.getCraftingRemainingItem().isEmpty()) {
-                                expectedRem.merge(rStack.getCraftingRemainingItem().getItem(), applications, Integer::sum);
+                                expectedRem.merge(rStack.getCraftingRemainingItem().getItem(), stepApps * step.batch().reagentsPerApplication(), Integer::sum);
+                            }
+                            ItemStack extra = com.otectus.immersivebrewing.recipe.adapter.DatapackOutputAdapter
+                                    .extraRemainderForStep(step.adapter(), step.before(), step.reagent());
+                            if (!extra.isEmpty()) {
+                                expectedRem.merge(extra.getItem(), stepApps * extra.getCount(), Integer::sum);
                             }
                         }
                         Map<Item, Integer> actual = new HashMap<>();

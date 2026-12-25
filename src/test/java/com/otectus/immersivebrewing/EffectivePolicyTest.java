@@ -316,12 +316,14 @@ class EffectivePolicyTest {
     }
 
     @Test
-    void compatOwnershipTableCoversAll1368FilesAndSevenSharedCases() {
-        assertEquals(35, PotionMods.ALL_IDS.size(), "4 primary + 31 extended = 35 compat mod IDs");
-        assertEquals(1368, PotionMods.totalPackagedCount(), "all 1,368 compat files accounted for");
-        assertEquals(1150, PotionMods.allPackaged(PotionMods.Kind.RECIPES).size());
-        assertEquals(188, PotionMods.allPackaged(PotionMods.Kind.REAGENT_PROFILES).size());
-        assertEquals(30, PotionMods.allPackaged(PotionMods.Kind.EFFECT_POLICIES).size());
+    void compatOwnershipTableCoversAll1412FilesAndSevenSharedCases() {
+        assertEquals(37, PotionMods.ALL_IDS.size(), "4 primary + 33 extended = 37 compat mod IDs");
+        assertTrue(PotionMods.ALL_IDS.contains("gulliver"), "gulliver tracked in compat ownership");
+        assertTrue(PotionMods.ALL_IDS.contains("shulespotions"), "shulespotions tracked in compat ownership");
+        assertEquals(1412, PotionMods.totalPackagedCount(), "all 1,412 compat files accounted for");
+        assertEquals(1170, PotionMods.allPackaged(PotionMods.Kind.RECIPES).size());
+        assertEquals(210, PotionMods.allPackaged(PotionMods.Kind.REAGENT_PROFILES).size());
+        assertEquals(32, PotionMods.allPackaged(PotionMods.Kind.EFFECT_POLICIES).size());
 
         List<ResourceLocation> sharedRecipes = List.of(
                 new ResourceLocation("immersive_brewing", "compat/apothecary/potion/irons_instant_mana_two__arcane_essence"),

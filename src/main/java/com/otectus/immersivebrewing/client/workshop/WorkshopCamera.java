@@ -170,6 +170,7 @@ public final class WorkshopCamera {
         working = close = from = last = null;
         cut = false;
         solvedWidth = -1;
+        FocusCoordinatorBridge.release(ClientWorkshop.OWNER_ID);
     }
 
     private static void restoreRotation() {

@@ -18,8 +18,8 @@ Read these in order when starting out; each page stands on its own as a referenc
 | --- | --- |
 | [Commands](COMMANDS.md) | `/immersivebrewing` public practice commands and operator inspection, coverage audit, and recovery commands |
 | [Configuration](CONFIGURATION.md) | Server, client, and common TOML file locations, live vs. snapshot Apply codes, all 109 config keys, and named presets |
-| [Compatibility](COMPATIBILITY.md) | Protocol 10 sync, presentation libraries, sister mods & Curios, 35 built-in potion-mod modules (`1,368` origin-aware files), Brewing Stand modes, mixins |
-| [Pack authors](PACK_AUTHORS.md) | Datapack & resource-pack schemas with inline JSON examples, legacy family fallback, recipes vs. mappings, authored rigs, and 1.5.0 upgrade notes |
+| [Compatibility](COMPATIBILITY.md) | Protocol 10 sync, presentation libraries, sister mods & Curios, 37 built-in potion-mod modules (`1,412` origin-aware files), Brewing Stand modes, mixins |
+| [Pack authors](PACK_AUTHORS.md) | Datapack & resource-pack schemas (including `kettle_outputs` non-potion item outputs), inline JSON examples, legacy family fallback, authored rigs, and 1.5.0 upgrade notes |
 
 ## Reference
 

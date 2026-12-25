@@ -47,7 +47,7 @@ public final class WorkshopKeys {
     public static final KeyMapping SEAL = key("seal", GLFW.GLFW_KEY_L);
     public static final KeyMapping DRAWER = key("drawer", GLFW.GLFW_KEY_I);
     public static final KeyMapping BOOK = key("book", GLFW.GLFW_KEY_K);
-    public static final KeyMapping NEXT_STATION = key("next_station", GLFW.GLFW_KEY_N);
+    public static final KeyMapping NEXT_STATION = key("next_station", GLFW.GLFW_KEY_RIGHT_BRACKET);
     public static final KeyMapping WITHDRAW = key("withdraw", GLFW.GLFW_KEY_DELETE);
     public static final KeyMapping PRACTICE = key("practice", GLFW.GLFW_KEY_P);
     /** The held tool's posture: worked near the surface, or pressed down to sweep the bottom (a toggle, no chord). */

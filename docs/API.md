@@ -44,7 +44,11 @@ A `BrewingAdapter` lets the Brewer's Kettle delegate a transformation step to an
 
 Inputs passed to adapters are `canonical(...)` (`immersive_brewing` NBT compound stripped on `1.20.1`, or `immersive_brewing:brewing_metadata` data component stripped on `1.21.1`) count-`1` `ItemStack`s.
 
-The built-in adapter is `immersive_brewing:forge_registry` (`version = 1`, `priority = 0`), delegating to Forge's `BrewingRecipeRegistry.getOutput` on `1.20.1` or Minecraft/NeoForge's `PotionBrewing` (`RegisterBrewingRecipesEvent`) on `1.21.1` (`3` servings per reagent, max `6` servings, `1` reagent per application). Adapters can be disabled via datapack exclusions (see [Pack Author Guide](PACK_AUTHORS.md#8-exclusions)).
+The built-in adapters are:
+- `immersive_brewing:forge_registry` (`version = 1`, `priority = 0`): delegates to Forge's `BrewingRecipeRegistry.getOutput` on `1.20.1` or Minecraft/NeoForge's `PotionBrewing` (`RegisterBrewingRecipesEvent`) on `1.21.1` (`3` servings per reagent, max `6` servings, `1` reagent per application).
+- `immersive_brewing:datapack_output` (`version = 1`, `priority = -100`): opt-in datapack Kettle item-output adapter backed exclusively by validated server `data/<ns>/immersive_brewing/kettle_outputs/*.json` definitions (`applies(...)` always returns `false` so contextual discovery and `REPLACE_COVERED` stand coverage stay untouched; see [Pack Author Guide](PACK_AUTHORS.md#1b-pack-authored-non-potion-kettle-item-outputs-kettle_outputs--immersive_brewingdatapack_output)).
+
+Adapters can be disabled via datapack exclusions (see [Pack Author Guide](PACK_AUTHORS.md#8-exclusions)).
 
 ---
 

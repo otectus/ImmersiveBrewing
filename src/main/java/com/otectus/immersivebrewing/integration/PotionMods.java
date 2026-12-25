@@ -48,9 +48,9 @@ public final class PotionMods {
             "undergarden", "eidolon", "forbidden_arcanus", "malum",
             "sizeshiftingpotions", "cyclic", "enigmaticlegacy", "davespotioneering",
             "miners_delight", "deeperdarker", "illagerinvasion", "rottencreatures",
-            "mowziesmobs", "parcool", "iceandfire");
+            "mowziesmobs", "parcool", "iceandfire", "gulliver", "shulespotions");
 
-    /** All 35 shipped built-in integrations audited by {@code /immersivebrewing report}. */
+    /** All 37 shipped built-in integrations audited by {@code /immersivebrewing report}. */
     public static final List<String> ALL_IDS = combineIds();
 
     private static final Set<String> KNOWN_SET = Set.copyOf(ALL_IDS);

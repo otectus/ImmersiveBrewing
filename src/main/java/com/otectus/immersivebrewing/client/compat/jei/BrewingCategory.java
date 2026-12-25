@@ -111,9 +111,12 @@ final class BrewingCategory implements IRecipeCategory<InfusionRecipe> {
                 2, 66, WIDTH - 4, 0xFF404040);
         PlanIndex.Status status = statuses.getOrDefault(recipe.getId(), PlanIndex.Status.SUPPORTED);
         ItemStack example = recipe.expectedOutput().stack(PotionUtils.getPotion(recipe.input().stack(null)));
+        boolean customItemOutput = com.otectus.immersivebrewing.recipe.adapter.DatapackOutputAdapter.ID.equals(recipe.adapter())
+                && !com.otectus.immersivebrewing.potion.PotionContentsService.effectsSupported(example);
         boolean scales = com.otectus.immersivebrewing.potion.PotionContentsService.durationCanScale(example,
                 com.otectus.immersivebrewing.data.BrewingDefinitions.client());
         Component quality = Component.translatable(recipe.generic() ? "jei.immersive_brewing.brewing.container"
+                : customItemOutput ? "jei.immersive_brewing.brewing.item_output"
                 : status == PlanIndex.Status.METADATA_ONLY || !scales ? "jei.immersive_brewing.brewing.recorded" : "jei.immersive_brewing.brewing.quality");
         Ui.wrapped(g, quality, 2, y, WIDTH - 4, 0xFF404040);
     }

@@ -276,7 +276,7 @@ underlying recipe unsupported.
 
 ## Datapacks and API
 
-* [`docs/PACK_AUTHORS.md`](docs/PACK_AUTHORS.md): custom reaction families, infusion plans, purification and reclamation recipes, reagent and brew profiles,
+* [`docs/PACK_AUTHORS.md`](docs/PACK_AUTHORS.md): custom reaction families, infusion plans, opt-in `kettle_outputs` non-potion Kettle item outputs, purification and reclamation recipes, reagent and brew profiles,
   workshop profiles, effect policies, exclusions, tags, conditions, resource-pack presentation/rigs/poses/book/Ponder overrides, and world upgrade notes.
 * [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md): server/client/common fields, reload behavior, active-job snapshots and named examples.
 * [`docs/COMMANDS.md`](docs/COMMANDS.md): `/immersivebrewing` practice and operator diagnostic commands.
@@ -290,7 +290,7 @@ Always back up the entire world folder (`saves/<world>/` or dedicated server wor
 - **Existing worlds and active jobs stay intact:** Outer job ledger schemas (`1`, `2`, `3`), block entities, Apothecary Racks, Batch Carriers, Notebook guide data, and active/sealed/recovery batches load without data loss or mass rewrites. New jobs save with process versions `KettleProcess` v3, `MortarProcess` v2, `AlembicProcess` v2, and `FinishingProcess` v1 while pre-1.5.0 payloads replay cleanly under their original rules and unknown newer schemas remain opaque and recoverable.
 - **Network Protocol 10 (`ModNetwork.VERSION = "10"`):** Client and server require the same 1.5.0 build (9 ↔ 10 connections are refused cleanly at handshake). Servers atomically sync `EffectivePolicy`, custom `reaction_families`, `[reagents].mappings`, and the catalog support report under a single bounded epoch with automatic retry (`sync_retry` / `sync_failed`) and full cache cleanup on disconnect or server switch.
 - **Existing configs and live vs. snapshot settings:** Existing 1.4.4 three-file TOML configs keep all valid values; new 1.5.0 tuning, compat, visual, audio, and layout keys default to exact 1.4.4 behavior. Live settings (reach, attendance range/grace, automation switches, duration bounds, client visuals/HUD/audio) take effect immediately; job-snapshotted settings (pace multipliers, heat-band width, settling limits, mortar work/penalty, alembic run/cut/yield/reclaim multipliers, approved assists) apply to newly started batches and Practice without altering in-flight or sealed jobs (see [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md)).
-- **Origin-aware built-in compat switches:** `reagents.enableBuiltInCompat` and `reagents.disabledCompatMods` inspect packaged ownership records (`1,368` entries across all `35` modules, including the 7 shared `apothecary` + `irons_spellbooks` files) so disabling one mod cleanly suppresses only its packaged files while preserving user-authored datapacks and storage tags.
+- **Origin-aware built-in compat switches:** `reagents.enableBuiltInCompat` and `reagents.disabledCompatMods` inspect packaged ownership records (`1,412` entries across all `37` modules, including the 7 shared `apothecary` + `irons_spellbooks` files, `gulliver`, and `shulespotions`) so disabling one mod cleanly suppresses only its packaged files while preserving user-authored datapacks and storage tags.
 
 ## Migrating worlds from 1.2–1.4.1 to 1.4.2
 

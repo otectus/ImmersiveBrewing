@@ -35,7 +35,9 @@
     "rottencreatures",
     "mowziesmobs",
     "parcool",
-    "iceandfire"
+    "iceandfire",
+    "gulliver",
+    "shulespotions"
   ],
   "entries": {
     "recipes": {
@@ -5125,6 +5127,166 @@
         "sha256": "c4066f48f8ff83e27a0755b07e9759b51f043657f0b79f812af8d0720906a290",
         "recipe_type": "immersive_brewing:infusion"
       },
+      "immersive_brewing:compat/gulliver/distillation": {
+        "owner": "gulliver",
+        "required_mods": [
+          "gulliver"
+        ],
+        "sha256": "ca17cce3010cd4e55e39dc78fb11442424c4f321472d5fd7739fa0b7f13fa537",
+        "recipe_type": "immersive_brewing:distillation"
+      },
+      "immersive_brewing:compat/gulliver/lingering_potion/awkward__brown_mushroom": {
+        "owner": "gulliver",
+        "required_mods": [
+          "gulliver"
+        ],
+        "sha256": "6af88dc1068879b180627aea748ae5c109ea17858dace56a11355f0dcc50ca06",
+        "recipe_type": "immersive_brewing:infusion"
+      },
+      "immersive_brewing:compat/gulliver/lingering_potion/awkward__red_mushroom": {
+        "owner": "gulliver",
+        "required_mods": [
+          "gulliver"
+        ],
+        "sha256": "a458b341a8a1ca1728eb6c0725c6f4b74b8b2950bfa2fe8d92c035ccd47f766d",
+        "recipe_type": "immersive_brewing:infusion"
+      },
+      "immersive_brewing:compat/gulliver/lingering_potion/huge__glowstone_dust": {
+        "owner": "gulliver",
+        "required_mods": [
+          "gulliver"
+        ],
+        "sha256": "522891d192db2631a9d70fd71da9f57bda12ef08c699813131f676411155706b",
+        "recipe_type": "immersive_brewing:infusion"
+      },
+      "immersive_brewing:compat/gulliver/lingering_potion/huge__redstone": {
+        "owner": "gulliver",
+        "required_mods": [
+          "gulliver"
+        ],
+        "sha256": "6311c0fac583664ccdc9caf30268edfe19ace901becc36523f081ceae6bd20eb",
+        "recipe_type": "immersive_brewing:infusion"
+      },
+      "immersive_brewing:compat/gulliver/lingering_potion/tiny__glowstone_dust": {
+        "owner": "gulliver",
+        "required_mods": [
+          "gulliver"
+        ],
+        "sha256": "b389e4914fef7679c6c21694e8d46aa4b37f776a15d730063b669d9459a6f2a6",
+        "recipe_type": "immersive_brewing:infusion"
+      },
+      "immersive_brewing:compat/gulliver/lingering_potion/tiny__redstone": {
+        "owner": "gulliver",
+        "required_mods": [
+          "gulliver"
+        ],
+        "sha256": "48b30462b4dbc84618f2e73329e3f256c396223e547a8211313bfec8e6d56ee2",
+        "recipe_type": "immersive_brewing:infusion"
+      },
+      "immersive_brewing:compat/gulliver/potion/awkward__brown_mushroom": {
+        "owner": "gulliver",
+        "required_mods": [
+          "gulliver"
+        ],
+        "sha256": "13125dfba4ae12561c6e7bc12c94b58f599b7eac7c38c5710ca41fe9a957701a",
+        "recipe_type": "immersive_brewing:infusion"
+      },
+      "immersive_brewing:compat/gulliver/potion/awkward__red_mushroom": {
+        "owner": "gulliver",
+        "required_mods": [
+          "gulliver"
+        ],
+        "sha256": "4e28bfdc87ecae4b283e6756233d81ade7755c4521c4592bf4a07e1edca97e9b",
+        "recipe_type": "immersive_brewing:infusion"
+      },
+      "immersive_brewing:compat/gulliver/potion/huge__glowstone_dust": {
+        "owner": "gulliver",
+        "required_mods": [
+          "gulliver"
+        ],
+        "sha256": "c6057e5e51f11a2132d27b56dfb2a3267952cd029ca03088a5f146a73c7efc19",
+        "recipe_type": "immersive_brewing:infusion"
+      },
+      "immersive_brewing:compat/gulliver/potion/huge__redstone": {
+        "owner": "gulliver",
+        "required_mods": [
+          "gulliver"
+        ],
+        "sha256": "22af40113e6555ab474702a2cc06b2e1b65490ee5dab298dda86e6e560caeea1",
+        "recipe_type": "immersive_brewing:infusion"
+      },
+      "immersive_brewing:compat/gulliver/potion/tiny__glowstone_dust": {
+        "owner": "gulliver",
+        "required_mods": [
+          "gulliver"
+        ],
+        "sha256": "bafc585932d937fb50d79bb030eee088147b3bceaae6c7a5e8f1f040437ea65d",
+        "recipe_type": "immersive_brewing:infusion"
+      },
+      "immersive_brewing:compat/gulliver/potion/tiny__redstone": {
+        "owner": "gulliver",
+        "required_mods": [
+          "gulliver"
+        ],
+        "sha256": "b810f2f46876114340e964e8c730504bb8f4e544a87a691525ac17956bd6aabf",
+        "recipe_type": "immersive_brewing:infusion"
+      },
+      "immersive_brewing:compat/gulliver/reclamation": {
+        "owner": "gulliver",
+        "required_mods": [
+          "gulliver"
+        ],
+        "sha256": "261d237b7aa3aef64f055a18e759eb78633e3977e47fca9738191da1f9404cf0",
+        "recipe_type": "immersive_brewing:reclamation"
+      },
+      "immersive_brewing:compat/gulliver/splash_potion/awkward__brown_mushroom": {
+        "owner": "gulliver",
+        "required_mods": [
+          "gulliver"
+        ],
+        "sha256": "ab12a779a7970dfb74c93de197ffe4eef45a1cd54b2fbf384f6cab17cfa9ca26",
+        "recipe_type": "immersive_brewing:infusion"
+      },
+      "immersive_brewing:compat/gulliver/splash_potion/awkward__red_mushroom": {
+        "owner": "gulliver",
+        "required_mods": [
+          "gulliver"
+        ],
+        "sha256": "8ca0527620b059884b58899c0077f9fb50df523765a8d50dc559770b47f2b6b5",
+        "recipe_type": "immersive_brewing:infusion"
+      },
+      "immersive_brewing:compat/gulliver/splash_potion/huge__glowstone_dust": {
+        "owner": "gulliver",
+        "required_mods": [
+          "gulliver"
+        ],
+        "sha256": "23f1cb97fa894c2b7d8edd77daebd69d62f4f7b5bc7725f4d6be284999aa3875",
+        "recipe_type": "immersive_brewing:infusion"
+      },
+      "immersive_brewing:compat/gulliver/splash_potion/huge__redstone": {
+        "owner": "gulliver",
+        "required_mods": [
+          "gulliver"
+        ],
+        "sha256": "b2146f6a45349e3aab7e20e7788b5509feae006dff7dc23256e6a6acdb27cd78",
+        "recipe_type": "immersive_brewing:infusion"
+      },
+      "immersive_brewing:compat/gulliver/splash_potion/tiny__glowstone_dust": {
+        "owner": "gulliver",
+        "required_mods": [
+          "gulliver"
+        ],
+        "sha256": "4ab055b43e9bd577c051ce5cc2ae02ee6b83a00e17f9dc4480b6b2e1ed724ce4",
+        "recipe_type": "immersive_brewing:infusion"
+      },
+      "immersive_brewing:compat/gulliver/splash_potion/tiny__redstone": {
+        "owner": "gulliver",
+        "required_mods": [
+          "gulliver"
+        ],
+        "sha256": "7b0fc7aa1b591f3cdaa19067180c061938cef3c41c60a1799a7e7f8f1a34bf20",
+        "recipe_type": "immersive_brewing:infusion"
+      },
       "immersive_brewing:compat/iceandfire/potion/awkward__shiny_scales": {
         "owner": "iceandfire",
         "required_mods": [
@@ -9947,6 +10109,20 @@
         ],
         "sha256": "30fb38d5bde85059473930fc62d1a70d8b0da6408befcd79637b419fac432602"
       },
+      "immersive_brewing:compat/gulliver/brown_mushroom": {
+        "owner": "gulliver",
+        "required_mods": [
+          "gulliver"
+        ],
+        "sha256": "0ff1c6f487b11e861d171160851a374366aa91ae2b9b05795de2b4d9f70e105e"
+      },
+      "immersive_brewing:compat/gulliver/red_mushroom": {
+        "owner": "gulliver",
+        "required_mods": [
+          "gulliver"
+        ],
+        "sha256": "4a84567946e50979312e1ec82f8946606ddb6e93cd31131d020d22ad2d0161a5"
+      },
       "immersive_brewing:compat/iceandfire/shiny_scales": {
         "owner": "iceandfire",
         "required_mods": [
@@ -10486,6 +10662,146 @@
         ],
         "sha256": "ecbcb26fc0aa68a4846a3c92ca3eebe47086b8d01545d5fa8152f9d3e7cfa547"
       },
+      "immersive_brewing:compat/shulespotions/allay_essence": {
+        "owner": "shulespotions",
+        "required_mods": [
+          "shulespotions"
+        ],
+        "sha256": "5817671e9af85194aee82e30b6722dd4092bf4bdd0b5007ef14834181ae4379a"
+      },
+      "immersive_brewing:compat/shulespotions/amethyst_dust": {
+        "owner": "shulespotions",
+        "required_mods": [
+          "shulespotions"
+        ],
+        "sha256": "865423a4c0bf20f1ccc03eaaadd338218239a96ad3683ee340d0e200f1dfbe0e"
+      },
+      "immersive_brewing:compat/shulespotions/bastion_fragment": {
+        "owner": "shulespotions",
+        "required_mods": [
+          "shulespotions"
+        ],
+        "sha256": "2abded49a1e60c6131b1fc6769f4aeb9e014e0a882260ed33122907c1506e293"
+      },
+      "immersive_brewing:compat/shulespotions/bat_ear": {
+        "owner": "shulespotions",
+        "required_mods": [
+          "shulespotions"
+        ],
+        "sha256": "88799b819996d3fe2311a1011953495e455cbb34f18446a4592ff98f155df4fc"
+      },
+      "immersive_brewing:compat/shulespotions/copper_dust": {
+        "owner": "shulespotions",
+        "required_mods": [
+          "shulespotions"
+        ],
+        "sha256": "99b14cc71f96745e9d7eaf1242bc16aafe5b74d7565d4849d19aa83a31c168a0"
+      },
+      "immersive_brewing:compat/shulespotions/crushed_eye": {
+        "owner": "shulespotions",
+        "required_mods": [
+          "shulespotions"
+        ],
+        "sha256": "294cdde479ab524c27bdb9ebc4335402fe32ab430f87c60824b4cc674bd44f90"
+      },
+      "immersive_brewing:compat/shulespotions/crushed_totem": {
+        "owner": "shulespotions",
+        "required_mods": [
+          "shulespotions"
+        ],
+        "sha256": "eecb068c9d9a8e3974f1da1b486f5176757208e45c672cdbb25e81cbb0461c19"
+      },
+      "immersive_brewing:compat/shulespotions/diamond_dust": {
+        "owner": "shulespotions",
+        "required_mods": [
+          "shulespotions"
+        ],
+        "sha256": "3525552c1c19f100ebdc1e255dbc2660189ae5ee1e7ccf4614063f2cd9b75bb7"
+      },
+      "immersive_brewing:compat/shulespotions/dolphin_fin": {
+        "owner": "shulespotions",
+        "required_mods": [
+          "shulespotions"
+        ],
+        "sha256": "05af9edf0a1adc57f00c0e77f91d7af7011001dd87d2f7a13dbdc8312de55367"
+      },
+      "immersive_brewing:compat/shulespotions/emerald_dust": {
+        "owner": "shulespotions",
+        "required_mods": [
+          "shulespotions"
+        ],
+        "sha256": "e6f558c6a59ddf13c5d1e0ffc8b4e37dc210d93c568163fdbfe8c58cf35393fb"
+      },
+      "immersive_brewing:compat/shulespotions/fermented_carrot": {
+        "owner": "shulespotions",
+        "required_mods": [
+          "shulespotions"
+        ],
+        "sha256": "b1add6d0fa3ade86c9f0c9e192510c6dc4bd40b5227d40044d67236ddb36af67"
+      },
+      "immersive_brewing:compat/shulespotions/fragmented_ender_pearl": {
+        "owner": "shulespotions",
+        "required_mods": [
+          "shulespotions"
+        ],
+        "sha256": "11c4f74eb2fd79efc5a0e703da8da8abcdb07789d8a6efce424db77c145424a6"
+      },
+      "immersive_brewing:compat/shulespotions/ghast_heart": {
+        "owner": "shulespotions",
+        "required_mods": [
+          "shulespotions"
+        ],
+        "sha256": "1e7ba30cf24337d57022d9d37290e29348d945ef949348ca731e9d154004497a"
+      },
+      "immersive_brewing:compat/shulespotions/gold_dust": {
+        "owner": "shulespotions",
+        "required_mods": [
+          "shulespotions"
+        ],
+        "sha256": "214474abc1b198e99765cf2b053c755767d3aa4768b3d5bfbd2f96f826823cfb"
+      },
+      "immersive_brewing:compat/shulespotions/iron_dust": {
+        "owner": "shulespotions",
+        "required_mods": [
+          "shulespotions"
+        ],
+        "sha256": "621df0c6118a632a206d45d259da2b4a61b43c607480efa06dd1adcc854935c0"
+      },
+      "immersive_brewing:compat/shulespotions/mandrake_seed": {
+        "owner": "shulespotions",
+        "required_mods": [
+          "shulespotions"
+        ],
+        "sha256": "9201dc50873a26998b13ea73679397ac40960a2fca9a7c9b25c602f98f9a491a"
+      },
+      "immersive_brewing:compat/shulespotions/netherite_dust": {
+        "owner": "shulespotions",
+        "required_mods": [
+          "shulespotions"
+        ],
+        "sha256": "543af33486b766165976e7f589e48f65cb3140477a81231570aecd84bd21fbea"
+      },
+      "immersive_brewing:compat/shulespotions/nitro_spores": {
+        "owner": "shulespotions",
+        "required_mods": [
+          "shulespotions"
+        ],
+        "sha256": "cf05761c48bcb2224dc9984256daddbbb74ee18619a13657bd940fff9b3bc882"
+      },
+      "immersive_brewing:compat/shulespotions/onyx": {
+        "owner": "shulespotions",
+        "required_mods": [
+          "shulespotions"
+        ],
+        "sha256": "f5b2dce4ca86680ca2b8aa6eb913ea43c3c9fbf76863e3ff0ebb467742a893a6"
+      },
+      "immersive_brewing:compat/shulespotions/relic_of_instability": {
+        "owner": "shulespotions",
+        "required_mods": [
+          "shulespotions"
+        ],
+        "sha256": "cd6393d07bdaace1b1a09ef9238f96715c3ae7c28bcdc3f3fffbfb7745ba01aa"
+      },
       "immersive_brewing:compat/sizeshiftingpotions/brown_mushroom": {
         "owner": "sizeshiftingpotions",
         "required_mods": [
@@ -10678,6 +10994,13 @@
         ],
         "sha256": "93012960165c616cf3287e0507077573ad3be6f1e4fb16c9d7e8db0edf3f26b0"
       },
+      "immersive_brewing:compat/gulliver": {
+        "owner": "gulliver",
+        "required_mods": [
+          "gulliver"
+        ],
+        "sha256": "10067c39a2e4d2d895282bd78adce4cc09da8128c981ec36a51758e00cb43f0a"
+      },
       "immersive_brewing:compat/irons_spellbooks": {
         "owner": "irons_spellbooks",
         "required_mods": [
@@ -10747,6 +11070,13 @@
           "rpg_potions"
         ],
         "sha256": "e59c282eb243266a7360f0a4ff520980a022906e5e735fcd908c01cb54bcf27f"
+      },
+      "immersive_brewing:compat/shulespotions": {
+        "owner": "shulespotions",
+        "required_mods": [
+          "shulespotions"
+        ],
+        "sha256": "f096d9effc2109d5f68378a6788f2210af18b606b539d534ddbe90ab815ecb31"
       },
       "immersive_brewing:compat/sizeshiftingpotions": {
         "owner": "sizeshiftingpotions",

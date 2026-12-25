@@ -269,7 +269,7 @@ public final class AutomationGameTests {
         h.succeed();
     }
 
-    @GameTest(template = "empty")
+    @GameTest(template = "empty", batch = "automation_switches")
     public static void waterMultiplesCoolantCapacityLoweringAndRemovedOwnerAreSafe(GameTestHelper h) {
         BrewersKettleBlockEntity kettle = TestSupport.kettle(h);
         IFluidHandler kf = kettle.getCapability(ForgeCapabilities.FLUID_HANDLER, Direction.UP).orElseThrow(IllegalStateException::new);

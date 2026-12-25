@@ -368,6 +368,10 @@ public final class PlanIndex {
             return;
         }
         if (recipe.generic()) {
+            if (recipe.adapter().equals(com.otectus.immersivebrewing.recipe.adapter.DatapackOutputAdapter.ID)) {
+                report.add(new Entry(id, Status.UNSUPPORTED, "plan.immersive_brewing.unsupported.generic_item_output", recipe.warnings()));
+                return;
+            }
             for (PlanStep step : recipe.steps()) {
                 if (reagents(step.reagent()).isEmpty()) {
                     report.add(noReagent(recipe, step, ""));
@@ -469,6 +473,10 @@ public final class PlanIndex {
         Map<CoverageIndex.Pair, List<CoverageIndex.StepTarget>> modifiers = new HashMap<>();
         for (Validated v : validated.values()) {
             for (ValidStep s : v.steps) {
+                if (s.adapter().id().equals(com.otectus.immersivebrewing.recipe.adapter.DatapackOutputAdapter.ID)) {
+                    // Explicit non-potion Kettle outputs never join vanilla brewing-stand replacement coverage (§9).
+                    continue;
+                }
                 CoverageIndex.Pair pair = new CoverageIndex.Pair(PotionContentsService.fingerprint(s.before()), s.reagent());
                 boolean modifier = s.spec().role() == KettleSetup.Role.MODIFIER || s.spec().role() == KettleSetup.Role.CONTAINER;
                 (modifier ? modifiers : covered)
