@@ -28,7 +28,7 @@ Every potion crafted in Immersive Brewing keeps its standard Minecraft potion id
 
 ### Grades
 
-![Potion tooltip displaying Masterwork grade, quality score, and effective duration](images/finished-brew-bottle-tooltip.png "Craftsmanship scores grade finished brews from Crude up to Masterwork duration boosts.")
+![Finished brew pouring from the Brewer's Kettle spout into glass bottles beside a stocked Apothecary Rack of Masterwork potions](/screenshots/docs/immersive-brewing/finished-brew-bottle-tooltip.webp "Craftsmanship scores grade finished brews from Crude up to Masterwork duration boosts.")
 
 | Grade | Symbol | Score Range | Notes |
 | --- | --- | --- | --- |
@@ -108,7 +108,7 @@ To give finished brews custom titles and tasting notes:
 
 The **Apothecary Rack** (`apothecary_rack`) is a 6-slot storage and staging shelf organized into **2 rows × 3 columns** that preserves exact stack metadata (`1.20.1` NBT / `1.21.1` `ModDataComponents`) per slot.
 
-![Apothecary Rack organizing labeled potion bottles on wooden shelves](images/apothecary-rack-storage.png "Apothecary Racks preserve quality scores and custom bottle labels across shelves.")
+![Wooden Apothecary Rack holding six colorful labeled Masterwork potion bottles across two shelves](/screenshots/docs/immersive-brewing/apothecary-rack-storage.webp "Apothecary Racks preserve quality scores and custom bottle labels across shelves.")
 
 ### Direct & Working-View Interaction
 - **Empty-hand `Right-Click`:** Enters the Rack's working view where each slot is an individual target (`Left-Click` takes that stack; `C` or `Shift+Click` takes all matching stacks across the rack; `I` opens the Rack Drawer). If a Rack contains unreadable newer-schema metadata, workshop interactions are refused safely to avoid altering it; likewise, bottles with unreadable metadata are excluded from grouping with readable bottles during Kettle rack / batch staging (`1.4.2+`).
@@ -132,12 +132,12 @@ The **Batch Carrier** (`batch_carrier`) is a portable 6-slot potion satchel for 
 
 - **What fits:** Vanilla `PotionItem`s (drinkable, splash, lingering), `TippedArrowItem`s, `Glass Bottle`s, and items tagged `#immersive_brewing:carrier_storable`. Other Batch Carriers, Recovery Batches, Bundles, and items with item-handler capabilities are blocked (`#immersive_brewing:carrier_excluded`).
 - **Carrier Screen (`Right-Click` in air):**
-  - **Select Active Slot (`1`–`6`):** Marks the slot equipped by the `V` keybind.
+  - **Select Active Slot (`1`–`6`):** Marks the slot equipped by the `Alt + E` keybind.
   - **Save Loadout (`24` characters max):** Saves the carrier's current 6 slots as **ghost templates** under a custom loadout name. Missing, different, or short-count slots display clear indicators (`missing`, `different`, `count_short`) with expected and actual counts in tooltips and screen-reader narration.
-  - **Advance (`Advance: On` / `Advance: Off`):** Explicit state label on the button; when enabled, pressing `V` after emptying the selected slot automatically advances to the next non-empty slot—**skipping harmful-effect potions** automatically for safety.
+  - **Advance (`Advance: On` / `Advance: Off`):** Explicit state label on the button; when enabled, pressing `Alt + E` after emptying the selected slot automatically advances to the next non-empty slot—**skipping harmful-effect potions** automatically for safety.
   - **Color & Emblem:** Cycle between `8` label colors (full 24-bit RGB synced safely across containers) and `6` emblems with luminance-matched contrast ink.
-  - **Strapped Variant:** Crafted with `#forge:leather` when **Immersive Tanning** is installed (`{Strapped:1b}` NBT)—a cosmetic leather-strap model and tooltip.
-- **Quick-Equip (`V` key in-game):** Pulls `1` item from the held Batch Carrier's selected slot into an empty hotbar slot (or swaps with a single-count storable item if the hotbar is full). Works from main hand, off-hand, or—with **Curios** installed and `integrations.curios = true`—a Batch Carrier equipped in a `#curios:belt` slot when neither hand holds one. If Curios is absent, disabled, or refuses a write, hands keep working with zero item loss or redirected writes. If the carrier moves or changes while its screen is open, the screen closes cleanly (`carrier.source_changed`).
+  - **Strapped Variant:** Crafted with `#forge:leather` (`1.20.1`, `{Strapped:1b}` NBT) or `#c:leathers` (`1.21.1`, `immersive_brewing:strapped = true` component) when **Immersive Tanning** is installed—a cosmetic leather-strap model and tooltip.
+- **Quick-Equip (`Alt + E` key in-game):** Pulls `1` item from the held Batch Carrier's selected slot into an empty hotbar slot (or swaps with a single-count storable item if the hotbar is full). Works from main hand, off-hand, or—with **Curios** installed and `integrations.curios = true`—a Batch Carrier equipped in a `#curios:belt` slot (or fallback Curios slot) when neither hand holds one. If Curios is absent, disabled, or refuses a write, hands keep working with zero item loss or redirected writes. If the carrier moves or changes while its screen is open, the screen closes cleanly (`carrier.source_changed`).
 - **Automation Capability Hiding (`1.4.2+`):** When both `batches.allowAutomationInputs` and `batches.allowAutomationOutputs` are `false`, the Batch Carrier hides its item-handler capability so sorters and backpacks do not treat carriers as containers (and any previously obtained handler re-checks both switches).
 - **Station Loading / Collection (`Right-Click` on Kettle or Alembic):**
   - On an idle Kettle or Alembic with **finished bottles**: collects all finished bottles straight into the carrier.

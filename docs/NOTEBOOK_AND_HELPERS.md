@@ -8,7 +8,7 @@ Immersive Brewing integrates tightly with Patchouli, Ponder, JEI, Jade, and vani
 
 You receive the **Brewer's Notebook** (`immersive_brewing:brewers_notebook`) automatically once when you craft or pick up an **Apothecary's Mortar** or **Brewer's Kettle**, or you can craft one anytime from `Book + Glass Bottle`.
 
-![Open Brewer's Notebook guide explaining station fundamentals on parchment pages](images/brewers-notebook-guide.png "In-game Brewer's Notebook chronicles reaction hints, workstation tips, and discovered brews.")
+![Brewer's Notebook open to the Getting Started page showing crafting recipes for the Brewer's Kettle and Brewing Paddle](/screenshots/docs/immersive-brewing/brewers-notebook-guide.webp "In-game Brewer's Notebook chronicles reaction hints, workstation tips, and discovered brews.")
 
 - **Hold a brewed potion in the other hand + `Right-Click`:** Opens the **Label Editor** (`48`-char label, `120`-char note).
 - **Empty off-hand + `Right-Click`:** Opens the **Patchouli Reference Book** (or the classic operational workspace if `display.notebookClassic = true`).
@@ -25,7 +25,7 @@ Accessible from the book's **Workspace** buttons (or directly with `notebookClas
 - **Compatibility Report:** Displays server-authoritative status (`SUPPORTED`, `METADATA_ONLY`, `EXCLUDED`, `UNSUPPORTED`) and warns if another datapack overwrote `minecraft:tipped_arrow` (`data/minecraft/recipes/tipped_arrow.json` on `1.20.1`; `data/minecraft/recipe/tipped_arrow.json` on `1.21.1`).
 - **Free Practice Launcher:** Launch guided practice sessions for Preparation, Brewing, or Distillation.
 
-![Brewer's Notebook catalog view displaying unlocked potion trees and reaction families](images/brewers-notebook-recipe-catalog.png "Search discovered recipes and check reaction heat bands right inside the Notebook.")
+![Brewer's Notebook open to the searchable Recipes catalog listing verified brewing routes, reagent steps, and fuel costs](/screenshots/docs/immersive-brewing/brewers-notebook-recipe-catalog.webp "Search discovered recipes and check exact reagent and fuel costs right inside the Notebook.")
 
 ### Free Practice Mode
 Press **`P`** in any idle station's working view—or use `/immersivebrewing practice preparation|brewing|distillation`—to run a **client-only Practice session** at a real station.

@@ -34,8 +34,7 @@ Immersive Brewing 1.5.0 for Minecraft 1.20.1 and Forge `[47,)` (tested on 47.4.2
 Ponder: Ponder 1.0.91's own network channel refuses a connection when only one side has Ponder (its absent-version test never matches on Forge 47), so a server needs Ponder whenever its players' clients have it, and clients need it when the server has it (Flywheel stays client-only: Ponder requires it on clients only). Immersive Brewing itself uses nothing of Ponder on a server.
 <!-- dependency-contract:end -->
 
-This branch is in development (the version it builds is set in `gradle.properties`); this document does not announce a
-release.
+Immersive Brewing **`1.5.0`** is also published for **Minecraft `1.21.1` and NeoForge `[21.1.150,21.2)`** (tested on `21.1.268`, Java 21, Network Protocol `10`) with required libraries **Patchouli `[1.21-87-NEOFORGE,)`** (tested `1.21.1-93-NEOFORGE`) and **GeckoLib `[4.8.3,5.0)`** (tested `4.8.3`), plus optional Ponder `[1.0.0,2.0)` (`1.0.69`), Flywheel `[1.0.5,2.0)` (`1.0.7`), playerAnimator `[2.0.0,3.0)`, JEI `[19,)` (`19.44.0.403`), Jade `[15,)`, Curios, and sister Immersive mods (`Immersive Smithing [1.3,)`, `Immersive Tanning [1.1,)`, `Immersive Enchanting [1.0,)` / `Immersive Enchantment [1.3,)`, `Immersive Jewelry [1.0,)`). See [`neoforge-1.21.1/README.md`](neoforge-1.21.1/README.md) and [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) for full multi-loader details.
 
 ## Documentation
 
@@ -169,9 +168,11 @@ the real drawer and route book stay closed while it runs.
 | Full control help | | `H` |
 | Seal the batch | the Kettle's lid | `L` (any station) |
 | Reopen a sealed batch | the lid, clamp or bowl | select it, `Enter` |
-| Drawer, full recipe search, the next station, withdraw an untouched batch, practise | | `I`, `K`, `N`, `Delete`, `P` |
+| Drawer, full recipe search, the next station, withdraw an untouched batch, practise | | `I`, `K`, `]`, `Delete`, `P` |
 | Read this station's Notebook chapter | | `J` |
 | Leave | | `Esc` (or the inventory key, or a movement key with empty hands) |
+
+Outside the working view (under **Controls > Immersive Brewing**), **`Alt + E`** equips one item from the held or Curios-equipped Batch Carrier's selected slot to your hotbar, and **`F8`** opens the scrollable station notice history.
 
 No action needs two keys at once. Taking damage, dying, changing dimension, walking out of reach or disconnecting
 closes the working view and puts every tool down; losing window focus releases any held key or button. Nothing is
@@ -220,7 +221,7 @@ the batch is held instead of deleted and comes back when the data does.
 
 See [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md) for every actual field, default, range, scope and reload/snapshot
 rule, plus the **Artisan** and **Relaxed controls** examples. Server settings are per world; client accessibility and
-presentation settings never alter scoring. This development version does not add unattended production or extra
+presentation settings never alter scoring. Immersive Brewing does not add unattended potion production or extra
 score/reward milestones.
 
 ## Automation
@@ -251,7 +252,9 @@ Tested together in a development environment (Forge 47.4.23); see [`docs/COMPATI
 | Potions, Potions And More Potions | 1.0.4 | 71 plans (drinkable, splash and lingering + Alembic), Mortar profiles, quality on 6 effects |
 | PotionsMaster | 0.6.0 | 26 plans (24 ore-sight plans from Mundane + Alembic), its calcinated powders ground at the Mortar, quality on every sight |
 | RPG Potions | 1.2.0 | 10 plans (8 from Awkward + Alembic), Mortar profiles, quality on 5 effects |
-| Extended potion mods | Various | Optional mod-conditioned datapack integrations (`compat/<modid>/`) and `carrier_storable` support across 31 extended IDs (35 total built-in potion & alchemy modules; see [Compatibility](docs/COMPATIBILITY.md)) |
+| Gulliver Unbound | 1.7.1 | 20 plans (18 infusion + 2 Alembic), 2 mushroom Mortar profiles, quality scaling on `tiny` and `huge`, and composable drink-animation timing on resized players |
+| Shule's Potions | 0.5.1 | 20 Mortar/Kettle reagent profiles, quality scaling on 16 finite effects, and Batch Carrier support for single-dose `250 mB` bottles (Potion Cauldron stays native) |
+| Extended potion mods | Various | Optional mod-conditioned datapack integrations (`compat/<modid>/`) and `carrier_storable` support across 33 extended IDs (`37` total built-in potion & alchemy modules; see [Compatibility](docs/COMPATIBILITY.md)) |
 
 ### Adding reagents and custom reaction families
 
@@ -302,7 +305,7 @@ Always back up the entire world folder (`saves/<world>/` or dedicated server wor
 
 ## Migrating worlds from 1.1 to 1.2
 
-Back up a world before trying a development build.
+Back up your world before upgrading.
 
 - New batches are worked by hand at the apparatus; the 1.1 minigame screens no longer start new work. A batch that a
   1.1 world saved mid-way (running or sealed) is kept exactly as it was and finishes through its original interface:
@@ -322,7 +325,7 @@ Back up a world before trying a development build.
 
 ## Migration notes: 1.0.x to 1.1.0
 
-Back up a world before trying a development build.
+Back up your world before upgrading.
 
 - Player Notebook data migrates to guide data version 2 by adding bounded journal/filter defaults. Existing grant,
   favourites, quantity and tutorial data remain. If the stored version is newer than this build understands, it is

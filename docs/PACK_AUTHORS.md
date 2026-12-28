@@ -4,7 +4,7 @@ Everything Immersive Brewing knows about potions, reagents, reactions, effect sc
 
 > **Core rule:** Data describes and tunes transformations—it never invents potion chemistry. Every Kettle infusion step is verified against its live brewing adapter (built-in `immersive_brewing:forge_registry`, backed by Forge's `BrewingRecipeRegistry` on `1.20.1` or `PotionBrewing` / `RegisterBrewingRecipesEvent` on `1.21.1`) at world load and `/reload`.
 
-For Java integrations (`BrewingAdapter`, `IEffectQualityHandler`, queries, and Forge events), see [API.md](API.md).
+For Java integrations (`BrewingAdapter`, `IEffectQualityHandler`, queries, and Forge & NeoForge events), see [API.md](API.md).
 
 ---
 
@@ -64,7 +64,7 @@ Complete runnable examples for `1.4.1+` (ready-to-copy `immersive_brewing-server
 
 ### 0. Reaction Families (`reaction_families`)
 
-Place in `data/<ns>/immersive_brewing/reaction_families/<name>.json`. A custom family becomes a first-class resource ID (`<ns>:<name>`) selectable from `workshop_profiles` (`kind: "brewing"`) and `[reagents].mappings` in `immersive_brewing-server.toml` while keeping existing bare built-in names (`generic`, `light_foam`, `dense_sediment`, `delicate_shimmer`, `magma_streaks`, `suspended_bubbles`, `dark_whorls`, `aligning_glints`, `floating_motes`) and older packs unchanged.
+Place in `data/<ns>/immersive_brewing/reaction_families/<name>.json`. A custom family becomes a first-class resource ID (`<ns>:<name>`) selectable from `workshop_profiles` (`kind: "brewing"`) and `[reagents].mappings` in `immersive_brewing-server.toml` while keeping existing bare built-in preset names (`generic`, `light_foam`, `dense_sediment`, `delicate_shimmer`, `magma_streaks`, `suspended_bubbles`, `dark_whorls`, `aligning_glints`, `floating_motes`), the 4 additional shipped data families (`immersive_brewing:arcane_resonance`, `immersive_brewing:crystalline_bloom`, `immersive_brewing:viscous_ichor`, `immersive_brewing:volatile_spores`), and older packs unchanged.
 
 ```json
 {

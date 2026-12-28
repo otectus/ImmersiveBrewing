@@ -1,10 +1,10 @@
 # Configuration (1.5.0 · 109 Options)
 
-Immersive Brewing splits its **109** configuration keys across three Forge TOML files created after the corresponding side launches once:
+Immersive Brewing splits its **109** configuration keys across three Forge / NeoForge TOML files (`ForgeConfigSpec` on Forge `1.20.1`, `ModConfigSpec` on NeoForge `1.21.1`) created after the corresponding side launches once:
 
 | Scope | File Location | Keys | Managed By | Reload & Sync Behavior |
 | --- | --- | --- | --- | --- |
-| **Server** | `<world>/serverconfig/immersive_brewing-server.toml` | `54` | World / Server operator | Reloaded live by Forge into an immutable `EffectivePolicy` v1 snapshot; invalidates affected caches atomically and syncs to connected and late-joining clients under a bounded sync epoch. Existing 1.4.4 configs keep all valid values; new 1.5.0 keys default to 1.4.4 behavior. |
+| **Server** | `<world>/serverconfig/immersive_brewing-server.toml` | `54` | World / Server operator | Reloaded live by Forge / NeoForge into an immutable `EffectivePolicy` v1 snapshot; invalidates affected caches atomically and syncs to connected and late-joining clients under a bounded sync epoch. Existing 1.4.4 configs keep all valid values; new 1.5.0 keys default to 1.4.4 behavior. |
 | **Client** | `config/immersive_brewing-client.toml` | `51` | Each player | Live controls, camera, layout, HUD, visuals, audio, practice, and accessibility preferences. Never mutates server rules or quality formulas (client `assistance.*` requests are always clamped by server caps). |
 | **Common** | `config/immersive_brewing-common.toml` | `4` | Pack / Instance | Optional sister-mod and Curios integration switches (`smithing`, `tanning`, `enchanting`, `curios`). Restart required after edits (run `/reload` for recipe conditions). |
 
@@ -26,7 +26,7 @@ Every configuration key below declares its exact **Apply** code matching the 1.5
 | **`J`** | Live edit, applies at next new job/practice setup only. Publishes preview values; **existing active and sealed jobs keep their saved snapshot**. |
 | **`D`** | Rebuilds definitions/index or compatibility policy atomically, sends a new sync epoch, and invalidates previews. Active job inputs remain owned. |
 | **`R`** | Server restart / trade registration. No forced rewrites of existing offers. |
-| **`O`** | Operator only, live. Diagnostic settings and raw mappings are omitted from the mod's custom policy payload (note: Forge can still sync SERVER config independently, so never treat server config values as confidential). |
+| **`O`** | Operator only, live. Diagnostic settings and raw mappings are omitted from the mod's custom policy payload (note: Forge and NeoForge can still sync SERVER config independently, so never treat server config values as confidential). |
 
 ---
 
@@ -96,7 +96,7 @@ Every configuration key below declares its exact **Apply** code matching the 1.5
 
 | Key | Default | Allowed | Apply | Effect |
 | --- | --- | --- | --- | --- |
-| `rewards.enableVillagerTrades` | `false` | boolean | `R` | Registers optional cleric villager trades (existing offers unchanged). |
+| `rewards.enableVillagerTrades` | `false` | boolean | `R` | Registers optional Cleric villager trades (`Level 1`: `4` Emeralds → `1` Brewer's Notebook; `Level 2`: `2` Emeralds → `3` Nether Wart; `Level 3`: `5` Emeralds → `1` ordinary ungraded Potion of Swiftness; Clerics buy nothing from this mod). Existing offers stay unchanged. |
 | `rewards.completionExperience` | `0` | `0–10` | `J` | Saved reward per productive brew, paid once at finalization. |
 
 ### `[sessions]` — Reach, Attendance & Legacy Timing (`6`)
@@ -237,7 +237,7 @@ To add Mortar grinding and Kettle reaction handling for Alex's Mobs' Bear Fur (`
    [reagents]
    	mappings = ["alexsmobs:bear_fur = dense_sediment, fibrous"]
    ```
-2. Save the file. Forge reloads `immersive_brewing-server.toml` live (if `reagents.rejectInvalidReload = true`, any typo retains the prior working mapping set and logs the indexed error).
+2. Save the file. Forge / NeoForge reloads `immersive_brewing-server.toml` live (if `reagents.rejectInvalidReload = true`, any typo retains the prior working mapping set and logs the indexed error).
 3. Verify which mapping won with `/immersivebrewing profile alexsmobs:bear_fur`.
 4. **Recipes vs. mappings:** A mapping makes an item grindable in the Mortar and defines its Kettle reaction family **without inventing potion recipes**; the Kettle still requires a real transformation registered in the active brewing adapter.
 
