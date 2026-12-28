@@ -113,12 +113,9 @@ class PresentationResourcesTest {
 
     @Test
     void everyLessonHasAStructureTextAndAnEntry() throws Exception {
-        Class<?> plugin = Class.forName("com.otectus.immersivebrewing.client.compat.ponder.BrewingPonderPlugin", false, getClass().getClassLoader());
-        var structure = plugin.getDeclaredMethod("structure", Lessons.class);
-        structure.setAccessible(true);
         JsonObject en = json(ASSETS.resolve("lang/en_us.json"));
         for (Lessons lesson : Lessons.values()) {
-            String name = (String) structure.invoke(null, lesson);
+            String name = lesson.structure();
             Path nbt = ASSETS.resolve("ponder/" + name + ".nbt");
             assertTrue(Files.exists(nbt), lesson + " plays on missing structure " + nbt);
             byte[] head = Files.readAllBytes(nbt);

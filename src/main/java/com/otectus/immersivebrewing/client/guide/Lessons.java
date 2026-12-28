@@ -46,6 +46,20 @@ public enum Lessons {
         return name().toLowerCase(Locale.ROOT);
     }
 
+    /** Demonstration structure name under {@code assets/immersive_brewing/ponder/<name>.nbt}. Library-free. */
+    public String structure() {
+        return switch (this) {
+            case PREPARED_REAGENTS, QUALITY_IN_PRACTICE -> "workshop";
+            case PREPARATION_MATERIALS -> "mortar";
+            case PURIFICATION, RECLAMATION, BLOCKED_OUTPUT -> "alembic";
+            case RACK_AND_CARRIER -> "rack";
+            case COOPERATIVE_BREWING -> "cooperation";
+            case STAND_MODES -> "stands";
+            case AUTOMATION -> "automation";
+            default -> "kettle";
+        };
+    }
+
     @Nullable
     public static Lessons byId(@Nullable String id) {
         if (id == null) return null;

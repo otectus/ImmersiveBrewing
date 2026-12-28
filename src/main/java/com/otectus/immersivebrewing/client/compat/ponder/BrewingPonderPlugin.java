@@ -60,16 +60,7 @@ final class BrewingPonderPlugin implements PonderPlugin {
     }
 
     static String structure(Lessons lesson) {
-        return switch (lesson) {
-            case PREPARED_REAGENTS, QUALITY_IN_PRACTICE -> "workshop";
-            case PREPARATION_MATERIALS -> "mortar";
-            case PURIFICATION, RECLAMATION, BLOCKED_OUTPUT -> "alembic";
-            case RACK_AND_CARRIER -> "rack";
-            case COOPERATIVE_BREWING -> "cooperation";
-            case STAND_MODES -> "stands";
-            case AUTOMATION -> "automation";
-            default -> "kettle";
-        };
+        return lesson.structure();
     }
 
     @Override
