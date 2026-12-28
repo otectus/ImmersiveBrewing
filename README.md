@@ -30,10 +30,11 @@ Immersive Brewing 1.5.0 for Minecraft 1.21.1 and NeoForge `[21.1.150,21.2)` (tes
 | Immersive Enchanting | optional | client and server | `[1.0,)`: 1.0 or later | any accepted version |
 | Immersive Enchantment | optional | client and server | `[1.3,)`: 1.3 or later | any accepted version |
 | Immersive Jewelry | optional | client and server | `[1.0,)`: 1.0 or later | any accepted version |
+
+Ponder: Ponder 1.0.69's own network channel refuses a connection when only one side has Ponder, so a server needs Ponder whenever its players' clients have it, and clients need it when the server has it (Flywheel 1.0.7 stays client-only: Ponder requires it on clients only). Immersive Brewing itself uses nothing of Ponder on a server.
 <!-- dependency-contract:end -->
 
-This branch is in development (the version it builds is set in `gradle.properties`); this document does not announce a
-release.
+Immersive Brewing **`1.5.0`** is also published for **Minecraft `1.20.1` and Forge `[47,)`** (tested on `47.4.23`, Java 17, Network Protocol `10`) in the parent repository ([`../README.md`](../README.md)).
 
 ## Documentation
 
@@ -167,9 +168,11 @@ the real drawer and route book stay closed while it runs.
 | Full control help | | `H` |
 | Seal the batch | the Kettle's lid | `L` (any station) |
 | Reopen a sealed batch | the lid, clamp or bowl | select it, `Enter` |
-| Drawer, full recipe search, the next station, withdraw an untouched batch, practise | | `I`, `K`, `N`, `Delete`, `P` |
+| Drawer, full recipe search, the next station, withdraw an untouched batch, practise | | `I`, `K`, `]`, `Delete`, `P` |
 | Read this station's Notebook chapter | | `J` |
 | Leave | | `Esc` (or the inventory key, or a movement key with empty hands) |
+
+Outside the working view (under **Controls > Immersive Brewing**), **`Alt + E`** equips one item from the held or Curios-equipped Batch Carrier's selected slot to your hotbar, and **`F8`** opens the scrollable station notice history.
 
 No action needs two keys at once. Taking damage, dying, changing dimension, walking out of reach or disconnecting
 closes the working view and puts every tool down; losing window focus releases any held key or button. Nothing is
@@ -218,7 +221,7 @@ the batch is held instead of deleted and comes back when the data does.
 
 See [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md) for every actual field, default, range, scope and reload/snapshot
 rule, plus the **Artisan** and **Relaxed controls** examples. Server settings are per world; client accessibility and
-presentation settings never alter scoring. This development version does not add unattended production or extra
+presentation settings never alter scoring. Immersive Brewing does not add unattended potion production or extra
 score/reward milestones.
 
 ## Automation
@@ -235,21 +238,19 @@ never award quality, experience or brewing milestones.
 
 ## Compatibility
 
-Tested together in a development environment (Forge 47.4.23); see [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) for integration details.
+Tested on NeoForge `21.1.268` (Minecraft `1.21.1`, Java 21) with full feature parity alongside Forge `1.5.0`; see [`docs/COMPATIBILITY.md`](docs/COMPATIBILITY.md) for integration details.
 
-| Mod | Version tested | Integration |
+| Mod / Content | Version / Range | Integration |
 | --- | --- | --- |
-| JEI | 15.20.0.135 | Brewing, preparation, purification and reclamation categories with fuel, servings and quality notes; transfer into the Kettle |
-| Jade | 11.13 | Station state, contents, fuel, controller and recovery reason |
-| Immersive Smithing | 1.1.0 | The iron paddle is smithed (its crafting recipe steps aside); Smithing quality changes paddle wear; carriers and recovery batches are never meltable |
-| Immersive Tanning | 1.1.0 | Binding Leather (or any `forge:leather`) makes a strapped Batch Carrier: a different look, nothing more |
-| Immersive Enchanting | 1.1.0 | Paddles take Unbreaking and Mending only; no conflict |
-| Immersive Jewelry | 1.1.0 | Coexists: jewelry effects and drink-speed changes apply on top of Brewing's |
-| Apothecary | 1.5.2 | 85 base plans (93 with Iron's Spellbooks) for its recipes (its config's default ingredients), Mortar profiles, quality on 23 effects (+ 2 Iron's Spellbooks effects), Alembic |
-| Potions, Potions And More Potions | 1.0.4 | 71 plans (drinkable, splash and lingering + Alembic), Mortar profiles, quality on 6 effects |
-| PotionsMaster | 0.6.0 | 26 plans (24 ore-sight plans from Mundane + Alembic), its calcinated powders ground at the Mortar, quality on every sight |
-| RPG Potions | 1.2.0 | 10 plans (8 from Awkward + Alembic), Mortar profiles, quality on 5 effects |
-| Extended potion mods | Various | Optional mod-conditioned datapack integrations (`compat/<modid>/`) and `carrier_storable` support across 31 extended IDs (35 total built-in potion & alchemy modules; see [Compatibility](docs/COMPATIBILITY.md)) |
+| Minecraft 1.21.1 (Tricky Trials) | `1.21.1` | Full Kettle plans, Mortar preparation profiles, reaction mappings, and duration scaling for `Wind Charging` (`Breeze Rod`), `Weaving` (`Cobweb`), `Oozing` (`Slime Block`), and `Infested` (`Stone`) |
+| JEI | `[19,)` (tested `19.44.0.403`) | Brewing, preparation, purification and reclamation categories with fuel, servings and quality notes; transfer into the Kettle |
+| Jade | `[15,)` (CF file `5444008`) | Station state, contents, fuel, controller and recovery reason (auto-coordinates with `display.inspectionMode`) |
+| Curios | `1.21.1` NeoForge | Zero-dependency reflection bridge for Batch Carriers in `#curios:belt` (gated by `integrations.curios`) |
+| Immersive Smithing | `[1.3,)` | The iron paddle is smithed (its crafting recipe steps aside); Smithing quality changes paddle wear; carriers and recovery batches are never meltable |
+| Immersive Tanning | `[1.1,)` | Binding Leather (or any `#c:leathers`) makes a strapped Batch Carrier (`immersive_brewing:strapped = true`): a different look, nothing more |
+| Immersive Enchanting / Enchantment | `[1.0,)` / `[1.3,)` | Paddles take Unbreaking and Mending only; no conflict |
+| Immersive Jewelry | `[1.0,)` | Coexists: jewelry effects and drink-speed changes apply on top of Brewing's |
+| Built-in potion & alchemy modules | `37` modules (`1,412` records) | Conditional `neoforge:mod_loaded` recipes (`recipe/compat/<modid>/`), reagent profiles, effect policies, and `#immersive_brewing:carrier_storable` entries across 37 mod IDs (including Apothecary, More Potions, PotionsMaster, RPG Potions, Apotheosis, Ars Nouveau, Iron's Spellbooks, Gulliver Unbound, Shule's Potions, and more; see [Compatibility](docs/COMPATIBILITY.md)) |
 
 ### Adding reagents and custom reaction families
 
@@ -262,8 +263,8 @@ Server owners can map any vanilla or modded item (or `#tag`) to a preparation pr
 
 Verify which mapping won with `/immersivebrewing profile alexsmobs:bear_fur`. Pack authors can also add first-class reaction families under `data/<ns>/immersive_brewing/reaction_families/<name>.json` with bounded simulation tuning, display names, cues, and built-in visual fallbacks. Copyable `1.4.1` examples and an alternate-ingredient recipe guide live in [`docs/examples/1.4.1/`](docs/examples/1.4.1/custom_family_pack/README.md).
 
-Other mods' potions brew at the Kettle when their recipes are registered with Forge's brewing registry; quality is
-recorded for them, and changes their effects only for the four vanilla potion items or through an effect-quality handler
+Other mods' potions brew at the Kettle when their recipes are registered through NeoForge's `RegisterBrewingRecipesEvent` / `PotionBrewing`; quality is
+recorded for them (`ModDataComponents.BREWING_METADATA`), and changes their effects only for the four vanilla potion items or through an effect-quality handler
 (`docs/API.md`). `/immersivebrewing report` lists exactly what is supported in a given pack.
 
 The Notebook's Compatibility page uses the server's report, not a client guess. It distinguishes supported effect
@@ -300,7 +301,7 @@ Always back up the entire world folder (`saves/<world>/` or dedicated server wor
 
 ## Migrating worlds from 1.1 to 1.2
 
-Back up a world before trying a development build.
+Back up your world before upgrading.
 
 - New batches are worked by hand at the apparatus; the 1.1 minigame screens no longer start new work. A batch that a
   1.1 world saved mid-way (running or sealed) is kept exactly as it was and finishes through its original interface:
@@ -320,7 +321,7 @@ Back up a world before trying a development build.
 
 ## Migration notes: 1.0.x to 1.1.0
 
-Back up a world before trying a development build.
+Back up your world before upgrading.
 
 - Player Notebook data migrates to guide data version 2 by adding bounded journal/filter defaults. Existing grant,
   favourites, quantity and tutorial data remain. If the stored version is newer than this build understands, it is
@@ -336,51 +337,19 @@ Back up a world before trying a development build.
 
 ## Building
 
-### Optional local compatibility dependencies
-
-The core build does not require third-party jars in `libs/`. They are local, excluded from Git and used only when an
-explicit compatibility flag is supplied. For a compatibility run, create `libs/`, obtain the matching **Minecraft
-1.20.1 Forge** files from the authors' project pages and keep these filenames so Gradle can resolve them locally.
-
-| Project / download source | Filename in `libs/` | License declared by the inspected jar |
-| --- | --- | --- |
-| [Apothecary](https://www.curseforge.com/minecraft/mc-mods/apothecary-potion-expansion) | `apothecary-1.5.2-1.20.1.jar` | All Rights Reserved |
-| [Potions, Potions And More Potions](https://www.curseforge.com/minecraft/mc-mods/potions-potions-and-more-potions/files/all) | `morepotions-1.0.4.jar` | All Rights Reserved |
-| [Potions Master](https://www.curseforge.com/minecraft/mc-mods/potionsmaster/files/all) | `potionsmaster-1.20.1-47.1.70-0.6.0.jar` | All Rights Reserved |
-| [RPG Potions](https://www.curseforge.com/minecraft/mc-mods/rpg-potions) | `RPG Potions - Forge - MC 1.20.1 - 1.2.0.jar` | MIT (no license notice bundled) |
-| [Immersive Smithing](https://github.com/otectus/ImmersiveSmithing) | `immersive-smithing-1.1.0.jar` | GPL-3.0 |
-| [Immersive Tanning](https://github.com/otectus/ImmersiveTanning) | `immersive-tanning-1.1.0.jar` | GPL-3.0 |
-| [Immersive Jewelry](https://github.com/otectus/ImmersiveJewelry) | `immersive-jewelry-1.1.0.jar` | GPL-3.0 |
-| [Immersive Enchanting](https://github.com/otectus/ImmersiveEnchanting) | `immersive-enchanting-1.1.0.jar` | GPL-3.0 |
-
-For the sister mods, use the matching version 1.1.0 from their source repositories and copy the built jar from
-`build/libs/`. Version declarations for this build live in `gradle.properties`.
-
-Licenses above were read from each jar's `META-INF/mods.toml`. Apothecary, More Potions and PotionsMaster do not
-clearly permit redistribution of these binaries. More Potions' project page lists MIT, conflicting with the inspected
-jar's All Rights Reserved declaration; this repository does not redistribute it. RPG Potions declares MIT but bundles
-no license/copyright notice, so it is also obtained separately rather than redistributed here. The GPL sister-mod
-binaries are likewise kept local; their source and build instructions remain in their own repositories. These
-dependency licenses are separate from Immersive Brewing's license. RPG Potions' 1.2.0 download reports 1.1.3 in its
-internal mod metadata; keep the download filename shown above.
+Requires **Java 21** (ModDevGradle `2.0.148`, NeoForge `21.1.268`, Parchment `2024.11.17`). Patchouli, GeckoLib, Ponder, Flywheel, playerAnimator, JEI, and Jade resolve automatically from their declared Maven repositories (`gradle.properties`).
 
 ### Commands
 
 ```sh
-./gradlew build                      # JUnit tests and the mod jar in build/libs
-./gradlew runGameTestServer          # registered GameTests
-./gradlew runClient -PsmokeTest      # scripted hands-on client walkthrough with screenshots
-python3 tools/generate_data.py --check
-python3 tools/generate_textures.py --check
-python3 tools/generate_sounds.py --check
+./gradlew build                      # JUnit tests, asset/art lint checks, and mod jar in build/libs
+./gradlew runGameTestServer          # registered NeoForge GameTests
+./gradlew runClient                  # development client (add -PwithoutOptionalMods to omit Ponder/Flywheel/playerAnimator/JEI)
+./gradlew runServer                  # dedicated server physical-side verification (--nogui)
+python3 tools/verify_brewing_assets.py
+python3 tools/lint_art.py
+python3 tools/check_release.py
 ```
-
-Optional runtime switches: `-PwithSmithing`, `-PwithTanning`, `-PwithJewelry`, `-PwithEnchanting` (the sister jars are
-in `libs/`), `-PwithApothecary`, `-PwithMorePotions`, `-PwithPotionsMaster`, `-PwithRpgPotions`, `-PwithPotionMods`, or
-`-PextraModJars=/path/to/mod1.jar,/path/to/mod2.jar` for ad-hoc third-party compatibility GameTests. The smoke client
-also accepts `-PguiScale=N`, `-Pwindow=WxH` and `-Pvariant=<name>`; `-PnoPonder` and `-PnoPlayerAnimator` leave the
-optional client libraries out of a development run; `-Pvariant=journey` plays the real-input journeys
-and records them to `run/footage/` (needs `ffmpeg`).
 
 ## License
 

@@ -86,13 +86,20 @@ Mods with their own stateful fluid cauldrons (such as **Shule's Potions** on For
 ### Why didn't my inspection panel show up (or why did two overlays appear)?
 Under `display.inspectionMode = AUTO` (default), Immersive Brewing hides its built-in inspection panel whenever **`jade`**, **`theoneprobe`**, or **`wthit`** is installed. If you disabled that external overlay inside its own settings, set `display.inspectionMode = "ALWAYS"` (with `display.inspectionHints = true`). Set `"OFF"` to hide the built-in panel completely.
 
+### Why did an old station open a 2D minigame screen instead of working in-world?
+All newly started batches in `1.2.0` through `1.5.0` run hands-on at the in-world apparatus. However, if a world upgraded from **`1.1.x`** still had an unfinished schema-2 batch saved mid-run, Immersive Brewing preserves that batch intact (`LEGACY_RESUME`) and lets you finish it once through its original `1.1` screen via *Finish the existing batch* on the station's book stand or drawer:
+
+![Legacy 1.1 Kettle brewing minigame screen retained solely for finishing saved 1.1 world batches](/screenshots/docs/immersive-brewing/kettle-minigame-heat-control.webp "Saved 1.1 Kettle batches finish once through their original draft-and-circulation screen before the station switches to hands-on brewing.")
+
+![Legacy 1.1 Alembic purification minigame screen retained solely for finishing saved 1.1 world batches](/screenshots/docs/immersive-brewing/alembic-minigame-condenser.webp "Saved 1.1 Alembic batches finish once through their original still-and-receiver screen.")
+
 ---
 
 ## Bug Report Checklist
 
 When reporting an issue on the [Immersive Brewing issue tracker](https://github.com/otectus/ImmersiveBrewing/issues), please include:
 
-1. **Versions:** Minecraft (`1.21.1` NeoForge `21.1.268` with Immersive Brewing `1.5.0`, Protocol `10`), loader version, and versions of Patchouli, GeckoLib, Ponder (`1.0.69`), Flywheel, playerAnimator, JEI, Jade/TOP/WTHIT, Curios, or sister/potion mods present.
+1. **Versions:** Minecraft & loader (`1.20.1` Forge `47.4.23` on Java 17, or `1.21.1` NeoForge `21.1.268` on Java 21, running Immersive Brewing `1.5.0`, Protocol `10`), plus versions of Patchouli, GeckoLib, Ponder (`1.0.91` on `1.20.1` / `1.0.69` on `1.21.1`), Flywheel, playerAnimator, JEI, Jade/TOP/WTHIT, Curios, or sister/potion mods present.
 2. **Environment:** Singleplayer vs Dedicated Server, and whether client & server mod lists match.
 3. **Diagnostics (if reproducible in-world):**
    - Output of `/immersivebrewing report` (`<world>/immersive_brewing/coverage-report.txt`)

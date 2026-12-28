@@ -10,7 +10,7 @@ Every workstation in Immersive Brewing operates directly in the world. When you 
 - **Empty-hand `Right-Click`:** Opens the working view.
 - **Held-item `Right-Click`:** Inserts **1 unit** into the part you are aiming at (bottles onto the Kettle rail or Alembic input, reagents onto the Kettle tray or Mortar bowl, blaze powder into the burner hatch, paddle onto its rest).
 - **Inside the working view:** Select supplies from your hotbar (`1`–`9` or scroll wheel) and click the target part to load 1 unit, or `Shift+Click` (`C` then click) to load the rest of the stack.
-- **Switching stations (`N`):** Jumps your working view directly to the nearest station within `3` blocks horizontally and `1` block vertically (if reachable and unobstructed).
+- **Switching stations (`]` / Right Bracket):** Jumps your working view directly to the nearest station or Apothecary Rack within `3` blocks horizontally and `1` block vertically (if reachable and unobstructed).
 - **Opening the drawer (`I`):** Opens the traditional inventory slot view for maintenance, toggling the Kettle's comparator mode, or viewing legacy 1.1 batches.
 
 ### Sealing, Interruptions, and Recovery
@@ -29,7 +29,7 @@ Every workstation in Immersive Brewing operates directly in the world. When you 
 
 The Mortar prepares raw effect reagents into **Prepared Reagent Kits**, raising their **Extraction (`E`)** score from the raw baseline of `50` up to `100`. Preparing reagents is optional for every recipe—raw items still work at `E = 50`—but preparing them is required to reach **Masterwork (`90–100`)** potions.
 
-![Crushing raw sugar inside an Apothecary Mortar and Pestle](images/mortar-reagent-grinding.png "Grind raw reagents at the Mortar to prepare measured reaction doses.")
+![Apothecary's Mortar filled with crushed white sugar crystals, stone pestle, wooden scraper, and front dose cup](/screenshots/docs/immersive-brewing/mortar-reagent-grinding.webp "Grind raw reagents at the Mortar to prepare measured reaction doses.")
 
 ### How to Use the Mortar
 1. **Load 1–4 units** of a preparable reagent into the bowl (4 units take only `1.6×` the work of 1 unit, not `4×`).
@@ -45,9 +45,9 @@ The Mortar prepares raw effect reagents into **Prepared Reagent Kits**, raising 
 
 | Family | Behavior & Technique | Built-In Vanilla Reagents |
 | --- | --- | --- |
-| **Crystalline** | Crack coarse crystals with *Firm* presses, then switch to *Gentle* short arcs before they turn to fine dust. | `Sugar`, `Blaze Powder` |
-| **Fibrous** | Long strands resist heavy crushing; use moderate circular drawing and fold often with the scraper to mix outer zones. | `Glistering Melon Slice`, `Golden Carrot`, `Phantom Membrane`, `Rabbit's Foot` |
-| **Soft** | Low, even pressure prevents paste from creeping up the rim; scrape rim paste back in with the scraper. | `Fermented Spider Eye`, `Pufferfish`, `Spider Eye` |
+| **Crystalline** | Crack coarse crystals with *Firm* presses, then switch to *Gentle* short arcs before they turn to fine dust. | `Sugar`, `Blaze Powder` *(+ `Breeze Rod`, `Stone` on `1.21.1`)* |
+| **Fibrous** | Long strands resist heavy crushing; use moderate circular drawing and fold often with the scraper to mix outer zones. | `Glistering Melon Slice`, `Golden Carrot`, `Phantom Membrane`, `Rabbit's Foot` *(+ `Cobweb` on `1.21.1`)* |
+| **Soft** | Low, even pressure prevents paste from creeping up the rim; scrape rim paste back in with the scraper. | `Fermented Spider Eye`, `Pufferfish`, `Spider Eye` *(+ `Slime Block` on `1.21.1`)* |
 | **Brittle** | Shatters quickly under light presses (`PRESS`); heavy force makes excess fines immediately. | `Ghast Tear`, `Turtle Helmet` |
 | **Liquid** | Swept and folded rather than crushed (presses do almost nothing and froth/aerate it); let froth rest and fold gently. | `Magma Cream` |
 
@@ -59,11 +59,11 @@ The Mortar prepares raw effect reagents into **Prepared Reagent Kits**, raising 
 
 The Kettle brews **1 to 6 bottles** of one potion type in a single batch and generates your **Control (`C`)** score (`75%` of total potion quality).
 
-![Glowing copper Brewer's Kettle with bottles queued in the rack](images/brewers-kettle-hearth-setup.png "Copper Brewer's Kettle simmering over live heat with bottles ready underneath.")
+![Lit copper Brewer's Kettle simmering over live firebox flames with three bottles queued on the front rail](/screenshots/docs/immersive-brewing/brewers-kettle-hearth-setup.webp "Copper Brewer's Kettle simmering over live heat with bottles ready underneath.")
 
 ### Kettle Step-by-Step Workflow
 
-![First-person brewing focus view stirring inside the copper Kettle](images/kettle-hands-on-stirring.png "Direct hands-on brewing focus: maintain target heat and circulation matching the reaction family.")
+![Overhead working view of the Brewer's Kettle showing simmering liquid, open route page on the book stand, reagent dose cups, and queued bottles](/screenshots/docs/immersive-brewing/kettle-hands-on-stirring.webp "Direct hands-on brewing focus: maintain target heat and circulation matching the reaction family.")
 
 1. **Load the Kettle:**
    - **Bottle Rail (front):** `1`–`6` matching base bottles (Water Bottles, Awkward Potions, or existing potions to extend/corrupt/convert). Empty `Glass Bottles` can be filled in an idle Kettle rail by right-clicking with a **Water Bucket** (fills up to 4 bottles at `250 mB` each) or via water pipes.
@@ -83,23 +83,27 @@ The Kettle brews **1 to 6 bottles** of one potion type in a single batch and gen
 7. **Repeat Doses & Rest (`RESTING`):** Tip each remaining dose cup when prompted (`The liquid is warm. Lift the next dose and tip it in.`). After the final reaction finishes, turn the burner down (`0`–`2`), rest the paddle (`Right-Click` or `X`), and let the surface stay calm for the **rest period** (`3–4` seconds, scaled by `workshop.restTimeMultiplier`). If settling is disturbed, the cue names the exact blocker in priority order: **heat** (`rest_heat`) → **circulation** (`rest_motion`) → **surface trouble** (`rest_trouble`).
 8. **Bottle (`READY`):** Once finalized, open the **spout** (`Shift+Click` fills every bottle in turn at `workshop.fillIntervalTicks` spacing) and collect your finished bottles from the rail (`Shift+Click` takes them all). The spout marker appears only once a finalized `READY` portion exists.
 
-### The 9 Reaction Families
+![Finished brew pouring from the Brewer's Kettle spout into glass bottles on the front rail beside a stocked Apothecary Rack](/screenshots/docs/immersive-brewing/finished-brew-bottle-tooltip.webp "Bottle finalized brews directly from the Kettle spout onto the front rail.")
 
-Every brew follows a reaction family (chosen by the brew profile, final effect reagent, or server reagent config) with its own temperature window, surface cues, and paddle rules. Built-in packs cover 9 core behaviors below, and server datapacks (`reaction_families/*.json`) can also define custom families on top of those presets ([Pack Author Guide](PACK_AUTHORS.md#0-reaction-families)):
+### Reaction Families (9 Core Presets + 4 Shipped Data Families)
 
-![Brewer's Kettle route planner showing reagent costs, fuel, and reaction details](images/kettle-plans-preview.png "Kettle route planner previewing exact reagent steps, fuel charges, and preparation bonuses.")
+Every brew follows a reaction family (chosen by the brew profile, final effect reagent, or server reagent config) with its own temperature window, surface cues, and paddle rules. Immersive Brewing ships **9 core reaction presets** plus **4 data-defined reaction families** (`13` total under `data/immersive_brewing/immersive_brewing/reaction_families/*.json`), and server datapacks can define additional custom families on top of those presets ([Pack Author Guide](PACK_AUTHORS.md#0-reaction-families)):
 
 | Family | Ideal Heat Band | Step / Rest Time | How to Handle It | Example Reagents |
 | --- | --- | --- | --- | --- |
 | **Generic** | `46%–60%` | `9s` / `3s` | Balanced default. Moderate stirring dissolves doses without churning (`< 70%` circulation). | Base / fallback |
 | **Light Foam** | `46%–60%` | `9s` / `3s` | Over-stirring whips up rising froth. Use gentle, slow strokes (deep gentle folds calm foam faster). | Sugar |
-| **Dense Sediment** | `50%–64%` | `10s` / `4s` | Heavy particles settle if liquid goes still. Use **bottom sweeps** (`Hold Left-Click` / `V`) broadly to lift sediment. | Blaze Powder, Turtle Helmet |
+| **Dense Sediment** | `50%–64%` | `10s` / `4s` | Heavy particles settle if liquid goes still. Use **bottom sweeps** (`Hold Left-Click` / `V`) broadly to lift sediment. | Blaze Powder, Turtle Helmet *(+ `Stone` on `1.21.1`)* |
 | **Delicate Shimmer** | `38%–52%` | `9s` / `3s` | Fragile surface breaks under high heat (`> 62%`) or fast stirring (`> 50%`). Keep heat low and fold gently. | Ghast Tear, Glistering Melon |
 | **Magma Streaks** | `50%–66%` | `10s` / `3s` | Thick ribbons resist cold liquid (`≤ 52%`). Keep heat warm and circulate steadily (bottom sweeps help) until uniform. | Magma Cream |
 | **Suspended Bubbles** | `44%–58%` | `9s` / `3s` | Thrashing traps gas bubbles (`> 60%` circulation). Use calm, moderate stirring (`5%–45%`) and gentle heat. | Pufferfish |
 | **Dark Whorls** | `42%–56%` | `8s` / `3s` | Dark ribbons disperse under steady mixing (`> 25%` circulation), then clarify at rest. | Spider Eye, Fermented Spider Eye |
 | **Aligning Glints** | `44%–58%` | `9s` / `4s` | Stir while grains remain undissolved (`> 15%`), then **stop stirring** once dissolved so glints align. | Golden Carrot |
-| **Floating Motes** | `44%–58%` | `9s` / `3s` | Motes ride the top surface. Use gentle, broad **surface strokes** (avoid deep posture or thrashing). | Rabbit's Foot, Phantom Membrane |
+| **Floating Motes** | `44%–58%` | `9s` / `3s` | Motes ride the top surface. Use gentle, broad **surface strokes** (avoid deep posture or thrashing). | Rabbit's Foot, Phantom Membrane *(+ `Breeze Rod`, `Cobweb` on `1.21.1`)* |
+| **Arcane Resonance** *(data)* | `42%–56%` | `9s` / `3.5s` | Aetheric rings chime on **surface folds** (`< 52%` circulation); ease back once dissolved so rings align cleanly. | Modded arcane & spell reagents |
+| **Crystalline Bloom** *(data)* | `48%–64%` | `10s` / `4.5s` | Heavy mineral grains bed down quickly; sweep broad **bottom arcs** (`22%–58%` circulation) and settle patiently. | Modded mineral & crystal reagents |
+| **Viscous Ichor** *(data)* | `52%–68%` | `10s` / `4s` | Thick ichor pools below; keep heat warm and sweep slowly across the **bottom** (`18%–62%` circulation). | `Slime Block` *(`1.21.1` Oozing)* & ichor reagents |
+| **Volatile Spores** *(data)* | `36%–50%` | `8.5s` / `3s` | Spores skate on top and overheat past `62%`; fold gently at the **surface** (`10%–44%` circulation) and guard low heat. | Modded fungal & spore reagents |
 
 ### Quick Container Finishing
 When turning already-brewed potions into **Splash** (`Gunpowder`) or **Lingering** (`Dragon's Breath`) variants (when `quickFinishing = true`), the Kettle mounts the **finishing fitting** instead of running a reaction minigame:
@@ -115,7 +119,7 @@ When turning already-brewed potions into **Splash** (`Gunpowder`) or **Lingering
 
 The Alembic has two modes selectable via the **Mode Fitting** on the side of the onion head while idle (and previews the outcome of both operations before you commit):
 
-![Glass and copper Alembic condenser purifying finished brews in world](images/alembic-distillation-process.png "Refines finished potions via Purification upgrades or breaks down spare bottles with Reclamation.")
+![Copper and glass Alembic distilling golden potion condensate through its water-cooled condenser into the receiver](/screenshots/docs/immersive-brewing/alembic-distillation-process.webp "Refines finished potions via Purification upgrades or breaks down spare bottles with Reclamation.")
 
 ### Mode A: Purification (`3 → 2` or `6 → 4`)
 Purifies **3 identical, unrefined potions** (same canonical potion, same quality) into **2 higher-quality bottles** (or **6 into 4**), returning the sacrificed glass bottles (`1` or `2` bottles).
@@ -133,8 +137,6 @@ Purifies **3 identical, unrefined potions** (same canonical potion, same quality
      - `20%–78%` (**Clear Heart**): Flip Diverter to **Receiver**!
      - `78%–100%` (**Hazy Tails**): Flip Diverter back to **Waste** before haze contaminates the receiver!
 - **Scoring (`D`):** `50%` Collection (heart caught minus `alembic.impurityPenalty` × impurities caught, default `1.5×`), `30%` Thermal steadiness, `20%` Coolant matching. If `D >= 35`, output quality becomes `max(Q_in, min(cap, round(50 + 0.2D)))`; if `D < 35`, original quality is kept. Output count is bounded by `alembic.maxYieldPerGroup` (default `5`), and prior outputs on the Alembic shelf stay visible alongside the idle preview (`collect_first`) instead of hiding it.
-
-![Alembic distillation view routing clear heart condensate to the receiver](images/alembic-condensate-cut.png "Route clear heart condensate to the receiver while keeping cloudy heads and hazy tails in waste.")
 
 ### Mode B: Reclamation (`3 → Salt + 3 Bottles`)
 Switch the **Mode Fitting** to **Reclaim** to break down unwanted potions (including water/mundane or failed batches) into **Spent Alchemical Salt** (`1` per group of `3`) and **all `3` Glass Bottles** intact.

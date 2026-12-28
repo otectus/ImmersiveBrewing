@@ -12,18 +12,18 @@ At score **50**, a brewed potion behaves identically to an ordinary vanilla poti
 
 Install **Immersive Brewing** (`immersive_brewing`) on **both the client and the server** in multiplayer, along with its required libraries.
 
-| Mod | Requirement | Install on | Forge `1.20.1` (`1.5.0`) | Role |
-| --- | --- | --- | --- | --- |
-| **Minecraft** | Required | Client & Server | `1.20.1` | Base game |
-| **Loader / Java** | Required | Client & Server | Forge `[47,)` (tested `47.4.23`, Java 17) | Mod loader (Network Protocol `10`) |
-| **Patchouli** | Required | Client & Server | `[1.20.1-85-FORGE,1.20.1-86)` | Powers the *Brewer's Notebook* reference book |
-| **GeckoLib** | Required | Client & Server | `[4.8.4,4.9)` | Animates station lids, burners, valves, tools, and racks |
-| **Ponder** | Optional | Client *(see note)* | `[1.0.91,1.1)` | Plays 20 interactive station demonstrations |
-| **Flywheel** | Optional | Client only | `[1.0.5,2.0)` | Renderer required by Ponder when Ponder is installed |
-| **playerAnimator** | Optional | Client only | `[1.0.2-rc1,1.0.3)` | Animates other brewers' arms and upper bodies at stations |
-| **JEI** | Optional | Client & Server | `[15.0,)` (`15.20.0.135`) | Displays Kettle, Mortar, Purification & Reclamation recipes + transfer |
-| **Jade** | Optional | Client & Server | `[11,)` (`11.13.1+forge`) | Shows live station state, fuel, controller, and rack slot tooltips |
-| **Curios** | Optional | Client & Server | Any 1.20.1 Forge release *(toggleable via `integrations.curios`)* | Lets a Batch Carrier sit in `#curios:belt` for quick-equip (`V`) |
+| Mod | Requirement | Install on | Forge `1.20.1` (`1.5.0`) | NeoForge `1.21.1` (`1.5.0`) | Role |
+| --- | --- | --- | --- | --- | --- |
+| **Minecraft** | Required | Client & Server | `1.20.1` | `1.21.1` | Base game |
+| **Loader / Java** | Required | Client & Server | Forge `[47,)` (tested `47.4.23`, Java 17) | NeoForge `[21.1.150,21.2)` (tested `21.1.268`, Java 21) | Mod loader (Network Protocol `10`) |
+| **Patchouli** | Required | Client & Server | `[1.20.1-85-FORGE,1.20.1-86)` | `[1.21-87-NEOFORGE,)` (tested `1.21.1-93-NEOFORGE`) | Powers the *Brewer's Notebook* reference book |
+| **GeckoLib** | Required | Client & Server | `[4.8.4,4.9)` | `[4.8.3,5.0)` (tested `4.8.3`) | Animates station lids, burners, valves, tools, and racks |
+| **Ponder** | Optional | Client *(see note)* | `[1.0.91,1.1)` | `[1.0.0,2.0)` (tested `1.0.69`) | Plays 20 interactive station demonstrations |
+| **Flywheel** | Optional | Client only | `[1.0.5,2.0)` (`1.0.5`) | `[1.0.5,2.0)` (tested `1.0.7`) | Renderer required by Ponder when Ponder is installed |
+| **playerAnimator** | Optional | Client only | `[1.0.2-rc1,1.0.3)` | `[2.0.0,3.0)` | Animates other brewers' arms and upper bodies at stations |
+| **JEI** | Optional | Client & Server | `[15.0,)` (`15.20.0.135`) | `[19,)` (tested `19.44.0.403`) | Displays Kettle, Mortar, Purification & Reclamation recipes + transfer |
+| **Jade** | Optional | Client & Server | `[11,)` (`11.13.1+forge`) | `[15,)` (CF file `5444008`) | Shows live station state, fuel, controller, and rack slot tooltips |
+| **Curios** | Optional | Client & Server | Any `1.20.1` Forge release *(via `integrations.curios`)* | Any `1.21.1` NeoForge release *(via `integrations.curios`)* | Lets a Batch Carrier sit in `#curios:belt` for quick-equip (`Alt + E`) |
 
 > [!NOTE]
 > **Multiplayer note for Ponder:** While Immersive Brewing itself uses nothing from Ponder on a server, **Ponder (`1.0.91` on `1.20.1`; `1.0.69` on `1.21.1`) registers a network channel that refuses connections if only one side has Ponder installed**. If clients install Ponder, also install Ponder on the server (Flywheel stays client-only). Without Ponder, all crafting, brewing, and in-game station Practice still work normally.
@@ -71,7 +71,7 @@ Install **Immersive Brewing** (`immersive_brewing`) on **both the client and the
 | --- | --- | --- |
 | **Wooden Brewing Paddle** (`wooden_brewing_paddle`) | Vertical column: `Planks` / `Planks` / `Stick` | 64 durability (1 wear per completed productive brew). |
 | **Iron Brewing Paddle** (`iron_brewing_paddle`) | Vertical column: `Iron Nugget` / `Iron Nugget` / `Stick` *(without Immersive Smithing)* | 256 durability. When **Immersive Smithing** (`[1.1,)` on `1.20.1`, `[1.3,)` on `1.21.1`) is installed, it is smithed from `2` Iron units + `1` Stick instead (and Smithing quality reduces wear). |
-| **Batch Carrier** (`batch_carrier`) | Plus shape: `Planks` above, below, left, and right of a `Glass Bottle` | Carries 6 exact potion stacks; supports named loadouts, slot selection, and quick-equip (`V`). With **Immersive Tanning**, top `#forge:leather` (`1.20.1`) or `#c:leathers` (`1.21.1`) yields the cosmetic **Strapped** look. |
+| **Batch Carrier** (`batch_carrier`) | Plus shape: `Planks` above, below, left, and right of a `Glass Bottle` | Carries 6 exact potion stacks; supports named loadouts, slot selection, and quick-equip (`Alt + E`). With **Immersive Tanning**, top `#forge:leather` (`1.20.1`) or `#c:leathers` (`1.21.1`) yields the cosmetic **Strapped** look. |
 | **Brewer's Notebook** (`brewers_notebook`) | Shapeless: `Book` + `Glass Bottle` | Also granted automatically once when you first craft or pick up a Mortar or Kettle. |
 | **Prepared Reagent Kit** (`prepared_reagent_kit`) | Produced at the Apothecary's Mortar | Stacks to 16 per reagent type and extraction score; 1 kit replaces 1 reagent (covering up to 3 servings). |
 | **Recovery Batch** (`recovery_batch`) | Dropped if an active station is broken | Fire-resistant item holding an interrupted job whole; right-click an idle station of the same type to restore it. |
@@ -104,7 +104,7 @@ All workshop bindings are rebindable under **Options → Controls → Key Binds 
 | Seal running batch / reopen sealed batch | Click lid or clamp | `L` (seal) / `Enter` on lid, clamp, or bowl |
 | Open station inventory drawer | — | `I` |
 | Open Kettle full recipe search | `Right-Click` book stand | `K` |
-| Switch to nearby station (within 3 blocks) | — | `N` |
+| Switch to nearby station (`3` blocks horiz., `1` block vert.) | — | `]` *(Right Bracket)* |
 | Withdraw untouched batch (before 1st dose / condensation) | — | `Delete` |
 | Start / stop free Practice (idle stations) | — | `P` |
 | Open station's Brewer's Notebook chapter | — | `J` |
@@ -114,7 +114,7 @@ All workshop bindings are rebindable under **Options → Controls → Key Binds 
 
 | Default Key | Action |
 | --- | --- |
-| `V` | **Equip selected carrier potion**: moves 1 item from the held Batch Carrier's selected slot to your hotbar. |
+| `Alt + E` | **Equip selected carrier potion**: moves 1 item from the held (or Curios `#curios:belt`) Batch Carrier's selected slot to your hotbar. |
 | `F8` | **Station notice history**: opens a scrollable log of recent workshop notices. |
 
 ---
@@ -123,7 +123,7 @@ All workshop bindings are rebindable under **Options → Controls → Key Binds 
 
 Here is the fastest path to brewing your first graded batch (**3× Potion of Swiftness**) by hand:
 
-![Complete apothecary workshop featuring Brewer's Kettle, Apothecary Mortar, Alembic, and Rack](images/apothecary-workshop-overview.png "Full apothecary workshop combining Mortar prep, Kettle brewing, Alembic refinement, and Rack storage.")
+![Complete apothecary workshop featuring Apothecary's Mortar, Brewer's Kettle, Alembic, Apothecary Rack, and framed brewing tools](/screenshots/docs/immersive-brewing/apothecary-workshop-overview.webp "Full apothecary workshop combining Mortar prep, Kettle brewing, Alembic refinement, and Rack storage.")
 
 1. **Craft the essentials:** Craft a **Brewer's Kettle** and a **Wooden Brewing Paddle**. Picking up the Kettle automatically grants you the **Brewer's Notebook** (press `Right-Click` with it anytime to read or launch free practice).
 2. **Place and open the Kettle:** Set the Kettle down and `Right-Click` it with an empty hand. The camera glides into the close-up working view: bottle rail in front, dose tray & route book on the left, paddle rest on the right, burner dial & fuel hatch in front.
